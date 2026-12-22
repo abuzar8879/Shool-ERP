@@ -3,6 +3,7 @@ import session from "express-session";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma as defaultPrisma } from "./db.js";
+import { registerAdmissionRoutes } from "./routes/admissions.js";
 
 const accountSchema = z.object({
   username: z.string().trim().min(3).max(100),
@@ -82,7 +83,7 @@ export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.
   app.get("/api/auth/me", requirePresenter, (req, res) => res.json({ username: req.session.username }));
   app.delete("/api/auth/session", requirePresenter, (req, res, next) => req.session.destroy((error) => error ? next(error) : res.clearCookie("powerstudent.presenter", { httpOnly: true, sameSite: "lax" }).status(204).end()));
 
-  app.use("/api", (req, res, next) => req.path.startsWith("/auth/") || req.path === "/health" ? next() : requirePresenter(req, res, next));
+  app.use("/api", (req, res, next) => req.path.startsWith("/auth/") || req.path.startsWith("/public/") || req.path === "/health" ? next() : requirePresenter(req, res, next));
 
   app.get("/api/schools", async (_req, res, next) => {
     try {
@@ -184,11 +185,14 @@ export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.
     } catch (error) { next(error); }
   });
 
+  registerAdmissionRoutes(app, prisma);
+
   app.use((error, _req, res, _next) => {
     if (res.headersSent) return;
     if (error.status) return fail(res, error.status, error.message);
     if (error.code === "P2002") return fail(res, 409, "That value is already in use.");
     if (error.code === "P2025") return fail(res, 404, "Record not found.");
+    if (error.code === "INVALID_STATUS_TRANSITION") return fail(res, 409, error.message);
     console.error(error);
     fail(res, 500, "The request could not be saved. Check the server and database setup.");
   });
