@@ -1,0 +1,467 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum ApplicationStatus {
+  DRAFT
+  REGISTERED
+  RETURNED
+  APPROVED
+  REJECTED
+  WAITLISTED
+  CONFIRMED
+  CANCELLED
+}
+
+enum DecisionType {
+  APPROVED
+  REJECTED
+  RETURNED
+}
+
+enum WaitlistResumeStatus {
+  REGISTERED
+  APPROVED
+}
+
+enum PaymentStatus {
+  POSTED
+  REVERSED
+}
+
+enum DemoRole {
+  SCHOOL_ADMIN
+  PRINCIPAL
+  ACCOUNTANT
+  PARENT
+}
+
+enum SnapshotStatus {
+  PREPARING
+  READY
+  FAILED
+}
+
+model School {
+  id               String           @id @default(cuid()) @db.VarChar(30)
+  slug             String           @unique @db.VarChar(80)
+  name             String           @db.VarChar(160)
+  logoPath         String?          @db.VarChar(500)
+  isActive         Boolean          @default(true)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  years            AcademicYear[]
+  classes          SchoolClass[]
+  sections         Section[]
+  admissionConfigs AdmissionConfig[]
+  guardians        Guardian[]
+  enquiries        Enquiry[]
+  applications     Application[]
+  students         Student[]
+  receipts         Receipt[]
+  entranceExamSlots EntranceExamSlot[]
+  interviewSlots    InterviewSlot[]
+
+  @@index([isActive])
+}
+
+model AcademicYear {
+  id          String   @id @default(cuid()) @db.VarChar(30)
+  schoolId    String   @db.VarChar(30)
+  name        String   @db.VarChar(80)
+  startsOn    DateTime @db.Date
+  endsOn      DateTime @db.Date
+  isActive    Boolean  @default(false)
+  isArchived  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  school      School   @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  configs     AdmissionConfig[]
+  enquiries   Enquiry[]
+  applications Application[]
+  enrolments  Enrolment[]
+  entranceExamSlots EntranceExamSlot[]
+  interviewSlots    InterviewSlot[]
+
+  @@unique([schoolId, name])
+  @@unique([schoolId, id])
+  @@index([schoolId, isActive, isArchived])
+}
+
+model SchoolClass {
+  id          String    @id @default(cuid()) @db.VarChar(30)
+  schoolId    String    @db.VarChar(30)
+  name        String    @db.VarChar(80)
+  sortOrder   Int       @default(0)
+  isArchived  Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  school      School    @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  sections    Section[]
+  configs     AdmissionConfig[]
+  enquiries   Enquiry[]
+  applications Application[]
+  entranceExamSlots EntranceExamSlot[]
+  interviewSlots    InterviewSlot[]
+
+  @@unique([schoolId, name])
+  @@unique([schoolId, id])
+  @@index([schoolId, isArchived, sortOrder])
+}
+
+model Section {
+  id          String    @id @default(cuid()) @db.VarChar(30)
+  schoolId    String    @db.VarChar(30)
+  classId     String    @db.VarChar(30)
+  name        String    @db.VarChar(80)
+  seatLimit   Int       @default(0)
+  isArchived  Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  school      School    @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  schoolClass SchoolClass @relation(fields: [classId], references: [id], onDelete: Restrict)
+  applications Application[]
+  enrolments  Enrolment[]
+
+  @@unique([classId, name])
+  @@unique([schoolId, id])
+  @@index([schoolId, classId, isArchived])
+}
+
+model AdmissionConfig {
+  id                 String       @id @default(cuid()) @db.VarChar(30)
+  schoolId           String       @db.VarChar(30)
+  academicYearId     String       @db.VarChar(30)
+  classId            String       @db.VarChar(30)
+  version            Int          @default(1)
+  requiredFields     Json
+  documentTypes      Json
+  entranceExamEnabled Boolean     @default(false)
+  examMaximumScore   Decimal?     @db.Decimal(8, 2)
+  interviewEnabled   Boolean      @default(false)
+  interviewRequired  Boolean      @default(false)
+  admissionFee       Decimal      @default(0) @db.Decimal(12, 2)
+  isActive           Boolean      @default(true)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  school             School       @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  academicYear       AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  schoolClass        SchoolClass  @relation(fields: [classId], references: [id], onDelete: Restrict)
+
+  @@unique([schoolId, academicYearId, classId, version])
+  @@index([schoolId, academicYearId, classId, isActive])
+}
+
+model PresenterUser {
+  id           String   @id @default(cuid()) @db.VarChar(30)
+  setupKey     String   @unique @default("primary") @db.VarChar(30)
+  username     String   @unique @db.VarChar(100)
+  passwordHash String   @db.VarChar(255)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  decisions    AdmissionDecision[]
+  reversals    PaymentReversal[]
+  snapshots    Snapshot[]
+}
+
+model Guardian {
+  id             String               @id @default(cuid()) @db.VarChar(30)
+  schoolId       String               @db.VarChar(30)
+  name           String               @db.VarChar(160)
+  phone          String?              @db.VarChar(40)
+  email          String?              @db.VarChar(190)
+  relationship   String?              @db.VarChar(80)
+  contactAllowed Boolean              @default(true)
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  school         School               @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  applications   ApplicationGuardian[]
+  students       StudentGuardian[]
+
+  @@index([schoolId, name])
+}
+
+model Enquiry {
+  id             String        @id @default(cuid()) @db.VarChar(30)
+  schoolId       String        @db.VarChar(30)
+  academicYearId String        @db.VarChar(30)
+  classId        String?       @db.VarChar(30)
+  applicantName  String        @db.VarChar(160)
+  guardianName   String?       @db.VarChar(160)
+  phone          String?       @db.VarChar(40)
+  source         String?       @db.VarChar(100)
+  isArchived     Boolean       @default(false)
+  applicationId  String?       @unique @db.VarChar(30)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  school         School        @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  academicYear   AcademicYear  @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  schoolClass    SchoolClass?  @relation(fields: [classId], references: [id], onDelete: Restrict)
+  application    Application?  @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+  followUps      FollowUp[]
+
+  @@index([schoolId, academicYearId, classId, isArchived])
+  @@index([schoolId, applicantName])
+}
+
+model FollowUp {
+  id          String    @id @default(cuid()) @db.VarChar(30)
+  enquiryId   String    @db.VarChar(30)
+  dueAt       DateTime
+  ownerLabel  String    @db.VarChar(120)
+  notes       String    @db.Text
+  outcome     String?   @db.VarChar(500)
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  enquiry     Enquiry   @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+
+  @@index([enquiryId, dueAt])
+}
+
+model Application {
+  id                  String               @id @default(cuid()) @db.VarChar(30)
+  schoolId            String               @db.VarChar(30)
+  academicYearId      String               @db.VarChar(30)
+  classId             String               @db.VarChar(30)
+  sectionId           String?              @db.VarChar(30)
+  reference           String?              @db.VarChar(80)
+  status              ApplicationStatus    @default(DRAFT)
+  applicantName       String               @db.VarChar(160)
+  applicantData       Json
+  guardianData        Json
+  customFieldValues   Json
+  rulesSnapshot       Json
+  registeredAt       DateTime?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  school              School               @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  academicYear        AcademicYear         @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  schoolClass         SchoolClass          @relation(fields: [classId], references: [id], onDelete: Restrict)
+  section             Section?             @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  enquiry             Enquiry?
+  guardians           ApplicationGuardian[]
+  documents           ApplicationDocument[]
+  examResults         ExamResult[]
+  interviewResults    InterviewResult[]
+  decisions           AdmissionDecision[]
+  waitlistEntry       WaitlistEntry?
+  payments            DemoPayment[]
+  student             Student?
+
+  @@unique([schoolId, reference])
+  @@unique([schoolId, id])
+  @@index([schoolId, academicYearId, classId, status])
+}
+
+model ApplicationGuardian {
+  applicationId String      @db.VarChar(30)
+  guardianId    String      @db.VarChar(30)
+  relationship  String?     @db.VarChar(80)
+  isPrimary     Boolean     @default(false)
+  contactAllowed Boolean    @default(true)
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  guardian      Guardian    @relation(fields: [guardianId], references: [id], onDelete: Restrict)
+
+  @@id([applicationId, guardianId])
+  @@index([guardianId])
+}
+
+model ApplicationDocument {
+  id            String      @id @default(cuid()) @db.VarChar(30)
+  applicationId String      @db.VarChar(30)
+  typeSnapshot  String      @db.VarChar(120)
+  filePath      String      @db.VarChar(500)
+  reviewStatus  String      @default("PENDING") @db.VarChar(30)
+  remarks       String?     @db.VarChar(1000)
+  reviewedAt    DateTime?
+  createdAt     DateTime    @default(now())
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, reviewStatus])
+}
+
+model EntranceExamSlot {
+  id             String       @id @default(cuid()) @db.VarChar(30)
+  schoolId       String       @db.VarChar(30)
+  academicYearId String       @db.VarChar(30)
+  classId        String       @db.VarChar(30)
+  startsAt       DateTime
+  capacity       Int
+  maximumScore   Decimal      @db.Decimal(8, 2)
+  createdAt      DateTime     @default(now())
+  school         School       @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  schoolClass    SchoolClass  @relation(fields: [classId], references: [id], onDelete: Restrict)
+  results        ExamResult[]
+
+  @@index([schoolId, academicYearId, classId, startsAt])
+}
+
+model ExamResult {
+  id            String         @id @default(cuid()) @db.VarChar(30)
+  applicationId String         @db.VarChar(30)
+  slotId        String         @db.VarChar(30)
+  score         Decimal        @db.Decimal(8, 2)
+  remarks       String?        @db.VarChar(1000)
+  application   Application    @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  slot          EntranceExamSlot @relation(fields: [slotId], references: [id], onDelete: Restrict)
+
+  @@unique([applicationId, slotId])
+}
+
+model InterviewSlot {
+  id             String            @id @default(cuid()) @db.VarChar(30)
+  schoolId       String            @db.VarChar(30)
+  academicYearId String            @db.VarChar(30)
+  classId        String            @db.VarChar(30)
+  startsAt       DateTime
+  capacity       Int
+  school         School       @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  schoolClass    SchoolClass  @relation(fields: [classId], references: [id], onDelete: Restrict)
+  results        InterviewResult[]
+
+  @@index([schoolId, academicYearId, classId, startsAt])
+}
+
+model InterviewResult {
+  id            String        @id @default(cuid()) @db.VarChar(30)
+  applicationId String        @db.VarChar(30)
+  slotId        String        @db.VarChar(30)
+  outcome       String        @db.VarChar(80)
+  remarks       String?       @db.VarChar(1000)
+  application   Application   @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  slot          InterviewSlot @relation(fields: [slotId], references: [id], onDelete: Restrict)
+
+  @@unique([applicationId, slotId])
+}
+
+model AdmissionDecision {
+  id            String         @id @default(cuid()) @db.VarChar(30)
+  applicationId String         @db.VarChar(30)
+  decision      DecisionType
+  remarks       String         @db.VarChar(1500)
+  presenterId   String         @db.VarChar(30)
+  createdAt     DateTime       @default(now())
+  application   Application    @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  presenter     PresenterUser  @relation(fields: [presenterId], references: [id], onDelete: Restrict)
+
+  @@index([applicationId, createdAt])
+}
+
+model WaitlistEntry {
+  id            String               @id @default(cuid()) @db.VarChar(30)
+  applicationId String               @unique @db.VarChar(30)
+  resumeStatus  WaitlistResumeStatus
+  position      Int
+  createdAt     DateTime             @default(now())
+  releasedAt    DateTime?
+  application   Application          @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([position, releasedAt])
+}
+
+model DemoPayment {
+  id            String        @id @default(cuid()) @db.VarChar(30)
+  applicationId String        @db.VarChar(30)
+  requestKey    String        @unique @db.VarChar(100)
+  amount        Decimal       @db.Decimal(12, 2)
+  methodLabel   String        @db.VarChar(60)
+  status        PaymentStatus @default(POSTED)
+  createdAt     DateTime      @default(now())
+  application   Application   @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  receipt       Receipt?
+  reversal      PaymentReversal?
+
+  @@index([applicationId, status, createdAt])
+}
+
+model PaymentReversal {
+  id            String      @id @default(cuid()) @db.VarChar(30)
+  paymentId     String      @unique @db.VarChar(30)
+  reference     String      @unique @db.VarChar(80)
+  reason        String      @db.VarChar(1000)
+  presenterId   String      @db.VarChar(30)
+  createdAt     DateTime    @default(now())
+  payment       DemoPayment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  presenter     PresenterUser @relation(fields: [presenterId], references: [id], onDelete: Restrict)
+}
+
+model Receipt {
+  id        String      @id @default(cuid()) @db.VarChar(30)
+  schoolId  String      @db.VarChar(30)
+  paymentId String      @unique @db.VarChar(30)
+  number    String      @db.VarChar(80)
+  amount    Decimal     @db.Decimal(12, 2)
+  demoLabel String      @default("DEMO") @db.VarChar(20)
+  issuedAt  DateTime    @default(now())
+  school    School      @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  payment   DemoPayment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@unique([schoolId, number])
+  @@index([schoolId, issuedAt])
+}
+
+model Student {
+  id            String            @id @default(cuid()) @db.VarChar(30)
+  schoolId      String            @db.VarChar(30)
+  applicationId String            @unique @db.VarChar(30)
+  admissionNo   String            @db.VarChar(80)
+  name          String            @db.VarChar(160)
+  isActive      Boolean           @default(true)
+  createdAt     DateTime          @default(now())
+  school        School            @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  application   Application       @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  guardians     StudentGuardian[]
+  enrolments    Enrolment[]
+
+  @@unique([schoolId, admissionNo])
+  @@unique([schoolId, id])
+}
+
+model StudentGuardian {
+  studentId      String   @db.VarChar(30)
+  guardianId     String   @db.VarChar(30)
+  relationship   String?  @db.VarChar(80)
+  isPrimary      Boolean  @default(false)
+  contactAllowed Boolean  @default(true)
+  student        Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  guardian       Guardian @relation(fields: [guardianId], references: [id], onDelete: Restrict)
+
+  @@id([studentId, guardianId])
+  @@index([guardianId])
+}
+
+model Enrolment {
+  id             String       @id @default(cuid()) @db.VarChar(30)
+  studentId      String       @db.VarChar(30)
+  academicYearId String       @db.VarChar(30)
+  sectionId      String       @db.VarChar(30)
+  isActive       Boolean      @default(true)
+  confirmedAt    DateTime     @default(now())
+  cancelledAt    DateTime?
+  cancelReason   String?      @db.VarChar(1000)
+  student        Student      @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  section        Section      @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+
+  @@unique([studentId, academicYearId])
+  @@index([academicYearId, sectionId, isActive])
+}
+
+model Snapshot {
+  id             String        @id @default(cuid()) @db.VarChar(30)
+  status         SnapshotStatus @default(PREPARING)
+  databasePath   String        @db.VarChar(500)
+  filesManifest  Json
+  presenterId    String        @db.VarChar(30)
+  createdAt      DateTime      @default(now())
+  completedAt    DateTime?
+  presenter      PresenterUser @relation(fields: [presenterId], references: [id], onDelete: Restrict)
+}
