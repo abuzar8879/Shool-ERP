@@ -1,4 +1,4 @@
-﻿-- CreateTable
+-- CreateTable
 CREATE TABLE `School` (
     `id` VARCHAR(30) NOT NULL,
     `slug` VARCHAR(80) NOT NULL,
