@@ -2,6 +2,7 @@ import { Component, useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import StageTwo, { PublicAdmissionPage } from "./StageTwo.jsx";
 import { PublicAbout, PublicHome, PublicInquiry, PublicNav } from "./PublicSite.jsx";
+import "./parent.css";
 import { Activity, ArrowRight, BadgeCheck, BookOpenCheck, Building2, Check, ChevronDown, CircleHelp, ClipboardList, DoorOpen, FileSliders, GraduationCap, Layers3, LoaderCircle, LogOut, Plus, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, UserRound, UsersRound, X } from "lucide-react";
 
 async function request(path, options = {}) {
