@@ -1,0 +1,1 @@
+ALTER TABLE `Enquiry` ADD COLUMN `details` JSON NULL;

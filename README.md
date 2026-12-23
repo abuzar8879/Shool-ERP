@@ -42,3 +42,10 @@ The API runs on port 4000. Presenter sessions use an HTTP-only cookie. This is a
 - `POST /api/applications/:id/documents`, `PATCH /api/documents/:id/review`, `GET /api/documents/:id/file`
 - `GET /api/applications/:id/records`, `POST /api/applications/:id/payments`, `POST /api/payments/:id/reversal`
 - `GET /api/receipts/:id/print`, `POST /api/applications/:id/confirm`, `POST /api/applications/:id/cancel`
+
+## Public website
+
+- `/` is Home, `/about` describes the inquiry experience, `/inquiry` collects the admission information sheet fields, and `/login` opens presenter access.
+- `GET /api/public/inquiry-options` provides active schools, academic years and classes from MySQL. `POST /api/public/inquiries` saves the submitted sheet as a school/year/class-scoped enquiry without requiring login.
+- The inquiry stores child details, DOB, gender, prior school and board, Aadhaar yes/no, information source, residential address, both parents' qualifications, occupations, contacts and office addresses, and typed parent signature. These fields are saved in `Enquiry.details` JSON.
+- Apply the added migration with `npm run db:deploy`, then regenerate Prisma Client with `npm run db:generate` after stopping any server process that holds the Prisma engine.

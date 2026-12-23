@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import StageTwo, { PublicAdmissionPage } from "./StageTwo.jsx";
+import { PublicAbout, PublicHome, PublicInquiry, PublicNav } from "./PublicSite.jsx";
 import { Activity, ArrowRight, BadgeCheck, BookOpenCheck, Building2, Check, ChevronDown, CircleHelp, ClipboardList, DoorOpen, FileSliders, GraduationCap, Layers3, LoaderCircle, LogOut, Plus, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, UserRound, UsersRound, X } from "lucide-react";
 
 async function request(path, options = {}) {
@@ -33,7 +34,7 @@ function AuthScreen({ setupRequired, onSuccess }) {
     <aside className="auth-aside"><div className="brand brand-light"><span className="brand-mark"><GraduationCap size={21}/></span><span>PowerStudent<small>School ERP demo</small></span></div><div className="auth-aside-copy"><span className="eyebrow eyebrow-light"><Sparkles size={13}/> DEMO ENVIRONMENT</span><h1>Make school<br/>admissions feel<br/><em>effortless.</em></h1><p>A focused workspace for school setup and admission journeys. Built for a guided presentation with fictional data.</p></div><div className="aside-foot"><ShieldCheck size={15}/> Fictional demo data · No live payments</div><div className="auth-orbit orbit-one"/><div className="auth-orbit orbit-two"/></aside>
     <section className="auth-main"><div className="auth-card"><div className="auth-card-icon"><UserRound size={20}/></div><div className="eyebrow">PRESENTER ACCESS</div><h2>{setupRequired ? "Set up your presenter login" : "Welcome back"}</h2><p className="auth-intro">{setupRequired ? "Create the first account for this empty demo database. This creates a login only—no schools or sample records are added." : "Sign in to manage school settings and prepare the demo."}</p>
       <form onSubmit={submit} className="stack-form"><Field label="Username"><input autoComplete="username" value={username} onChange={(e)=>setUsername(e.target.value)} placeholder="Choose a username" minLength={3} required/></Field><Field label="Password" hint={setupRequired ? "Use at least 10 characters." : undefined}><input autoComplete={setupRequired ? "new-password" : "current-password"} type="password" value={password} onChange={(e)=>setPassword(e.target.value)} placeholder={setupRequired ? "At least 10 characters" : "Your password"} minLength={setupRequired ? 10 : 1} required/></Field>{error && <div className="alert alert-error">{error}</div>}<Button type="submit" disabled={busy} className="button-full">{busy ? <LoaderCircle className="spin" size={16}/> : <>{setupRequired ? "Create presenter account" : "Sign in"}<ArrowRight size={16}/></>}</Button></form>
-      <div className="auth-note"><ShieldCheck size={15}/> Only the applicant admission form will be public. Presenter screens stay behind this login.</div>
+      <div className="auth-note"><ShieldCheck size={15}/> The public school website and inquiry form do not need an account. Presenter screens stay behind this login.</div>
     </div><div className="auth-copyright">POWERSTUDENT · PRIVATE PRESENTATION BUILD</div></section>
   </main>;
 }
@@ -43,7 +44,7 @@ function App() {
   const [authState, setAuthState] = useState(null); const [presenter, setPresenter] = useState(null); const [schools, setSchools] = useState([]); const [loading, setLoading] = useState(true); const [loadError, setLoadError] = useState("");
   const [activeSchoolId, setActiveSchoolId] = useState(""); const [activeYearId, setActiveYearId] = useState(""); const [activeClassId, setActiveClassId] = useState(""); const navigate = useNavigate();
   const load = useCallback(async () => {
-    if (location.pathname.startsWith("/apply/")) return;
+    if (location.pathname.startsWith("/apply/") || ["/", "/about", "/inquiry"].includes(location.pathname)) return;
     setLoading(true); setLoadError("");
     try {
       const state = await request("/api/auth/state"); setAuthState(state);
@@ -66,12 +67,16 @@ function App() {
   const years = activeSchool?.years || []; const classes = activeSchool?.classes || [];
   const activeYear = years.find((y) => y.id === activeYearId) || null; const activeClass = classes.find((c) => c.id === activeClassId) || null;
   async function refresh() { const list = await request("/api/schools"); setSchools(list); }
-  async function logout() { await request("/api/auth/session", { method: "DELETE" }); setPresenter(null); navigate("/"); }
+  async function logout() { await request("/api/auth/session", { method: "DELETE" }); setPresenter(null); navigate("/login"); }
   if (location.pathname.startsWith("/apply/")) return <PublicAdmissionPage slug={decodeURIComponent(location.pathname.split("/").filter(Boolean)[1] || "")}/>;
+  if (location.pathname === "/") return <PublicHome/>;
+  if (location.pathname === "/about") return <PublicAbout/>;
+  if (location.pathname === "/inquiry") return <PublicInquiry/>;
   if (loading) return <div className="loading-screen"><span className="loader-mark"><GraduationCap size={22}/></span><LoaderCircle className="spin" size={17}/> Connecting to your demo workspace</div>;
   if (loadError) return <div className="error-screen"><div className="auth-card-icon"><CircleHelp size={20}/></div><h2>We couldn’t reach the demo API</h2><p>{loadError}</p><p className="muted">Start the API with <code>npm run dev</code> from the project folder, then refresh.</p><Button onClick={load}>Try again</Button></div>;
-  if (authState?.setupRequired || !presenter) return <AuthScreen setupRequired={authState?.setupRequired} onSuccess={load}/>;
-  return <Routes><Route path="*" element={<Workspace schools={schools} refresh={refresh} activeSchool={activeSchool} activeSchoolId={activeSchoolId} setActiveSchoolId={setActiveSchoolId} years={years} activeYear={activeYear} activeYearId={activeYearId} setActiveYearId={setActiveYearId} classes={classes} activeClass={activeClass} activeClassId={activeClassId} setActiveClassId={setActiveClassId} presenter={presenter} logout={logout}/>}/></Routes>;
+  if (!presenter) return location.pathname === "/login" ? <div className="public-login-flow"><PublicNav/><AuthScreen setupRequired={authState?.setupRequired} onSuccess={async()=>{await load();navigate("/workspace");}}/></div> : <Navigate to="/login" replace/>;
+  if (location.pathname === "/login") return <Navigate to="/workspace" replace/>;
+  return <Routes><Route path="/workspace" element={<Workspace schools={schools} refresh={refresh} activeSchool={activeSchool} activeSchoolId={activeSchoolId} setActiveSchoolId={setActiveSchoolId} years={years} activeYear={activeYear} activeYearId={activeYearId} setActiveYearId={setActiveYearId} classes={classes} activeClass={activeClass} activeClassId={activeClassId} setActiveClassId={setActiveClassId} presenter={presenter} logout={logout}/>}/><Route path="*" element={<Navigate to="/workspace" replace/>}/></Routes>;
 }
 
 function Workspace({ schools, refresh, activeSchool, activeSchoolId, setActiveSchoolId, years, activeYear, activeYearId, setActiveYearId, classes, activeClass, activeClassId, setActiveClassId, presenter, logout }) {

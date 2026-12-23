@@ -20,6 +20,17 @@ const applicationPatch = z.object({
 const decisionInput = z.object({ decision: z.enum(["APPROVED", "REJECTED", "RETURNED"]), remarks: z.string().trim().min(2).max(1500) });
 const followUpInput = z.object({ dueAt: z.string().datetime(), ownerLabel: z.string().trim().min(2).max(120), notes: z.string().trim().min(1).max(5000), outcome: z.string().trim().max(500).optional().nullable(), completedAt: z.string().datetime().optional().nullable() });
 const followUpPatch = followUpInput.partial().refine((value) => Object.keys(value).length > 0, { message: "Provide at least one field to update." });
+const inquirySources = ["Ex-student", "Family/Friend", "Social Media", "Banner", "Word of Mouth"];
+const inquiryBoards = ["Playgroup", "SSC", "CBSE", "ICSE", "IGCSE"];
+const publicInquiryInput = z.object({
+  schoolId: z.string().min(1), academicYearId: z.string().min(1), classId: z.string().min(1),
+  applicantName: z.string().trim().min(2).max(160), dateOfBirth: z.string().date(), gender: z.enum(["Boy", "Girl"]),
+  lastSchool: z.string().trim().max(200).optional().default(""), lastSchoolBoard: z.union([z.enum(inquiryBoards), z.literal("")]).optional().default(""), childHasAadhaar: z.enum(["Yes", "No"]).optional().nullable().default(null),
+  source: z.union([z.enum(inquirySources), z.literal("")]).optional().default(""), residentialAddress: z.string().trim().max(2000).optional().default(""),
+  fatherName: z.string().trim().max(160).optional().default(""), fatherQualification: z.string().trim().max(160).optional().default(""), fatherOccupation: z.string().trim().max(160).optional().default(""), fatherContact: z.string().trim().max(40).optional().default(""), fatherOfficeAddress: z.string().trim().max(1000).optional().default(""),
+  motherName: z.string().trim().max(160).optional().default(""), motherQualification: z.string().trim().max(160).optional().default(""), motherOccupation: z.string().trim().max(160).optional().default(""), motherContact: z.string().trim().max(40).optional().default(""), motherOfficeAddress: z.string().trim().max(1000).optional().default(""), parentSignature: z.string().trim().max(160).optional().default(""),
+}).refine((data) => Boolean(data.fatherName || data.motherName), { message: "Enter at least one parent or guardian name.", path: ["fatherName"] })
+  .refine((data) => Boolean(data.fatherContact || data.motherContact), { message: "Enter at least one parent or guardian contact number.", path: ["fatherContact"] });
 
 function fail(res, status, message, details) { return res.status(status).json({ error: message, ...(details ? { details } : {}) }); }
 function parse(schema, input, res) {
@@ -69,6 +80,21 @@ async function createApplication(prisma, input, rules, { status = "DRAFT", enqui
 }
 
 export function registerAdmissionRoutes(app, prisma) {
+  app.get("/api/public/inquiry-options", async (_req, res, next) => {
+    try {
+      const schools = await prisma.school.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, include: { years: { where: { isArchived: false }, orderBy: [{ isActive: "desc" }, { startsOn: "desc" }] }, classes: { where: { isArchived: false }, orderBy: { sortOrder: "asc" } } } });
+      res.json(schools.map((school) => ({ id: school.id, name: school.name, slug: school.slug, logoPath: school.logoPath, years: school.years, classes: school.classes })));
+    } catch (error) { next(error); }
+  });
+  app.post("/api/public/inquiries", async (req, res, next) => {
+    const data = parse(publicInquiryInput, req.body, res); if (!data) return;
+    try {
+      if (!(await schoolScope(prisma, data.schoolId, data.academicYearId, data.classId))) return fail(res, 404, "School, academic year or class was not found.");
+      const { schoolId, academicYearId, classId, ...details } = data;
+      const enquiry = await prisma.enquiry.create({ data: { schoolId, academicYearId, classId, applicantName: data.applicantName, guardianName: data.fatherName || data.motherName, phone: data.fatherContact || data.motherContact, source: data.source || null, details } });
+      res.status(201).json({ id: enquiry.id, inquiryNumber: `INQ-${enquiry.id.slice(-8).toUpperCase()}`, applicantName: enquiry.applicantName, schoolId, academicYearId, classId, createdAt: enquiry.createdAt });
+    } catch (error) { next(error); }
+  });
   app.get("/api/enquiries", async (req, res, next) => {
     const { schoolId, yearId, classId, q, owner, outstanding } = req.query;
     if (typeof schoolId !== "string" || typeof yearId !== "string") return fail(res, 400, "schoolId and yearId are required.");

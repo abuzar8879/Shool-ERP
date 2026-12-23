@@ -325,3 +325,25 @@ test("documents, capped demo fees, retry-safe confirmation, cancellation and rec
   assert.equal(records.application.student.isActive, false);
   assert.ok(paidAgain.id);
 });
+
+test("public inquiry options and school-sheet submission are saved by school, year and class", async () => {
+  const database = createSetupMemoryPrisma();
+  const presenter = supertest.agent(createApp({ prisma: database, sessionSecret: "public-inquiry-secret" }));
+  const publicBrowser = supertest.agent(createApp({ prisma: database, sessionSecret: "public-inquiry-secret" }));
+  await presenter.post("/api/auth/setup").send({ username: "presenter", password: "presenter-password-123" }).expect(201);
+  const school = (await presenter.post("/api/schools").send({ name: "Inquiry Test School", slug: "inquiry-test-school" }).expect(201)).body;
+  const year = (await presenter.post(`/api/schools/${school.id}/years`).send({ name: "2026-2027", startsOn: "2026-04-01", endsOn: "2027-03-31", isActive: true }).expect(201)).body;
+  const schoolClass = (await presenter.post(`/api/schools/${school.id}/classes`).send({ name: "Class 1", sortOrder: 1 }).expect(201)).body;
+  const options = await publicBrowser.get("/api/public/inquiry-options").expect(200);
+  assert.equal(options.body[0].name, school.name);
+  assert.equal(options.body[0].years[0].id, year.id);
+  const input = { schoolId: school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: "Inquiry Child", dateOfBirth: "2020-02-10", gender: "Girl", lastSchool: "Fictional Nursery", lastSchoolBoard: "Playgroup", childHasAadhaar: "No", source: "Family/Friend", residentialAddress: "123 Fictional Lane, Demo City", fatherName: "Fictional Father", fatherQualification: "Graduate", fatherOccupation: "Teacher", fatherContact: "9000001111", fatherOfficeAddress: "Fictional Office", motherName: "Fictional Mother", motherQualification: "Graduate", motherOccupation: "Designer", motherContact: "9000002222", motherOfficeAddress: "Fictional Studio", parentSignature: "Fictional Father" };
+  const response = await publicBrowser.post("/api/public/inquiries").send(input).expect(201);
+  assert.match(response.body.inquiryNumber, /^INQ-/);
+  await publicBrowser.post("/api/public/inquiries").send({ ...input, academicYearId: "different-school-year" }).expect(404);
+  const saved = await presenter.get(`/api/enquiries?schoolId=${school.id}&yearId=${year.id}`).expect(200);
+  assert.equal(saved.body.length, 1);
+  assert.equal(saved.body[0].details.fatherContact, input.fatherContact);
+  assert.equal(saved.body[0].details.childHasAadhaar, "No");
+  await publicBrowser.post("/api/public/inquiries").send({ ...input, fatherName: "", fatherContact: "", motherContact: "" }).expect(400);
+});

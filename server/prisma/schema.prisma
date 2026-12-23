@@ -196,6 +196,7 @@ model Enquiry {
   guardianName   String?       @db.VarChar(160)
   phone          String?       @db.VarChar(40)
   source         String?       @db.VarChar(100)
+  details        Json?
   isArchived     Boolean       @default(false)
   applicationId  String?       @unique @db.VarChar(30)
   createdAt      DateTime      @default(now())
