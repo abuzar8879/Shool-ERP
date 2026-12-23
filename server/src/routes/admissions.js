@@ -260,6 +260,19 @@ export function registerAdmissionRoutes(app, prisma) {
         if (!item) throw Object.assign(new Error("Application not found."), { status: 404 });
         const nextStatus = data.decision === "APPROVED" ? "APPROVED" : data.decision === "REJECTED" ? "REJECTED" : "RETURNED";
         assertTransition(item.status, nextStatus);
+        if (data.decision === "APPROVED") {
+          const rules = item.rulesSnapshot || {};
+          if (rules.entranceExamEnabled) {
+            const results = await tx.examResult.findMany({ where: { applicationId: item.id }, include: { slot: true } });
+            const result = results.filter((row) => row.slot.schoolId === item.schoolId && row.slot.academicYearId === item.academicYearId && row.slot.classId === item.classId).sort((a, b) => new Date(b.slot.startsAt) - new Date(a.slot.startsAt))[0];
+            if (!result) throw Object.assign(new Error("Save an entrance exam score before approval."), { status: 400 });
+            if (Number(result.score) > Number(result.slot.maximumScore)) throw Object.assign(new Error("The entrance exam score exceeds its configured maximum."), { status: 400 });
+          }
+          if (rules.interviewRequired) {
+            const results = await tx.interviewResult.findMany({ where: { applicationId: item.id }, include: { slot: true } });
+            if (!results.some((row) => row.slot.schoolId === item.schoolId && row.slot.academicYearId === item.academicYearId && row.slot.classId === item.classId && row.outcome.trim())) throw Object.assign(new Error("Save the required interview outcome before approval."), { status: 400 });
+          }
+        }
         const changed = await tx.application.updateMany({ where: { id: item.id, status: "REGISTERED" }, data: { status: nextStatus } });
         if (changed.count !== 1) {
           const latest = await tx.application.findUnique({ where: { id: item.id } });
@@ -270,7 +283,7 @@ export function registerAdmissionRoutes(app, prisma) {
         const decision = await tx.admissionDecision.create({ data: { applicationId: item.id, decision: data.decision, remarks: data.remarks, presenterId: req.session.presenterId } });
         return { application: updated, decision };
       }); res.json(result);
-    } catch (error) { if (error.code === "INVALID_STATUS_TRANSITION") return fail(res, 409, error.message); next(error); }
+    } catch (error) { if (error.code === "INVALID_STATUS_TRANSITION") return fail(res, 409, error.message); if (error.status) return fail(res, error.status, error.message); next(error); }
   });
 
   app.get("/api/parent/guardians", async (req, res, next) => {

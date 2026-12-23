@@ -5,6 +5,7 @@ import { z } from "zod";
 import { prisma as defaultPrisma } from "./db.js";
 import { registerAdmissionRoutes } from "./routes/admissions.js";
 import { registerOperationRoutes } from "./routes/operations.js";
+import { registerAssessmentRoutes } from "./routes/assessments.js";
 
 const accountSchema = z.object({
   username: z.string().trim().min(3).max(100),
@@ -188,6 +189,7 @@ export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.
 
   registerAdmissionRoutes(app, prisma);
   registerOperationRoutes(app, prisma);
+  registerAssessmentRoutes(app, prisma);
 
   app.use((error, _req, res, _next) => {
     if (res.headersSent) return;
