@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma as defaultPrisma } from "./db.js";
 import { registerAdmissionRoutes } from "./routes/admissions.js";
+import { registerOperationRoutes } from "./routes/operations.js";
 
 const accountSchema = z.object({
   username: z.string().trim().min(3).max(100),
@@ -42,7 +43,7 @@ function requirePresenter(req, res, next) {
 export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.SESSION_SECRET || "local-demo-change-this-secret" } = {}) {
   const app = express();
   app.disable("x-powered-by");
-  app.use(express.json({ limit: "200kb" }));
+  app.use(express.json({ limit: "6mb" }));
   app.use(session({
     name: "powerstudent.presenter",
     secret: sessionSecret,
@@ -186,6 +187,7 @@ export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.
   });
 
   registerAdmissionRoutes(app, prisma);
+  registerOperationRoutes(app, prisma);
 
   app.use((error, _req, res, _next) => {
     if (res.headersSent) return;

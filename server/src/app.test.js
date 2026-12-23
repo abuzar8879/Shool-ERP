@@ -1,7 +1,12 @@
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
+import { rm } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
 import supertest from "supertest";
 import { createApp } from "./app.js";
+
+after(async () => { const here = path.dirname(fileURLToPath(import.meta.url)); await rm(path.join(here, "..", "uploads", "demo"), { recursive: true, force: true }); });
 
 function createMemoryPrisma() {
   let presenter = null;
@@ -20,7 +25,7 @@ function createMemoryPrisma() {
 }
 
 function createSetupMemoryPrisma() {
-  const state = { presenters: [], schools: [], years: [], classes: [], sections: [], configs: [], enquiries: [], followUps: [], applications: [], guardians: [], applicationGuardians: [], decisions: [], payments: [] };
+  const state = { presenters: [], schools: [], years: [], classes: [], sections: [], configs: [], enquiries: [], followUps: [], applications: [], guardians: [], applicationGuardians: [], decisions: [], payments: [], receipts: [], documents: [], reversals: [], students: [], studentGuardians: [], enrolments: [] };
   let nextId = 0;
   const id = () => `row-${++nextId}`;
   const matches = (row, where = {}) => Object.entries(where).every(([key, expected]) => {
@@ -45,6 +50,10 @@ function createSetupMemoryPrisma() {
     if (include.documents) result.documents = [];
     if (include.decisions) result.decisions = state.decisions.filter((item) => item.applicationId === row.id).sort((a, b) => b.createdAt - a.createdAt).slice(0, include.decisions.take || undefined);
     if (include.enquiry) result.enquiry = state.enquiries.find((item) => item.applicationId === row.id) || null;
+    if (include.student) result.student = state.students.find((item) => item.applicationId === row.id) || null;
+    if (include.payments) result.payments = state.payments.filter((item) => item.applicationId === row.id).map((item) => ({ ...item, receipt: state.receipts.find((receipt) => receipt.paymentId === item.id) || null, reversal: state.reversals.find((reversal) => reversal.paymentId === item.id) || null }));
+    if (include.section) result.section = state.sections.find((item) => item.id === row.sectionId) || null;
+    if (include.documents?.orderBy) result.documents = state.documents.filter((item) => item.applicationId === row.id);
     return result;
   };
   const prisma = {
@@ -82,6 +91,37 @@ function createSetupMemoryPrisma() {
       create: async ({ data }) => { const row = { id: id(), isArchived: false, ...data }; state.sections.push(row); return row; },
       update: async ({ where, data }) => Object.assign(state.sections.find((item) => item.id === where.id), data),
     },
+    enrolment: {
+      count: async ({ where = {} }) => state.enrolments.filter((item) => matches(item, where)).length,
+      create: async ({ data }) => { const row = { id: id(), isActive: true, ...data }; state.enrolments.push(row); return row; },
+      updateMany: async ({ where, data }) => { const rows = state.enrolments.filter((item) => matches(item, where)); for (const row of rows) Object.assign(row, data); return { count: rows.length }; },
+    },
+    student: {
+      create: async ({ data }) => { const row = { id: id(), isActive: true, ...data }; state.students.push(row); return row; },
+      update: async ({ where, data }) => Object.assign(state.students.find((item) => item.id === where.id), data),
+    },
+    studentGuardian: { create: async ({ data }) => { state.studentGuardians.push(data); return data; } },
+    applicationDocument: {
+      findFirst: async ({ where }) => state.documents.find((item) => matches(item, where)) || null,
+      findUnique: async ({ where, include = {} }) => { const item = state.documents.find((row) => row.id === where.id); return item && include.application ? { ...item, application: state.applications.find((application) => application.id === item.applicationId) } : item || null; },
+      findMany: async ({ where }) => state.documents.filter((item) => matches(item, where)),
+      create: async ({ data }) => { const row = { id: id(), reviewStatus: "PENDING", createdAt: new Date(), ...data }; state.documents.push(row); return row; },
+      update: async ({ where, data }) => Object.assign(state.documents.find((item) => item.id === where.id), data),
+    },
+    demoPayment: {
+      findUnique: async ({ where, include = {} }) => { const item = state.payments.find((row) => row.requestKey === where.requestKey || row.id === where.id); return item ? { ...item, receipt: include.receipt ? state.receipts.find((receipt) => receipt.paymentId === item.id) || null : undefined, reversal: include.reversal ? state.reversals.find((reversal) => reversal.paymentId === item.id) || null : undefined } : null; },
+      findMany: async ({ where = {}, include = {} }) => state.payments.filter((item) => matches(item, where)).map((item) => ({ ...item, ...(include.reversal ? { reversal: state.reversals.find((reversal) => reversal.paymentId === item.id) || null } : {}) })),
+      create: async ({ data }) => { const row = { id: id(), status: "POSTED", createdAt: new Date(), ...data }; state.payments.push(row); return row; },
+      update: async ({ where, data }) => Object.assign(state.payments.find((item) => item.id === where.id), data),
+    },
+    receipt: {
+      create: async ({ data }) => { const row = { id: id(), demoLabel: "DEMO", issuedAt: new Date(), ...data }; state.receipts.push(row); return row; },
+      findUnique: async ({ where }) => { const row = state.receipts.find((item) => item.id === where.id); const payment = row && state.payments.find((item) => item.id === row.paymentId); const application = payment && state.applications.find((item) => item.id === payment.applicationId); const school = application && state.schools.find((item) => item.id === application.schoolId); return row ? { ...row, payment: { ...payment, application }, school } : null; },
+    },
+    paymentReversal: {
+      findUnique: async ({ where }) => state.reversals.find((item) => item.paymentId === where.paymentId) || null,
+      create: async ({ data }) => { const row = { id: id(), createdAt: new Date(), ...data }; state.reversals.push(row); return row; },
+    },
     admissionConfig: {
       findFirst: async ({ where }) => state.configs.filter((item) => matches(item, where)).sort((a, b) => b.version - a.version)[0] || null,
       create: async ({ data }) => { const row = { id: id(), isActive: true, createdAt: new Date(), ...data }; state.configs.push(row); return row; },
@@ -118,9 +158,10 @@ function createSetupMemoryPrisma() {
     applicationGuardian: {
       create: async ({ data }) => { const row = { ...data }; state.applicationGuardians.push(row); return row; },
       findFirst: async ({ where }) => state.applicationGuardians.find((item) => matches(item, where)) || null,
+      findMany: async ({ where }) => state.applicationGuardians.filter((item) => matches(item, where)),
     },
     admissionDecision: { create: async ({ data }) => { const row = { id: id(), createdAt: new Date(), ...data }; state.decisions.push(row); return row; } },
-    demoPayment: { findMany: async () => state.payments },
+    $queryRawUnsafe: async (query, sectionId, yearId) => query.includes("FROM `Enrolment`") ? state.enrolments.filter((item) => item.sectionId === sectionId && item.academicYearId === yearId && item.isActive) : [],
     $transaction: async (callback) => callback(prisma),
   };
   return prisma;
@@ -228,4 +269,59 @@ test("enquiry, follow-up, draft registration, one-step decision, public applicat
   await publicBrowser.get(`/api/parent/guardians?schoolId=${school.id}&yearId=${year.id}`).expect(401);
   const family = await staff.get(`/api/parent/guardians?schoolId=${school.id}&yearId=${year.id}`).expect(200);
   assert.ok(family.body.some((item) => item.name === "Fictional Guardian"));
+});
+
+test("documents, capped demo fees, retry-safe confirmation, cancellation and receipt retention work", async () => {
+  const database = createSetupMemoryPrisma();
+  const staff = supertest.agent(createApp({ prisma: database, sessionSecret: "phase-three-secret" }));
+  await staff.post("/api/auth/setup").send({ username: "presenter", password: "presenter-password-123" }).expect(201);
+  const school = (await staff.post("/api/schools").send({ name: "Phase Three School", slug: "phase-three-school" }).expect(201)).body;
+  const year = (await staff.post(`/api/schools/${school.id}/years`).send({ name: "2026-2027", startsOn: "2026-04-01", endsOn: "2027-03-31", isActive: true }).expect(201)).body;
+  const schoolClass = (await staff.post(`/api/schools/${school.id}/classes`).send({ name: "Class 4", sortOrder: 1 }).expect(201)).body;
+  const section = (await staff.post(`/api/classes/${schoolClass.id}/sections`).send({ name: "A", seatLimit: 1 }).expect(201)).body;
+  await staff.put(`/api/schools/${school.id}/admission-config?yearId=${year.id}&classId=${schoolClass.id}`).send({ requiredFields: [], documentTypes: ["Birth Certificate"], entranceExamEnabled: false, examMaximumScore: null, interviewEnabled: false, interviewRequired: false, admissionFee: 5000 }).expect(201);
+  const application = (await staff.post("/api/applications").send({ schoolId: school.id, academicYearId: year.id, classId: schoolClass.id, sectionId: section.id, applicantName: "Demo Child", guardian: { name: "Demo Guardian" } }).expect(201)).body;
+  await staff.post(`/api/applications/${application.id}/register`).send({}).expect(200);
+  await staff.post(`/api/applications/${application.id}/decision`).send({ decision: "APPROVED", remarks: "Approved for Phase 3 test." }).expect(200);
+  const document = (await staff.post(`/api/applications/${application.id}/documents`).send({ type: "Birth Certificate", fileName: "fictional-birth-certificate.pdf", contentBase64: Buffer.from("Fictional birth certificate for testing.").toString("base64") }).expect(201)).body;
+  await staff.get(`/api/documents/${document.id}/file`).expect(200).expect((response) => assert.match(response.headers["content-type"], /application\/pdf/));
+  await staff.post(`/api/applications/${application.id}/confirm`).send({}).expect(400);
+  await staff.patch(`/api/documents/${document.id}/review`).send({ reviewStatus: "REJECTED", remarks: "Missing page." }).expect(200);
+  const replaced = (await staff.post(`/api/applications/${application.id}/documents`).send({ type: "Birth Certificate", fileName: "fictional-birth-certificate-fixed.pdf", contentBase64: Buffer.from("Replacement fictional certificate.").toString("base64") }).expect(200)).body;
+  await staff.patch(`/api/documents/${replaced.id}/review`).send({ reviewStatus: "APPROVED" }).expect(200);
+  await staff.post(`/api/applications/${application.id}/payments`).send({ requestKey: "phase-three-over-limit", amount: 5001, methodLabel: "Demo cash" }).expect(400);
+  const firstPayment = (await staff.post(`/api/applications/${application.id}/payments`).send({ requestKey: "phase-three-payment-0001", amount: 3000, methodLabel: "Demo cash" }).expect(201)).body.payment;
+  assert.equal(firstPayment.receipt.demoLabel, "DEMO");
+  const repeatedPayment = (await staff.post(`/api/applications/${application.id}/payments`).send({ requestKey: "phase-three-payment-0001", amount: 3000, methodLabel: "Demo cash" }).expect(200)).body;
+  assert.equal(repeatedPayment.duplicate, true);
+  await staff.post(`/api/payments/${firstPayment.id}/reversal`).send({ reason: "Test reversal before confirmation." }).expect(200);
+  await staff.post(`/api/payments/${firstPayment.id}/reversal`).send({ reason: "Repeated reversal request." }).expect(200);
+  let records = (await staff.get(`/api/applications/${application.id}/records`).expect(200)).body;
+  assert.equal(records.fee.paid, 0);
+  assert.equal(records.application.payments[0].receipt.demoLabel, "DEMO");
+  const paidAgain = (await staff.post(`/api/applications/${application.id}/payments`).send({ requestKey: "phase-three-payment-0002", amount: 3000, methodLabel: "Demo UPI" }).expect(201)).body.payment;
+  await staff.post(`/api/applications/${application.id}/payments`).send({ requestKey: "phase-three-payment-0003", amount: 2001, methodLabel: "Demo UPI" }).expect(400);
+  await staff.post(`/api/applications/${application.id}/payments`).send({ requestKey: "phase-three-payment-0004", amount: 2000, methodLabel: "Demo UPI" }).expect(201);
+  const confirmed = (await staff.post(`/api/applications/${application.id}/confirm`).send({}).expect(201)).body;
+  assert.equal(confirmed.application.status, "CONFIRMED");
+  assert.equal(confirmed.student.applicationId, application.id);
+  assert.equal((await staff.post(`/api/applications/${application.id}/confirm`).send({}).expect(200)).body.student.id, confirmed.student.id);
+  const second = (await staff.post("/api/applications").send({ schoolId: school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: "Second Demo Child", guardian: { name: "Second Demo Guardian" } }).expect(201)).body;
+  await staff.post(`/api/applications/${second.id}/register`).send({}).expect(200);
+  await staff.post(`/api/applications/${second.id}/decision`).send({ decision: "APPROVED", remarks: "Approved for capacity test." }).expect(200);
+  const secondDoc = (await staff.post(`/api/applications/${second.id}/documents`).send({ type: "Birth Certificate", fileName: "second-fictional-birth-certificate.txt", contentBase64: Buffer.from("Second fictional document").toString("base64") }).expect(201)).body;
+  await staff.patch(`/api/documents/${secondDoc.id}/review`).send({ reviewStatus: "APPROVED" }).expect(200);
+  await staff.post(`/api/applications/${second.id}/payments`).send({ requestKey: "phase-three-payment-second", amount: 5000, methodLabel: "Demo cash" }).expect(201);
+  await staff.post(`/api/applications/${second.id}/confirm`).send({ sectionId: section.id }).expect(409);
+  const cancelled = await staff.post(`/api/applications/${application.id}/cancel`).send({ reason: "Family changed plans for demo." }).expect(200);
+  assert.equal(cancelled.body.application.status, "CANCELLED");
+  await staff.post(`/api/applications/${application.id}/cancel`).send({ reason: "Repeated cancellation." }).expect(200);
+  const secondConfirmed = (await staff.post(`/api/applications/${second.id}/confirm`).send({ sectionId: section.id }).expect(201)).body;
+  assert.equal(secondConfirmed.application.status, "CONFIRMED");
+  records = (await staff.get(`/api/applications/${application.id}/records`).expect(200)).body;
+  assert.equal(records.application.payments.length, 3);
+  assert.ok(records.application.payments.every((payment) => payment.receipt?.demoLabel === "DEMO"));
+  assert.equal(records.application.payments.filter((payment) => payment.status === "REVERSED").length, 3);
+  assert.equal(records.application.student.isActive, false);
+  assert.ok(paidAgain.id);
 });
