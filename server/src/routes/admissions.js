@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { applicationStatuses, assertTransition } from "../domain/statusFlow.js";
 import { mergeDocumentRules, requiredDocumentTypesFromRules } from "../domain/documentRules.js";
+import { generateShortPassword, nextParentUsername } from "../domain/parentCredentials.js";
 
 const phone10 = z.string().trim().regex(/^\d{10}$/, "Phone number must be exactly 10 digits.").optional().or(z.literal("")).default("");
 const enquiryInput = z.object({
@@ -434,13 +435,20 @@ export function registerAdmissionRoutes(app, prisma) {
         if (await prisma.parentGuardianAccess.findUnique({ where: { parentUserId_guardianId: { parentUserId: parent.id, guardianId: guardian.id } } })) return fail(res, 409, "This guardian is already linked to that account.");
         await prisma.parentGuardianAccess.create({ data: { parentUserId: parent.id, guardianId: guardian.id } }); return res.status(201).json({ linked: true });
       }
-      const username = `parent-${randomBytes(6).toString("hex")}`; const temporaryPassword = randomBytes(15).toString("base64url");
-      await prisma.$transaction(async (tx) => { const user = await tx.portalUser.create({ data: { username, passwordHash: await bcrypt.hash(temporaryPassword, 12), role: "PARENT_STUDENT", schoolId: req.auth.schoolId, mustChangePassword: true } }); await tx.parentGuardianAccess.create({ data: { parentUserId: user.id, guardianId: guardian.id } }); return user; });
+      const appLink = await prisma.applicationGuardian.findFirst({ where: { guardianId: guardian.id }, include: { application: { include: { academicYear: { select: { name: true } } } } } });
+      const activeYear = appLink?.application?.academicYear || await prisma.academicYear.findFirst({ where: { schoolId: req.auth.schoolId, isArchived: false }, orderBy: [{ isActive: "desc" }, { startsOn: "desc" }], select: { name: true } });
+      await prisma.$transaction(async (tx) => {
+        const username = await nextParentUsername(tx, activeYear?.name);
+        const temporaryPassword = generateShortPassword();
+        const user = await tx.portalUser.create({ data: { username, passwordHash: await bcrypt.hash(temporaryPassword, 12), role: "PARENT_STUDENT", schoolId: req.auth.schoolId, mustChangePassword: false } });
+        await tx.parentGuardianAccess.create({ data: { parentUserId: user.id, guardianId: guardian.id } });
+        return user;
+      });
       res.status(201).json({ linked: true });
     } catch (error) { if (error.code === "P2002") return fail(res, 409, "This guardian already has a portal link or username."); next(error); }
   });
   app.post("/api/parent-users/:id/reset-password", async (req, res, next) => {
-    try { const user = await prisma.portalUser.findFirst({ where: { id: req.params.id, role: "PARENT_STUDENT", schoolId: req.auth.schoolId } }); if (!user) return fail(res, 404, "Parent account not found in your school."); const temporaryPassword = randomBytes(15).toString("base64url"); await prisma.portalUser.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(temporaryPassword, 12), mustChangePassword: true, credentialVersion: { increment: 1 } } }); res.json({ reset: true }); } catch (error) { next(error); }
+    try { const user = await prisma.portalUser.findFirst({ where: { id: req.params.id, role: "PARENT_STUDENT", schoolId: req.auth.schoolId } }); if (!user) return fail(res, 404, "Parent account not found in your school."); const temporaryPassword = generateShortPassword(); await prisma.portalUser.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(temporaryPassword, 12), mustChangePassword: false, credentialVersion: { increment: 1 } } }); res.json({ reset: true }); } catch (error) { next(error); }
   });
 
   app.get("/api/public/schools/:slug/admission-form", async (req, res, next) => {
@@ -482,9 +490,9 @@ export function registerAdmissionRoutes(app, prisma) {
         const application = await createApplication(tx, data, rules, { status: "REGISTERED", registrationRequestKey: data.requestKey });
         const guardianId = application.guardians?.[0]?.guardianId;
         if (!guardianId) throw Object.assign(new Error("A parent or guardian is required to create the portal login."), { status: 400 });
-        const username = `parent-${randomBytes(6).toString("hex")}`;
-        const temporaryPassword = randomBytes(15).toString("base64url");
-        const parent = await tx.portalUser.create({ data: { username, passwordHash: await bcrypt.hash(temporaryPassword, 12), role: "PARENT_STUDENT", schoolId: school.id } });
+        const username = await nextParentUsername(tx, scope.year.name);
+        const temporaryPassword = generateShortPassword();
+        const parent = await tx.portalUser.create({ data: { username, passwordHash: await bcrypt.hash(temporaryPassword, 12), role: "PARENT_STUDENT", schoolId: school.id, mustChangePassword: false } });
         await tx.parentGuardianAccess.create({ data: { parentUserId: parent.id, guardianId } });
         const receipt = await recordFormFee(tx, school.id, application.id, rules.formFee, data.requestKey);
         return { application, parent, receipt };

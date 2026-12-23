@@ -12,6 +12,10 @@ const accountSchema = z.object({
   username: z.string().trim().min(3).max(100),
   password: z.string().min(10).max(128),
 });
+const loginSchema = z.object({
+  username: z.string().trim().min(3).max(100),
+  password: z.string().min(4).max(128),
+});
 const schoolSchema = z.object({ name: z.string().trim().min(2).max(160), slug: z.string().trim().min(2).max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/), logoPath: z.string().trim().max(500).nullable().optional() });
 const yearSchema = z.object({ name: z.string().trim().min(2).max(80), startsOn: z.string(), endsOn: z.string(), isActive: z.boolean().optional() });
 const classSchema = z.object({ name: z.string().trim().min(1).max(80), sortOrder: z.number().int().min(0).max(999).optional() });
@@ -115,7 +119,7 @@ export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.
     }
   });
   app.post("/api/auth/login", async (req, res, next) => {
-    const input = parse(accountSchema, req.body, res);
+    const input = parse(loginSchema, req.body, res);
     if (!input) return;
     try {
       const userKey = throttleKey("user", input.username.trim()); const ipKey = throttleKey("ip", req.ip || req.socket.remoteAddress || "unknown"); const keys = [userKey, ipKey];

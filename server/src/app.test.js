@@ -68,6 +68,7 @@ function createSetupMemoryPrisma() {
       create: async ({ data }) => { const row = { id: id(), isActive: true, credentialVersion:0, ...data }; state.presenters.push(row); return row; },
       findUnique: async ({ where }) => state.presenters.find((item) => item.username === where.username || item.id===where.id) || null,
       findFirst: async ({where={}}={}) => state.presenters.find((item)=>matches(item,where))||null,
+      findMany: async ({where={}}={}) => state.presenters.filter((item)=>!where?.username?.startsWith||String(item.username||"").startsWith(where.username.startsWith)),
       update: async ({where,data}) => Object.assign(state.presenters.find((item)=>item.id===where.id),data),
     },
     loginThrottle: {
@@ -563,6 +564,12 @@ test("standard document rules, optional Aadhaar, form-fee non-refundability, par
   const enqHtml = (await staff.get(`/api/enquiries/${enq.id}/form`).expect(200)).text;
   assert.ok(enqHtml.includes("Enquiry Form Child"));
   await parentAgent.get(`/api/enquiries/${enq.id}/form`).expect(403);
+
+  // Sequential parent usernames (2627101, 2627102) & mustChangePassword=false
+  const createdParents = await database.portalUser.findMany({ where: { username: { startsWith: "2627" } } });
+  assert.ok(createdParents.some((u) => u.username === "2627101"));
+  assert.ok(createdParents.some((u) => u.username === "2627102"));
+  assert.ok(createdParents.every((u) => u.mustChangePassword === false));
 
   // Parent can open own application form, not another parent's; School Admin cannot open /api/parent/applications/:id/form
   const parentFormHtml = (await parentAgent.get(`/api/parent/applications/${reg1.id}/form`).expect(200)).text;
