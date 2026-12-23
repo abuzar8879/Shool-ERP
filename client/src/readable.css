@@ -1,0 +1,90 @@
+/* Larger, consistent type across the public site and authenticated workspace. */
+:root { font-size: 16px; }
+
+.public-site-nav nav a { font-size: 14px; }
+.public-site-brand { font-size: 17px; }
+.public-site-brand small { font-size: 12px; }
+.public-site-eyebrow { font-size: 12px; }
+.public-hero-copy > p,.public-home-points p,.public-home-callout p,.public-about-page > p { font-size: 16px; line-height: 1.65; }
+.public-hero-copy h1,.public-about-page h1 { font-size: clamp(38px, 5vw, 58px); }
+.public-home-points h2,.public-home-callout h2,.public-about-cards h2 { font-size: 20px; }
+.public-cta,.public-secondary-link { font-size: 15px; }
+.public-trust-row,.public-site-footer { font-size: 12px; }
+.inquiry-page,.registration-page { font-size: 16px; }
+.inquiry-heading h1,.registration-page > h1 { font-size: clamp(30px, 4vw, 40px); }
+.inquiry-heading p,.registration-intro { font-size: 16px; line-height: 1.6; }
+.inquiry-section-head h2 { font-size: 18px; }
+.inquiry-section-head p,.inquiry-signature p { font-size: 13px; line-height: 1.55; }
+.inquiry-field > span { font-size: 14px; }
+.inquiry-field input,.inquiry-field select,.inquiry-field textarea { min-height: 46px; font-size: 16px; }
+.inquiry-submit-row > span { font-size: 13px; }
+.registration-page { width: min(100% - 36px, 980px); min-height: 65vh; margin: 0 auto; padding: clamp(34px, 6vw, 68px) 0; }
+.registration-page > .public-site-eyebrow { display: inline-flex; align-items: center; gap: 8px; }
+.registration-intro { max-width: 700px; margin: 0; color: #53675b; }
+.registration-school-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 30px; }
+.registration-school-card { display: flex; align-items: center; gap: 15px; min-width: 0; padding: 20px; border: 1px solid #e0e9e2; border-radius: 15px; background: #fff; box-shadow: 0 8px 26px #203c2b0b; }
+.registration-school-mark { width: 50px; height: 50px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 14px; color: #287c55; background: #e8f5ec; }
+.registration-school-mark img { width: 100%; height: 100%; object-fit: contain; }
+.registration-school-copy { flex: 1; min-width: 0; }
+.registration-school-copy h2 { margin: 0 0 5px; color: #2d4334; font-size: 18px; }
+.registration-school-copy p { margin: 0; color: #718077; font-size: 13px; line-height: 1.5; }
+.registration-school-card .public-cta { flex: none; }
+.registration-empty { margin-top: 30px; padding: 26px; border: 1px dashed #d8e4da; border-radius: 14px; background: white; }
+.registration-empty h2 { margin: 0 0 6px; font-size: 20px; }
+.registration-empty p { color: #66786c; font-size: 14px; }
+
+.auth-layout,.auth-card,.auth-aside-copy,.auth-intro,.auth-card .field-label,.auth-card .field-hint,.auth-card input,.auth-card button { font-size: 15px; }
+.auth-aside-copy h1 { font-size: clamp(38px, 4vw, 54px); }
+.auth-aside-copy p { font-size: 16px; line-height: 1.6; }
+.sidebar { font-size: 14px; }
+.sidebar .brand { font-size: 18px; }
+.sidebar .brand small { font-size: 12px; }
+.sidebar .side-caption { font-size: 12px; }
+.sidebar .nav-item,.sidebar .nav-sub { font-size: 14px; }
+.main-area,.portal-shell { font-size: 15px; }
+.portal-topbar .brand { font-size: 18px; }
+.portal-topbar .brand small,.portal-user { font-size: 13px; }
+.page-heading p,.section-head p,.stage-toolbar-copy p { font-size: 15px; }
+.field-label,.field-hint,.checkbox-line,.record-main small,.panel-title small { font-size: 13px; }
+.field input,.field select,.field textarea { font-size: 16px; }
+.button,.stage-primary,.stage-secondary { font-size: 14px; }
+.data-table th { font-size: 11px; }
+.data-table td,.data-table td strong { font-size: 13px; }
+.data-table td small,.table-foot,.status-pill { font-size: 11px; }
+.stage-form label,.stage-form input,.stage-form select,.stage-form textarea,.stage-form small { font-size: 14px; }
+.public-form-wrap .public-field > span { font-size: 14px; }
+.public-form-wrap .public-section-title h2 { font-size: 17px; }
+.public-form-wrap .public-section-title p { font-size: 13px; }
+.public-form-wrap .public-submit-note,.public-form-wrap .public-submit-error { font-size: 13px; }
+.public-form-wrap .public-submit { min-height: 48px; font-size: 15px; }
+.public-form-wrap .public-progress { font-size: 12px; }
+.public-form-wrap .public-progress small { font-size: 11px; }
+.public-form-wrap .public-overline { font-size: 11px; }
+.public-confirm { width: min(100% - 36px, 680px); margin: 40px auto; }
+.public-confirm h1 { font-size: clamp(30px, 4vw, 40px); }
+.public-confirm p,.public-reference small { font-size: 15px; line-height: 1.6; }
+.public-reference { font-size: 13px; }
+
+@media (max-width: 760px) {
+  .public-site-nav { align-items: flex-start; flex-direction: column; gap: 10px; padding: 12px 16px; }
+  .public-site-nav nav { width: 100%; gap: 7px; overflow-x: auto; padding-bottom: 2px; }
+  .public-site-nav nav a { flex: none; font-size: 13px; }
+  .public-hero-copy h1,.public-about-page h1 { font-size: 40px; }
+  .registration-school-grid { grid-template-columns: 1fr; gap: 12px; }
+  .registration-school-card { padding: 15px; flex-wrap: wrap; }
+  .registration-school-card .public-cta { margin-left: 65px; }
+  .inquiry-parent-grid { grid-template-columns: 1fr; }
+  .inquiry-submit-row { align-items: stretch; flex-direction: column; }
+}
+
+@media (max-width: 460px) {
+  .public-site-nav nav { flex-wrap: nowrap; }
+  .public-site-nav nav a { font-size: 12px; }
+  .public-hero-copy h1,.public-about-page h1 { font-size: 34px; }
+  .public-hero-copy > p,.public-home-points p,.public-home-callout p { font-size: 15px; }
+  .registration-school-card .public-cta { margin-left: 0; }
+  .registration-school-copy h2 { font-size: 16px; }
+  .portal-topbar { padding: 0 13px; }
+  .portal-user { font-size: 11px; }
+  .page-heading h1 { font-size: 30px; }
+}

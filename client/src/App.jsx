@@ -1,7 +1,7 @@
 import { Component, useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import StageTwo, { PublicAdmissionPage } from "./StageTwo.jsx";
-import { PublicAbout, PublicHome, PublicInquiry, PublicNav } from "./PublicSite.jsx";
+import { PublicAbout, PublicHome, PublicInquiry, PublicNav, PublicRegistration } from "./PublicSite.jsx";
 import "./parent.css";
 import { Activity, ArrowRight, BadgeCheck, BookOpenCheck, Building2, Check, ChevronDown, CircleHelp, ClipboardList, DoorOpen, FileSliders, GraduationCap, Layers3, LoaderCircle, LogOut, Plus, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, UserRound, UsersRound, X } from "lucide-react";
 
@@ -82,6 +82,7 @@ function App() {
   if (location.pathname === "/") return <PublicHome/>;
   if (location.pathname === "/about") return <PublicAbout/>;
   if (location.pathname === "/inquiry") return <PublicInquiry/>;
+  if (location.pathname === "/register") return <PublicRegistration/>;
   if (loading) return <div className="loading-screen"><span className="loader-mark"><GraduationCap size={22}/></span><LoaderCircle className="spin" size={17}/> Connecting to your demo workspace</div>;
   if (loadError) return <div className="error-screen"><div className="auth-card-icon"><CircleHelp size={20}/></div><h2>We couldn’t reach the demo API</h2><p>{loadError}</p><p className="muted">Start the API with <code>npm run dev</code> from the project folder, then refresh.</p><Button onClick={load}>Try again</Button></div>;
   if (!presenter) return location.pathname === "/login" ? <div className="public-login-flow"><PublicNav/><AuthScreen setupRequired={authState?.setupRequired} onSuccess={async(account)=>{await load();navigate(account.role === "PARENT_STUDENT" ? "/parent" : "/workspace");}}/></div> : <Navigate to="/login" replace/>;
