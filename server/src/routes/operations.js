@@ -6,7 +6,7 @@ import { z } from "zod";
 import { assertTransition } from "../domain/statusFlow.js";
 
 const documentInput = z.object({ type: z.string().trim().min(1).max(120), fileName: z.string().trim().min(1).max(200), contentBase64: z.string().min(1).max(5_000_000) });
-const reviewInput = z.object({ reviewStatus: z.enum(["APPROVED", "REJECTED"]), remarks: z.string().trim().max(1000).optional().nullable() });
+const reviewInput = z.object({ reviewStatus: z.enum(["APPROVED", "REJECTED"]), remarks: z.string().trim().max(1000).optional().nullable() }).refine((input) => input.reviewStatus !== "REJECTED" || Boolean(input.remarks?.trim()), { message: "A reason is required when rejecting a document.", path: ["remarks"] });
 const paymentInput = z.object({ requestKey: z.string().trim().min(8).max(100), amount: z.number().positive().max(100000000), methodLabel: z.string().trim().min(2).max(60) });
 const cancelInput = z.object({ reason: z.string().trim().min(2).max(1000) });
 function fail(res, status, message, details) { return res.status(status).json({ error: message, ...(details ? { details } : {}) }); }
@@ -20,7 +20,7 @@ async function saveSyntheticDocument(prisma, application, input) {
   if (["CONFIRMED", "CANCELLED"].includes(application.status)) throw Object.assign(new Error("Documents cannot be changed after this application is closed."), { status: 409 });
   if (!(application.rulesSnapshot?.documentTypes || []).includes(input.type)) throw Object.assign(new Error("Choose a document type required by this school and application."), { status: 400 });
   const extension = path.extname(input.fileName).toLowerCase();
-  if (![".pdf", ".png", ".jpg", ".jpeg", ".txt"].includes(extension)) throw Object.assign(new Error("Use a synthetic PDF, PNG, JPEG or text file."), { status: 400 });
+  if (![".pdf", ".png", ".jpg", ".jpeg"].includes(extension)) throw Object.assign(new Error("Use a demo PDF, JPG or PNG file."), { status: 400 });
   const bytes = Buffer.from(input.contentBase64, "base64");
   if (!bytes.length || bytes.length > 3_500_000) throw Object.assign(new Error("Synthetic files must be smaller than 3.5 MB."), { status: 400 });
   const existing = await prisma.applicationDocument.findFirst({ where: { applicationId: application.id, typeSnapshot: input.type }, orderBy: { createdAt: "desc" } });
@@ -81,6 +81,7 @@ export function registerOperationRoutes(app, prisma) {
       const document = await prisma.applicationDocument.findUnique({ where: { id: req.params.id }, include: { application: true } });
       if (!document) return fail(res, 404, "Document not found.");
       if (["CONFIRMED", "CANCELLED", "REJECTED"].includes(document.application.status)) return fail(res, 409, "Documents cannot be reviewed after this application is closed.");
+      if (document.reviewStatus !== "PENDING") return fail(res, 409, "Only a document under review can be verified or rejected.");
       res.json(await prisma.applicationDocument.update({ where: { id: document.id }, data: { reviewStatus: input.reviewStatus, remarks: input.remarks || null, reviewedAt: new Date() } }));
     } catch (error) { next(error); }
   });

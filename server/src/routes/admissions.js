@@ -22,10 +22,12 @@ const applicationPatch = z.object({
 const parentCorrectionPatch = z.object({ applicantName: z.string().trim().min(2).max(160).optional(), applicantData: z.record(z.string(), z.string().max(2000)).optional(), customFieldValues: z.record(z.string(), z.string().max(2000)).optional() }).refine((value) => Object.keys(value).length > 0, { message: "Provide at least one correction." });
 const parentAccessInput = z.discriminatedUnion("mode", [z.object({ mode: z.literal("create") }), z.object({ mode: z.literal("link"), parentUserId: z.string().min(1) })]);
 const decisionInput = z.object({ decision: z.enum(["APPROVED", "REJECTED", "RETURNED"]), remarks: z.string().trim().min(2).max(1500) });
-const followUpInput = z.object({ dueAt: z.string().datetime(), ownerLabel: z.string().trim().min(2).max(120), notes: z.string().trim().min(1).max(5000), outcome: z.string().trim().max(500).optional().nullable(), completedAt: z.string().datetime().optional().nullable() });
-const followUpPatch = followUpInput.partial().refine((value) => Object.keys(value).length > 0, { message: "Provide at least one field to update." });
 const inquirySources = ["Ex-student", "Family/Friend", "Social Media", "Banner", "Word of Mouth"];
 const inquiryBoards = ["Playgroup", "SSC", "CBSE", "ICSE", "IGCSE"];
+const enquiryStatuses = ["NEW", "FOLLOW_UP_PENDING", "INTERESTED", "NOT_INTERESTED"];
+const followUpInput = z.object({ dueAt: z.string().datetime(), ownerLabel: z.string().trim().min(2).max(120), notes: z.string().trim().min(1).max(5000), outcome: z.string().trim().max(500).optional().nullable(), completedAt: z.string().datetime().optional().nullable(), enquiryStatus: z.enum(enquiryStatuses).optional().default("FOLLOW_UP_PENDING") });
+const followUpPatch = followUpInput.omit({ enquiryStatus: true }).partial().extend({ enquiryStatus: z.enum(enquiryStatuses).optional() }).refine((value) => Object.keys(value).length > 0, { message: "Provide at least one field to update." });
+const reopenEnquiryInput = z.object({ note: z.string().trim().min(2).max(1000) });
 const publicInquiryInput = z.object({
   schoolId: z.string().min(1), academicYearId: z.string().min(1), classId: z.string().min(1),
   applicantName: z.string().trim().min(2).max(160), dateOfBirth: z.string().date(), gender: z.enum(["Boy", "Girl"]),
@@ -121,7 +123,7 @@ export function registerAdmissionRoutes(app, prisma) {
       if (typeof owner === "string" && owner) followUpFilter.ownerLabel = owner;
       if (outstanding === "true") Object.assign(followUpFilter, { completedAt: null, dueAt: { lte: new Date() } });
       if (Object.keys(followUpFilter).length) where.followUps = { some: followUpFilter };
-      const rows = await prisma.enquiry.findMany({ where, orderBy: { createdAt: "desc" }, include: { followUps: { orderBy: { dueAt: "asc" } }, application: { select: { id: true, reference: true, status: true } } } });
+      const rows = await prisma.enquiry.findMany({ where, orderBy: { createdAt: "desc" }, include: { followUps: { orderBy: { dueAt: "asc" } }, statusHistory: { orderBy: { createdAt: "desc" } }, application: { select: { id: true, reference: true, status: true } } } });
       res.json(rows);
     } catch (error) { next(error); }
   });
@@ -135,7 +137,7 @@ export function registerAdmissionRoutes(app, prisma) {
     } catch (error) { next(error); }
   });
   app.get("/api/enquiries/:id", async (req, res, next) => {
-    try { const item = await prisma.enquiry.findUnique({ where: { id: req.params.id }, include: { followUps: { orderBy: { dueAt: "asc" } }, application: true } }); if (!item) return fail(res, 404, "Enquiry not found."); res.json(item); } catch (error) { next(error); }
+    try { const item = await prisma.enquiry.findUnique({ where: { id: req.params.id }, include: { followUps: { orderBy: { dueAt: "asc" } }, statusHistory: { orderBy: { createdAt: "desc" } }, application: true } }); if (!item) return fail(res, 404, "Enquiry not found."); res.json(item); } catch (error) { next(error); }
   });
   app.patch("/api/enquiries/:id", async (req, res, next) => {
     const data = parse(enquiryInput.omit({ schoolId: true, academicYearId: true }).partial().refine((value) => Object.keys(value).length > 0), req.body, res); if (!data) return;
@@ -148,10 +150,10 @@ export function registerAdmissionRoutes(app, prisma) {
     } catch (error) { next(error); }
   });
   app.patch("/api/enquiries/:id/archive", async (req, res, next) => {
-    try { const item = await prisma.enquiry.findUnique({ where: { id: req.params.id } }); if (!item) return fail(res, 404, "Enquiry not found."); res.json(await prisma.enquiry.update({ where: { id: item.id }, data: { isArchived: true } })); } catch (error) { next(error); }
+    try { const item = await prisma.enquiry.findUnique({ where: { id: req.params.id } }); if (!item) return fail(res, 404, "Enquiry not found."); if (item.status === "NOT_INTERESTED") return fail(res, 409, "Reopen this enquiry before archiving it so its history stays available."); res.json(await prisma.enquiry.update({ where: { id: item.id }, data: { isArchived: true } })); } catch (error) { next(error); }
   });
   app.delete("/api/enquiries/:id", async (req, res, next) => {
-    try { const item = await prisma.enquiry.findUnique({ where: { id: req.params.id } }); if (!item) return fail(res, 404, "Enquiry not found."); if (item.applicationId) return fail(res, 409, "Archive a linked enquiry to preserve its application history."); await prisma.enquiry.delete({ where: { id: item.id } }); res.status(204).end(); } catch (error) { next(error); }
+    try { const item = await prisma.enquiry.findUnique({ where: { id: req.params.id } }); if (!item) return fail(res, 404, "Enquiry not found."); if (item.status === "NOT_INTERESTED") return fail(res, 409, "Reopen this enquiry before removing it so its history stays available."); if (item.applicationId) return fail(res, 409, "Archive a linked enquiry to preserve its application history."); await prisma.enquiry.delete({ where: { id: item.id } }); res.status(204).end(); } catch (error) { next(error); }
   });
 
   app.get("/api/enquiries/:id/follow-ups", async (req, res, next) => {
@@ -159,11 +161,50 @@ export function registerAdmissionRoutes(app, prisma) {
   });
   app.post("/api/enquiries/:id/follow-ups", async (req, res, next) => {
     const data = parse(followUpInput, req.body, res); if (!data) return;
-    try { const enquiry = await prisma.enquiry.findUnique({ where: { id: req.params.id }, select: { id: true } }); if (!enquiry) return fail(res, 404, "Enquiry not found."); res.status(201).json(await prisma.followUp.create({ data: { enquiryId: enquiry.id, ...data, dueAt: new Date(data.dueAt), completedAt: data.completedAt ? new Date(data.completedAt) : null } })); } catch (error) { next(error); }
+    try {
+      const enquiry = await prisma.enquiry.findUnique({ where: { id: req.params.id } }); if (!enquiry) return fail(res, 404, "Enquiry not found.");
+      if (enquiry.applicationId && data.enquiryStatus === "NOT_INTERESTED") return fail(res, 409, "A linked enquiry cannot be closed as not interested.");
+      const { enquiryStatus, ...fields } = data;
+      const created = await prisma.$transaction(async (tx) => {
+        const item = await tx.followUp.create({ data: { enquiryId: enquiry.id, ...fields, dueAt: new Date(fields.dueAt), completedAt: fields.completedAt ? new Date(fields.completedAt) : null } });
+        if (enquiry.status !== enquiryStatus) {
+          await tx.enquiry.update({ where: { id: enquiry.id }, data: { status: enquiryStatus } });
+          await tx.enquiryStatusHistory.create({ data: { enquiryId: enquiry.id, fromStatus: enquiry.status, toStatus: enquiryStatus, note: fields.notes } });
+        }
+        return item;
+      });
+      res.status(201).json(created);
+    } catch (error) { next(error); }
   });
   app.patch("/api/follow-ups/:id", async (req, res, next) => {
     const data = parse(followUpPatch, req.body, res); if (!data) return;
-    try { res.json(await prisma.followUp.update({ where: { id: req.params.id }, data: { ...data, ...(data.dueAt ? { dueAt: new Date(data.dueAt) } : {}), ...(data.completedAt !== undefined ? { completedAt: data.completedAt ? new Date(data.completedAt) : null } : {}) } })); } catch (error) { next(error); }
+    try {
+      const current = await prisma.followUp.findUnique({ where: { id: req.params.id }, include: { enquiry: true } }); if (!current) return fail(res, 404, "Follow-up not found.");
+      if (current.enquiry.applicationId && data.enquiryStatus === "NOT_INTERESTED") return fail(res, 409, "A linked enquiry cannot be closed as not interested.");
+      const { enquiryStatus, ...fields } = data;
+      const saved = await prisma.$transaction(async (tx) => {
+        const item = await tx.followUp.update({ where: { id: req.params.id }, data: { ...fields, ...(fields.dueAt ? { dueAt: new Date(fields.dueAt) } : {}), ...(fields.completedAt !== undefined ? { completedAt: fields.completedAt ? new Date(fields.completedAt) : null } : {}) } });
+        if (enquiryStatus && current.enquiry.status !== enquiryStatus) {
+          await tx.enquiry.update({ where: { id: current.enquiryId }, data: { status: enquiryStatus } });
+          await tx.enquiryStatusHistory.create({ data: { enquiryId: current.enquiryId, fromStatus: current.enquiry.status, toStatus: enquiryStatus, note: fields.notes || fields.outcome || "Follow-up status updated." } });
+        }
+        return item;
+      }); res.json(saved);
+    } catch (error) { next(error); }
+  });
+  app.post("/api/enquiries/:id/reopen", async (req, res, next) => {
+    const data = parse(reopenEnquiryInput, req.body, res); if (!data) return;
+    try {
+      const enquiry = await prisma.enquiry.findUnique({ where: { id: req.params.id } });
+      if (!enquiry) return fail(res, 404, "Enquiry not found.");
+      if (enquiry.status !== "NOT_INTERESTED") return fail(res, 409, "Only a not-interested enquiry can be reopened.");
+      const saved = await prisma.$transaction(async (tx) => {
+        const result = await tx.enquiry.updateMany({ where: { id: enquiry.id, status: "NOT_INTERESTED" }, data: { status: "INTERESTED" } });
+        if (!result.count) throw Object.assign(new Error("This enquiry changed before it could be reopened."), { status: 409 });
+        await tx.enquiryStatusHistory.create({ data: { enquiryId: enquiry.id, fromStatus: "NOT_INTERESTED", toStatus: "INTERESTED", note: data.note } });
+        return tx.enquiry.findUnique({ where: { id: enquiry.id }, include: { statusHistory: { orderBy: { createdAt: "desc" } } } });
+      }); res.json(saved);
+    } catch (error) { if (error.status) return fail(res, error.status, error.message); next(error); }
   });
   app.delete("/api/follow-ups/:id", async (req, res, next) => { try { await prisma.followUp.delete({ where: { id: req.params.id } }); res.status(204).end(); } catch (error) { next(error); } });
 
@@ -224,6 +265,7 @@ export function registerAdmissionRoutes(app, prisma) {
       const result = await prisma.$transaction(async (tx) => {
         const enquiry = await tx.enquiry.findUnique({ where: { id: req.params.id } });
         if (!enquiry) throw Object.assign(new Error("Enquiry not found."), { status: 404 });
+        if (enquiry.status !== "INTERESTED") throw Object.assign(new Error("Only an interested enquiry can be converted or linked to an application."), { status: 409 });
         if (enquiry.applicationId) return { application: await tx.application.findUnique({ where: { id: enquiry.applicationId }, include: { schoolClass: true, guardians: { include: { guardian: true } } } }), created: false };
         const scope = await schoolScope(tx, enquiry.schoolId, enquiry.academicYearId, enquiry.classId);
         if (!scope) throw Object.assign(new Error("The enquiry school, year or class is no longer active."), { status: 409 });
@@ -285,6 +327,14 @@ export function registerAdmissionRoutes(app, prisma) {
           if (rules.interviewRequired) {
             const results = await tx.interviewResult.findMany({ where: { applicationId: item.id }, include: { slot: true } });
             if (!results.some((row) => row.slot.schoolId === item.schoolId && row.slot.academicYearId === item.academicYearId && row.slot.classId === item.classId && row.outcome.trim())) throw Object.assign(new Error("Save the required interview outcome before approval."), { status: 400 });
+          }
+          const requiredDocuments = rules.documentTypes || [];
+          if (requiredDocuments.length) {
+            const documents = await tx.applicationDocument.findMany({ where: { applicationId: item.id }, orderBy: { createdAt: "desc" }, select: { typeSnapshot: true, reviewStatus: true } });
+            const latest = new Map();
+            for (const document of documents) if (!latest.has(document.typeSnapshot)) latest.set(document.typeSnapshot, document.reviewStatus);
+            const missing = requiredDocuments.filter((type) => latest.get(type) !== "APPROVED");
+            if (missing.length) throw Object.assign(new Error(`Verify every required document before approval: ${missing.join(", ")}.`), { status: 400 });
           }
         }
         const changed = await tx.application.updateMany({ where: { id: item.id, status: "REGISTERED" }, data: { status: nextStatus } });

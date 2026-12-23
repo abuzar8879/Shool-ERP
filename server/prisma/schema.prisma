@@ -45,6 +45,13 @@ enum PaymentPurpose {
   ADMISSION_FEE
 }
 
+enum EnquiryStatus {
+  NEW
+  FOLLOW_UP_PENDING
+  INTERESTED
+  NOT_INTERESTED
+}
+
 enum DemoRole {
   SCHOOL_ADMIN
   PRINCIPAL
@@ -239,6 +246,7 @@ model Enquiry {
   phone          String?      @db.VarChar(40)
   source         String?      @db.VarChar(100)
   details        Json?
+  status         EnquiryStatus @default(NEW)
   isArchived     Boolean      @default(false)
   applicationId  String?      @unique @db.VarChar(30)
   createdAt      DateTime     @default(now())
@@ -248,9 +256,22 @@ model Enquiry {
   schoolClass    SchoolClass? @relation(fields: [classId], references: [id], onDelete: Restrict)
   application    Application? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
   followUps      FollowUp[]
+  statusHistory  EnquiryStatusHistory[]
 
   @@index([schoolId, academicYearId, classId, isArchived])
   @@index([schoolId, applicantName])
+}
+
+model EnquiryStatusHistory {
+  id        String        @id @default(cuid()) @db.VarChar(30)
+  enquiryId String        @db.VarChar(30)
+  fromStatus EnquiryStatus?
+  toStatus  EnquiryStatus
+  note      String        @db.Text
+  createdAt DateTime      @default(now())
+  enquiry   Enquiry       @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+
+  @@index([enquiryId, createdAt])
 }
 
 model FollowUp {

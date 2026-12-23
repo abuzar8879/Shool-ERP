@@ -31,7 +31,7 @@ function createMemoryPrisma() {
 }
 
 function createSetupMemoryPrisma() {
-  const state = { presenters: [], schools: [], years: [], classes: [], sections: [], configs: [], enquiries: [], followUps: [], applications: [], guardians: [], applicationGuardians: [], decisions: [], payments: [], receipts: [], documents: [], reversals: [], students: [], studentGuardians: [], enrolments: [], throttles: [], parentLinks: [] };
+  const state = { presenters: [], schools: [], years: [], classes: [], sections: [], configs: [], enquiries: [], enquiryStatusHistory: [], followUps: [], applications: [], guardians: [], applicationGuardians: [], decisions: [], payments: [], receipts: [], documents: [], reversals: [], students: [], studentGuardians: [], enrolments: [], throttles: [], parentLinks: [] };
   let nextId = 0;
   const id = () => `row-${++nextId}`;
   const matches = (row, where = {}) => Object.entries(where).every(([key, expected]) => {
@@ -53,7 +53,7 @@ function createSetupMemoryPrisma() {
     if (include.schoolClass) result.schoolClass = state.classes.find((item) => item.id === row.classId) || null;
     if (include.section) result.section = state.sections.find((item) => item.id === row.sectionId) || null;
     if (include.guardians) result.guardians = state.applicationGuardians.filter((link) => link.applicationId === row.id).map((link) => ({ ...link, guardian: state.guardians.find((guardian) => guardian.id === link.guardianId) }));
-    if (include.documents) result.documents = [];
+    if (include.documents) result.documents = state.documents.filter((item) => item.applicationId === row.id);
     if (include.decisions) result.decisions = state.decisions.filter((item) => item.applicationId === row.id).sort((a, b) => b.createdAt - a.createdAt).slice(0, include.decisions.take || undefined);
     if (include.enquiry) result.enquiry = state.enquiries.find((item) => item.applicationId === row.id) || null;
     if (include.student) result.student = state.students.find((item) => item.applicationId === row.id) || null;
@@ -143,13 +143,15 @@ function createSetupMemoryPrisma() {
       update: async ({ where, data }) => Object.assign(state.configs.find((item) => item.id === where.id), data),
     },
     enquiry: {
-      findUnique: async ({ where }) => state.enquiries.find((item) => item.id === where.id) || null,
-      findMany: async ({ where = {}, include = {}, select, take, orderBy }) => { let rows = state.enquiries.filter((item) => matches(item, where)); if (orderBy?.createdAt) rows.sort((a, b) => orderBy.createdAt === "desc" ? b.createdAt - a.createdAt : a.createdAt - b.createdAt); if (take) rows = rows.slice(0, take); return rows.map((item) => { const result = select ? Object.fromEntries(Object.keys(select).map((key) => [key, item[key]])) : { ...item }; if (include.followUps) result.followUps = state.followUps.filter((follow) => follow.enquiryId === item.id).sort((a, b) => a.dueAt - b.dueAt); if (include.application) result.application = state.applications.find((application) => application.id === item.applicationId) || null; return result; }); },
+      findUnique: async ({ where, include = {} }) => { const item = state.enquiries.find((row) => row.id === where.id); return item ? { ...item, ...(include.statusHistory ? { statusHistory: state.enquiryStatusHistory.filter((history) => history.enquiryId === item.id) } : {}) } : null; },
+      findMany: async ({ where = {}, include = {}, select, take, orderBy }) => { let rows = state.enquiries.filter((item) => matches(item, where)); if (orderBy?.createdAt) rows.sort((a, b) => orderBy.createdAt === "desc" ? b.createdAt - a.createdAt : a.createdAt - b.createdAt); if (take) rows = rows.slice(0, take); return rows.map((item) => { const result = select ? Object.fromEntries(Object.keys(select).map((key) => [key, item[key]])) : { ...item }; if (include.followUps) result.followUps = state.followUps.filter((follow) => follow.enquiryId === item.id).sort((a, b) => a.dueAt - b.dueAt); if (include.statusHistory) result.statusHistory = state.enquiryStatusHistory.filter((history) => history.enquiryId === item.id); if (include.application) result.application = state.applications.find((application) => application.id === item.applicationId) || null; return result; }); },
       count: async ({ where = {} }) => state.enquiries.filter((item) => matches(item, where)).length,
-      create: async ({ data }) => { const row = { id: id(), isArchived: false, applicationId: null, createdAt: new Date(), ...data }; state.enquiries.push(row); return row; },
+      create: async ({ data }) => { const row = { id: id(), isArchived: false, status: "NEW", applicationId: null, createdAt: new Date(), ...data }; state.enquiries.push(row); return row; },
+      updateMany: async ({ where, data }) => { const rows = state.enquiries.filter((item) => matches(item, where)); for (const row of rows) Object.assign(row, data); return { count: rows.length }; },
       update: async ({ where, data }) => Object.assign(state.enquiries.find((item) => item.id === where.id), data),
       delete: async ({ where }) => { const index = state.enquiries.findIndex((item) => item.id === where.id); return state.enquiries.splice(index, 1)[0]; },
     },
+    enquiryStatusHistory: { create: async ({ data }) => { const row = { id: id(), createdAt: new Date(), ...data }; state.enquiryStatusHistory.push(row); return row; } },
     followUp: {
       findUnique: async ({ where, include = {} }) => {const row=state.followUps.find((item)=>item.id===where.id);return row&&include.enquiry?{...row,enquiry:state.enquiries.find((item)=>item.id===row.enquiryId)}:row||null;},
       findMany: async ({ where }) => state.followUps.filter((item) => matches(item, where)),
@@ -265,14 +267,17 @@ test("enquiry, follow-up, draft registration, one-step decision, public applicat
   const created = await staff.post("/api/enquiries").send({ schoolId: school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: "Fictional Applicant", guardianName: "Fictional Guardian", phone: "9000000000", source: "School desk" }).expect(201);
   const enquiry = created.body.enquiry;
   assert.equal(created.body.possibleDuplicates.length, 0);
+  assert.equal(enquiry.status, "NEW");
+  await staff.post(`/api/enquiries/${enquiry.id}/application`).send({}).expect(409);
   await staff.patch(`/api/enquiries/${enquiry.id}`).send({ source: "Desk follow-up", classId: schoolClass.id }).expect(200);
   const duplicate = await staff.post("/api/enquiries").send({ schoolId: school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: "Fictional Applicant", guardianName: "Fictional Guardian", phone: "9000000000" }).expect(201);
   assert.equal(duplicate.body.possibleDuplicates.length, 1);
-  const firstFollowUp = (await staff.post(`/api/enquiries/${enquiry.id}/follow-ups`).send({ dueAt: "2027-01-10T10:00:00.000Z", ownerLabel: "Presenter", notes: "Call back" }).expect(201)).body;
+  const firstFollowUp = (await staff.post(`/api/enquiries/${enquiry.id}/follow-ups`).send({ dueAt: "2027-01-10T10:00:00.000Z", ownerLabel: "Presenter", notes: "Call back", enquiryStatus: "INTERESTED" }).expect(201)).body;
   await staff.patch(`/api/follow-ups/${firstFollowUp.id}`).send({ dueAt: "2027-01-11T10:00:00.000Z", outcome: "Rescheduled", completedAt: "2027-01-10T10:00:00.000Z" }).expect(200);
   const followUps = await staff.get(`/api/enquiries/${enquiry.id}/follow-ups`).expect(200);
   assert.equal(followUps.body.length, 1);
   assert.equal(followUps.body[0].outcome, "Rescheduled");
+  assert.equal((await staff.get(`/api/enquiries/${enquiry.id}`).expect(200)).body.status, "INTERESTED");
   const disposable = (await staff.post("/api/enquiries").send({ schoolId: school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: "Temporary duplicate", guardianName: "Temporary guardian" }).expect(201)).body.enquiry;
   await staff.delete(`/api/enquiries/${disposable.id}`).expect(204);
   const disposableDraft = (await staff.post("/api/applications").send({ schoolId: school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: "Disposable draft", guardian: { name: "Temporary guardian" } }).expect(201)).body;
@@ -291,6 +296,8 @@ test("enquiry, follow-up, draft registration, one-step decision, public applicat
   await staff.post(`/api/applications/${draft.id}/decision`).send({ decision: "RETURNED", remarks: "Please confirm prior school details." }).expect(200);
   await staff.post(`/api/applications/${draft.id}/decision`).send({ decision: "REJECTED", remarks: "Invalid transition." }).expect(409);
   await staff.post(`/api/applications/${draft.id}/resubmit`).send({}).expect(200);
+  const draftDocument = (await staff.post(`/api/applications/${draft.id}/documents`).send({ type: "Birth certificate", fileName: "fictional-draft-certificate.pdf", contentBase64: Buffer.from("Fictional certificate").toString("base64") }).expect(201)).body;
+  await staff.patch(`/api/documents/${draftDocument.id}/review`).send({ reviewStatus: "APPROVED" }).expect(200);
   await staff.post(`/api/applications/${draft.id}/decision`).send({ decision: "APPROVED", remarks: "Reviewed for demo." }).expect(200);
   await staff.post(`/api/applications/${draft.id}/decision`).send({ decision: "RETURNED", remarks: "Invalid transition." }).expect(409);
   await staff.delete(`/api/enquiries/${enquiry.id}`).expect(409);
@@ -311,17 +318,39 @@ test("enquiry, follow-up, draft registration, one-step decision, public applicat
   const otherParent = supertest.agent(createApp({ prisma: database, sessionSecret: "parent-ownership-test" }));
   await ownParent.post("/api/auth/login").send({username:publicApplication.body.credentials.username,password:publicApplication.body.credentials.temporaryPassword}).expect(200);
   await otherParent.post("/api/auth/login").send({username:publicApplicationTwo.credentials.username,password:publicApplicationTwo.credentials.temporaryPassword}).expect(200);
-  const docOne = (await staff.post(`/api/applications/${publicApplication.body.id}/documents`).send({type:"Birth certificate",fileName:"parent-one.txt",contentBase64:Buffer.from("fictional one").toString("base64")}).expect(201)).body;
-  const docTwo = (await staff.post(`/api/applications/${publicApplicationTwo.id}/documents`).send({type:"Birth certificate",fileName:"parent-two.txt",contentBase64:Buffer.from("fictional two").toString("base64")}).expect(201)).body;
+  const docOne = (await ownParent.post(`/api/parent/applications/${publicApplication.body.id}/documents`).send({type:"Birth certificate",fileName:"parent-one.pdf",contentBase64:Buffer.from("fictional one").toString("base64")}).expect(201)).body;
+  await staff.patch(`/api/documents/${docOne.id}/review`).send({reviewStatus:"REJECTED",remarks:"Please include the complete page."}).expect(200);
+  await ownParent.get(`/api/parent/applications/${publicApplication.body.id}`).expect(200).expect((response)=>assert.equal(response.body.documents[0].remarks,"Please include the complete page."));
+  await ownParent.post(`/api/parent/applications/${publicApplication.body.id}/documents`).send({type:"Birth certificate",fileName:"parent-one-corrected.png",contentBase64:Buffer.from("corrected fictional one").toString("base64")}).expect(200);
+  await ownParent.get(`/api/parent/applications/${publicApplication.body.id}`).expect(200).expect((response)=>assert.equal(response.body.documents[0].reviewStatus,"PENDING"));
+  await staff.patch(`/api/documents/${docOne.id}/review`).send({reviewStatus:"APPROVED"}).expect(200);
+  await ownParent.get(`/api/parent/applications/${publicApplication.body.id}`).expect(200).expect((response)=>assert.equal(response.body.documents[0].reviewStatus,"APPROVED"));
+  await staff.post(`/api/applications/${publicApplication.body.id}/decision`).send({decision:"APPROVED",remarks:"Documents verified."}).expect(200);
+  const docTwo = (await staff.post(`/api/applications/${publicApplicationTwo.id}/documents`).send({type:"Birth certificate",fileName:"parent-two.pdf",contentBase64:Buffer.from("fictional two").toString("base64")}).expect(201)).body;
   await ownParent.get(`/api/parent/applications/${publicApplication.body.id}`).expect(200);
+  await ownParent.post(`/api/parent/applications/${publicApplicationTwo.id}/documents`).send({type:"Birth certificate",fileName:"cross-school-attempt.pdf",contentBase64:Buffer.from("not owned").toString("base64")}).expect(404);
   await ownParent.get(`/api/parent/applications/${publicApplicationTwo.id}`).expect(404);
   await ownParent.get(`/api/parent/documents/${docTwo.id}/file`).expect(404);
   await otherParent.get(`/api/parent/applications/${publicApplication.body.id}`).expect(404);
   await otherParent.get(`/api/parent/documents/${docOne.id}/file`).expect(404);
   const dashboard = await staff.get(`/api/dashboard?schoolId=${school.id}&yearId=${year.id}&view=PRINCIPAL`).expect(200);
   assert.equal(dashboard.body.counts.enquiries, 2);
-  assert.equal(dashboard.body.counts.approved, 1);
-  assert.equal(dashboard.body.counts.pendingApplications, 2);
+  assert.equal(dashboard.body.counts.approved, 2);
+  assert.equal(dashboard.body.counts.pendingApplications, 1);
+  const closedEnquiry = (await staff.post("/api/enquiries").send({ schoolId: school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: "Closed enquiry", guardianName: "Fictional guardian" }).expect(201)).body.enquiry;
+  assert.equal(closedEnquiry.status, "NEW");
+  await staff.post(`/api/enquiries/${closedEnquiry.id}/follow-ups`).send({ dueAt: "2027-01-12T10:00:00.000Z", ownerLabel: "Presenter", notes: "Parent declined for now.", enquiryStatus: "NOT_INTERESTED" }).expect(201);
+  await staff.post(`/api/enquiries/${closedEnquiry.id}/application`).send({}).expect(409);
+  await staff.patch(`/api/enquiries/${closedEnquiry.id}/archive`).send({}).expect(409);
+  await staff.delete(`/api/enquiries/${closedEnquiry.id}`).expect(409);
+  await staff.post(`/api/enquiries/${closedEnquiry.id}/reopen`).send({ note: "" }).expect(400);
+  const reopened = (await staff.post(`/api/enquiries/${closedEnquiry.id}/reopen`).send({ note: "Parent called back and wants to apply." }).expect(200)).body;
+  assert.equal(reopened.status, "INTERESTED");
+  assert.equal(reopened.statusHistory.length, 2);
+  await staff.post(`/api/enquiries/${closedEnquiry.id}/application`).send({}).expect(201);
+  const pendingEnquiry = (await staff.post("/api/enquiries").send({ schoolId: school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: "Pending follow-up enquiry", guardianName: "Fictional guardian" }).expect(201)).body.enquiry;
+  await staff.post(`/api/enquiries/${pendingEnquiry.id}/follow-ups`).send({ dueAt: "2027-01-13T10:00:00.000Z", ownerLabel: "Presenter", notes: "Call tomorrow." }).expect(201);
+  assert.equal((await staff.get(`/api/enquiries/${pendingEnquiry.id}`).expect(200)).body.status, "FOLLOW_UP_PENDING");
   await publicBrowser.get(`/api/parent/guardians?schoolId=${school.id}&yearId=${year.id}`).expect(401);
   await staff.get(`/api/parent/guardians?schoolId=${school.id}&yearId=${year.id}`).expect(403);
 });
@@ -338,13 +367,15 @@ test("documents, capped demo fees, retry-safe confirmation, cancellation and rec
   await staff.put(`/api/schools/${school.id}/admission-config?yearId=${year.id}&classId=${schoolClass.id}`).send({ requiredFields: [], documentTypes: ["Birth Certificate"], entranceExamEnabled: false, examMaximumScore: null, interviewEnabled: false, interviewRequired: false, admissionFee: 5000 }).expect(201);
   const application = (await staff.post("/api/applications").send({ schoolId: school.id, academicYearId: year.id, classId: schoolClass.id, sectionId: section.id, applicantName: "Demo Child", guardian: { name: "Demo Guardian" } }).expect(201)).body;
   await staff.post(`/api/applications/${application.id}/register`).send({}).expect(200);
-  await staff.post(`/api/applications/${application.id}/decision`).send({ decision: "APPROVED", remarks: "Approved for Phase 3 test." }).expect(200);
+  await staff.post(`/api/applications/${application.id}/decision`).send({ decision: "APPROVED", remarks: "Approval must wait for the document." }).expect(400);
   const document = (await staff.post(`/api/applications/${application.id}/documents`).send({ type: "Birth Certificate", fileName: "fictional-birth-certificate.pdf", contentBase64: Buffer.from("Fictional birth certificate for testing.").toString("base64") }).expect(201)).body;
   await staff.get(`/api/documents/${document.id}/file`).expect(200).expect((response) => assert.match(response.headers["content-type"], /application\/pdf/));
-  await staff.post(`/api/applications/${application.id}/confirm`).send({}).expect(400);
+  await staff.post(`/api/applications/${application.id}/confirm`).send({}).expect(409);
+  await staff.patch(`/api/documents/${document.id}/review`).send({ reviewStatus: "REJECTED" }).expect(400);
   await staff.patch(`/api/documents/${document.id}/review`).send({ reviewStatus: "REJECTED", remarks: "Missing page." }).expect(200);
   const replaced = (await staff.post(`/api/applications/${application.id}/documents`).send({ type: "Birth Certificate", fileName: "fictional-birth-certificate-fixed.pdf", contentBase64: Buffer.from("Replacement fictional certificate.").toString("base64") }).expect(200)).body;
   await staff.patch(`/api/documents/${replaced.id}/review`).send({ reviewStatus: "APPROVED" }).expect(200);
+  await staff.post(`/api/applications/${application.id}/decision`).send({ decision: "APPROVED", remarks: "Approved after document verification." }).expect(200);
   await staff.post(`/api/applications/${application.id}/payments`).send({ requestKey: "phase-three-over-limit", amount: 5001, methodLabel: "Demo cash" }).expect(400);
   const firstPayment = (await staff.post(`/api/applications/${application.id}/payments`).send({ requestKey: "phase-three-payment-0001", amount: 3000, methodLabel: "Demo cash" }).expect(201)).body.payment;
   assert.equal(firstPayment.receipt.demoLabel, "DEMO");
@@ -364,9 +395,9 @@ test("documents, capped demo fees, retry-safe confirmation, cancellation and rec
   assert.equal((await staff.post(`/api/applications/${application.id}/confirm`).send({}).expect(200)).body.student.id, confirmed.student.id);
   const second = (await staff.post("/api/applications").send({ schoolId: school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: "Second Demo Child", guardian: { name: "Second Demo Guardian" } }).expect(201)).body;
   await staff.post(`/api/applications/${second.id}/register`).send({}).expect(200);
-  await staff.post(`/api/applications/${second.id}/decision`).send({ decision: "APPROVED", remarks: "Approved for capacity test." }).expect(200);
-  const secondDoc = (await staff.post(`/api/applications/${second.id}/documents`).send({ type: "Birth Certificate", fileName: "second-fictional-birth-certificate.txt", contentBase64: Buffer.from("Second fictional document").toString("base64") }).expect(201)).body;
+  const secondDoc = (await staff.post(`/api/applications/${second.id}/documents`).send({ type: "Birth Certificate", fileName: "second-fictional-birth-certificate.pdf", contentBase64: Buffer.from("Second fictional document").toString("base64") }).expect(201)).body;
   await staff.patch(`/api/documents/${secondDoc.id}/review`).send({ reviewStatus: "APPROVED" }).expect(200);
+  await staff.post(`/api/applications/${second.id}/decision`).send({ decision: "APPROVED", remarks: "Approved for capacity test." }).expect(200);
   await staff.post(`/api/applications/${second.id}/payments`).send({ requestKey: "phase-three-payment-second", amount: 5000, methodLabel: "Demo cash" }).expect(201);
   await staff.post(`/api/applications/${second.id}/confirm`).send({ sectionId: section.id }).expect(409);
   const cancelled = await staff.post(`/api/applications/${application.id}/cancel`).send({ reason: "Family changed plans for demo." }).expect(200);
