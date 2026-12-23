@@ -315,22 +315,20 @@ test("enquiry, follow-up, draft registration, one-step decision, public applicat
   await staff.post(`/api/applications/${draft.id}/decision`).send({ decision: "RETURNED", remarks: "Invalid transition." }).expect(409);
   await staff.delete(`/api/enquiries/${enquiry.id}`).expect(409);
 
-  const publicBrowser = supertest.agent(createApp({ prisma: database, sessionSecret: "public-test-secret" }));
-  const form = await publicBrowser.get(`/api/public/schools/${school.slug}/admission-form?yearId=${year.id}&classId=${schoolClass.id}`).expect(200);
+  const ownParent = supertest.agent(createApp({ prisma: database, sessionSecret: "public-test-secret" }));
+  const otherParent = supertest.agent(createApp({ prisma: database, sessionSecret: "public-test-secret" }));
+  const form = await ownParent.get(`/api/public/schools/${school.slug}/admission-form?yearId=${year.id}&classId=${schoolClass.id}`).expect(200);
   assert.deepEqual(form.body.rules.requiredFields, ["Previous school"]);
   const incompleteRegistration={schoolId:school.id,academicYearId:year.id,classId:schoolClass.id,applicantName:"Mobile Applicant",guardian:{name:"Mobile Guardian",phone:"9111111111"},customFieldValues:{},requestKey:"public-registration-request-key-0001",demoPaymentConfirmed:true};
-  await publicBrowser.post(`/api/public/schools/${school.slug}/applications`).send(incompleteRegistration).expect(400);
+  await ownParent.post(`/api/public/schools/${school.slug}/applications`).send(incompleteRegistration).expect(400);
   const completeRegistration={...incompleteRegistration,customFieldValues:{"Previous school":"Fictional Primary"},requestKey:"public-registration-request-key-0002"};
-  const publicApplication = await publicBrowser.post(`/api/public/schools/${school.slug}/applications`).send(completeRegistration).expect(201);
+  const publicApplication = await ownParent.post(`/api/public/schools/${school.slug}/applications`).send(completeRegistration).expect(201);
   assert.equal(publicApplication.body.status, "REGISTERED");
+  assert.equal(publicApplication.body.credentials, null);
   assert.equal(Number(publicApplication.body.receipt.amount),250);
-  const duplicateRegistration=await publicBrowser.post(`/api/public/schools/${school.slug}/applications`).send(completeRegistration).expect(200);
+  const duplicateRegistration=await ownParent.post(`/api/public/schools/${school.slug}/applications`).send(completeRegistration).expect(200);
   assert.equal(duplicateRegistration.body.id,publicApplication.body.id);assert.equal(duplicateRegistration.body.credentials,null);
-  const publicApplicationTwo = (await publicBrowser.post(`/api/public/schools/${school.slug}/applications`).send({ schoolId: school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: "Second Mobile Applicant", guardian: { name: "Second Mobile Guardian", phone: "9222222222" }, customFieldValues: { "Previous school": "Fictional Primary" }, requestKey:"public-registration-request-key-0003",demoPaymentConfirmed:true }).expect(201)).body;
-  const ownParent = supertest.agent(createApp({ prisma: database, sessionSecret: "parent-ownership-test" }));
-  const otherParent = supertest.agent(createApp({ prisma: database, sessionSecret: "parent-ownership-test" }));
-  await ownParent.post("/api/auth/login").send({username:publicApplication.body.credentials.username,password:publicApplication.body.credentials.temporaryPassword}).expect(200);
-  await otherParent.post("/api/auth/login").send({username:publicApplicationTwo.credentials.username,password:publicApplicationTwo.credentials.temporaryPassword}).expect(200);
+  const publicApplicationTwo = (await otherParent.post(`/api/public/schools/${school.slug}/applications`).send({ schoolId: school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: "Second Mobile Applicant", guardian: { name: "Second Mobile Guardian", phone: "9222222222" }, customFieldValues: { "Previous school": "Fictional Primary" }, requestKey:"public-registration-request-key-0003",demoPaymentConfirmed:true }).expect(201)).body;
   const docOne = (await ownParent.post(`/api/parent/applications/${publicApplication.body.id}/documents`).send({type:"Birth certificate",fileName:"parent-one.pdf",contentBase64:Buffer.from("fictional one").toString("base64")}).expect(201)).body;
   await staff.patch(`/api/documents/${docOne.id}/review`).send({reviewStatus:"REJECTED",remarks:"Please include the complete page."}).expect(200);
   await ownParent.get(`/api/parent/applications/${publicApplication.body.id}`).expect(200).expect((response)=>assert.equal(response.body.documents[0].remarks,"Please include the complete page."));
@@ -365,7 +363,7 @@ test("enquiry, follow-up, draft registration, one-step decision, public applicat
   const pendingEnquiry = (await staff.post("/api/enquiries").send({ schoolId: school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: "Pending follow-up enquiry", guardianName: "Fictional guardian" }).expect(201)).body.enquiry;
   await staff.post(`/api/enquiries/${pendingEnquiry.id}/follow-ups`).send({ dueAt: "2027-01-13T10:00:00.000Z", ownerLabel: "Presenter", notes: "Call tomorrow." }).expect(201);
   assert.equal((await staff.get(`/api/enquiries/${pendingEnquiry.id}`).expect(200)).body.status, "FOLLOW_UP_PENDING");
-  await publicBrowser.get(`/api/parent/guardians?schoolId=${school.id}&yearId=${year.id}`).expect(401);
+  await supertest(createApp({ prisma: database, sessionSecret: "public-test-secret" })).get(`/api/parent/guardians?schoolId=${school.id}&yearId=${year.id}`).expect(401);
   await staff.get(`/api/parent/guardians?schoolId=${school.id}&yearId=${year.id}`).expect(403);
 });
 
@@ -482,7 +480,7 @@ test("standard document rules, optional Aadhaar, form-fee non-refundability, par
     formFee: 500,
   }).expect(201);
 
-  const reg1 = (await publicBrowser.post(`/api/public/schools/${school.slug}/applications`).send({
+  const reg1 = (await parentAgent.post(`/api/public/schools/${school.slug}/applications`).send({
     schoolId: school.id,
     academicYearId: year.id,
     classId: schoolClass.id,
@@ -495,8 +493,21 @@ test("standard document rules, optional Aadhaar, form-fee non-refundability, par
     demoPaymentConfirmed: true,
   }).expect(201)).body;
   assert.equal(Number(reg1.receipt.amount), 500);
+  assert.equal(reg1.credentials, null);
 
-  const reg2 = (await publicBrowser.post(`/api/public/schools/${school.slug}/applications`).send({
+  // 10-digit phone validation
+  await publicBrowser.post(`/api/public/schools/${school.slug}/applications`).send({
+    schoolId: school.id,
+    academicYearId: year.id,
+    classId: schoolClass.id,
+    applicantName: "Bad Phone",
+    guardian: { name: "Parent Bad", phone: "12345" },
+    customFieldValues: {},
+    requestKey: "bad-phone-key-0000001",
+    demoPaymentConfirmed: true,
+  }).expect(400);
+
+  const reg2 = (await otherParent.post(`/api/public/schools/${school.slug}/applications`).send({
     schoolId: school.id,
     academicYearId: year.id,
     classId: schoolClass.id,
@@ -513,9 +524,8 @@ test("standard document rules, optional Aadhaar, form-fee non-refundability, par
   const dashGuardians = (await staff.get(`/api/dashboard/parent-guardians?schoolId=${school.id}&yearId=${year.id}`).expect(200)).body;
   assert.equal(dashGuardians.length, 2);
 
-  // Parent logs in
-  await parentAgent.post("/api/auth/login").send({ username: reg1.credentials.username, password: reg1.credentials.temporaryPassword }).expect(200);
-  await otherParent.post("/api/auth/login").send({ username: reg2.credentials.username, password: reg2.credentials.temporaryPassword }).expect(200);
+  // Fee payment is blocked before required documents are uploaded
+  await staff.post(`/api/applications/${reg1.id}/payments`).send({ requestKey: "too-early-fee-001", amount: 500, methodLabel: "Demo cash" }).expect(400);
 
   // Parent can print own receipt, but not other parent's receipt; School Admin cannot use /api/parent/receipts/*
   await parentAgent.get(`/api/parent/receipts/${reg1.receipt.id}/print`).expect(200);
@@ -540,12 +550,19 @@ test("standard document rules, optional Aadhaar, form-fee non-refundability, par
   // Upload and approve the 4 required documents (Student photo, Father photo, Mother photo, Birth certificate)
   await uploadAndApproveStandardDocs(staff, reg1.id);
 
-  // Printable application form: accessible only to that school's admin, excludes Aadhaar, includes username & verified photo
+  // Printable application form: accessible only to that school's admin, excludes Aadhaar and credentials/reset
   await parentAgent.get(`/api/applications/${reg1.id}/form`).expect(403);
   await otherStaff.get(`/api/applications/${reg1.id}/form`).expect(404);
   const formHtml = (await staff.get(`/api/applications/${reg1.id}/form`).expect(200)).text;
-  assert.ok(formHtml.includes(reg1.credentials.username));
+  assert.ok(!formHtml.includes("Reset password"));
+  assert.ok(!formHtml.includes("Parent portal username"));
   assert.ok(!/aadhaar/i.test(formHtml.replace("DEMO APPLICATION FORM · AADHAAR EXCLUDED", "")));
+
+  // Enquiry printable form
+  const enq = (await staff.post("/api/enquiries").send({ schoolId: school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: "Enquiry Form Child", guardianName: "Enquiry Guardian", phone: "9876543210" }).expect(201)).body.enquiry;
+  const enqHtml = (await staff.get(`/api/enquiries/${enq.id}/form`).expect(200)).text;
+  assert.ok(enqHtml.includes("Enquiry Form Child"));
+  await parentAgent.get(`/api/enquiries/${enq.id}/form`).expect(403);
 
   // Parent can open own application form, not another parent's; School Admin cannot open /api/parent/applications/:id/form
   const parentFormHtml = (await parentAgent.get(`/api/parent/applications/${reg1.id}/form`).expect(200)).text;

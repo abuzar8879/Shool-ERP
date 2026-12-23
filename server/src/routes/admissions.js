@@ -4,12 +4,13 @@ import { z } from "zod";
 import { applicationStatuses, assertTransition } from "../domain/statusFlow.js";
 import { mergeDocumentRules, requiredDocumentTypesFromRules } from "../domain/documentRules.js";
 
+const phone10 = z.string().trim().regex(/^\d{10}$/, "Phone number must be exactly 10 digits.").optional().or(z.literal("")).default("");
 const enquiryInput = z.object({
   schoolId: z.string().min(1), academicYearId: z.string().min(1), classId: z.string().min(1),
   applicantName: z.string().trim().min(2).max(160), guardianName: z.string().trim().max(160).optional().default(""),
-  phone: z.string().trim().max(40).optional().default(""), source: z.string().trim().max(100).optional().default(""),
+  phone: phone10, source: z.string().trim().max(100).optional().default(""),
 });
-const guardianInput = z.object({ name: z.string().trim().min(2).max(160), phone: z.string().trim().max(40).optional().default(""), email: z.string().trim().email().max(190).optional().or(z.literal("")).default(""), relationship: z.string().trim().max(80).optional().default("") });
+const guardianInput = z.object({ name: z.string().trim().min(2).max(160), phone: phone10, email: z.string().trim().email("Enter a valid email address.").max(190).optional().or(z.literal("")).default(""), relationship: z.string().trim().max(80).optional().default("") });
 const applicationInput = z.object({
   schoolId: z.string().min(1), academicYearId: z.string().min(1), classId: z.string().min(1), sectionId: z.string().min(1).nullable().optional(),
   applicantName: z.string().trim().min(2).max(160), applicantData: z.record(z.string(), z.string().max(2000)).default({}),
@@ -34,8 +35,8 @@ const publicInquiryInput = z.object({
   applicantName: z.string().trim().min(2).max(160), dateOfBirth: z.string().date(), gender: z.enum(["Boy", "Girl"]),
   lastSchool: z.string().trim().max(200).optional().default(""), lastSchoolBoard: z.union([z.enum(inquiryBoards), z.literal("")]).optional().default(""), childHasAadhaar: z.enum(["Yes", "No"]).optional().nullable().default(null),
   source: z.union([z.enum(inquirySources), z.literal("")]).optional().default(""), residentialAddress: z.string().trim().max(2000).optional().default(""),
-  fatherName: z.string().trim().max(160).optional().default(""), fatherQualification: z.string().trim().max(160).optional().default(""), fatherOccupation: z.string().trim().max(160).optional().default(""), fatherContact: z.string().trim().max(40).optional().default(""), fatherOfficeAddress: z.string().trim().max(1000).optional().default(""),
-  motherName: z.string().trim().max(160).optional().default(""), motherQualification: z.string().trim().max(160).optional().default(""), motherOccupation: z.string().trim().max(160).optional().default(""), motherContact: z.string().trim().max(40).optional().default(""), motherOfficeAddress: z.string().trim().max(1000).optional().default(""), parentSignature: z.string().trim().max(160).optional().default(""),
+  fatherName: z.string().trim().max(160).optional().default(""), fatherQualification: z.string().trim().max(160).optional().default(""), fatherOccupation: z.string().trim().max(160).optional().default(""), fatherContact: phone10, fatherOfficeAddress: z.string().trim().max(1000).optional().default(""),
+  motherName: z.string().trim().max(160).optional().default(""), motherQualification: z.string().trim().max(160).optional().default(""), motherOccupation: z.string().trim().max(160).optional().default(""), motherContact: phone10, motherOfficeAddress: z.string().trim().max(1000).optional().default(""), parentSignature: z.string().trim().max(160).optional().default(""),
 }).refine((data) => Boolean(data.fatherName || data.motherName), { message: "Enter at least one parent or guardian name.", path: ["fatherName"] })
   .refine((data) => Boolean(data.fatherContact || data.motherContact), { message: "Enter at least one parent or guardian contact number.", path: ["fatherContact"] });
 
@@ -141,6 +142,25 @@ export function registerAdmissionRoutes(app, prisma) {
   });
   app.get("/api/enquiries/:id", async (req, res, next) => {
     try { const item = await prisma.enquiry.findUnique({ where: { id: req.params.id }, include: { followUps: { orderBy: { dueAt: "asc" } }, statusHistory: { orderBy: { createdAt: "desc" } }, application: true } }); if (!item) return fail(res, 404, "Enquiry not found."); res.json(item); } catch (error) { next(error); }
+  });
+  app.get("/api/enquiries/:id/form", async (req, res, next) => {
+    try {
+      const item = await prisma.enquiry.findUnique({
+        where: { id: req.params.id },
+        include: { school: true, academicYear: true, schoolClass: true, followUps: { orderBy: { dueAt: "asc" } }, statusHistory: { orderBy: { createdAt: "desc" } }, application: { select: { reference: true, status: true } } },
+      });
+      if (!item) return fail(res, 404, "Enquiry not found.");
+      const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+      const row = (label, value) => `<div class="row"><span>${esc(label)}</span><strong>${esc(value || "—")}</strong></div>`;
+      const d = item.details || {};
+      const schoolObj = item.school || await prisma.school.findUnique({ where: { id: item.schoolId } });
+      const yearObj = item.academicYear || await prisma.academicYear.findUnique({ where: { id: item.academicYearId } });
+      const classObj = item.schoolClass || (item.classId ? await prisma.schoolClass.findUnique({ where: { id: item.classId } }) : null);
+      const inqNo = `INQ-${item.id.slice(-8).toUpperCase()}`;
+      const followUpRows = (item.followUps || []).map((f) => `<div class="row"><span>${esc(new Date(f.dueAt).toLocaleString("en-IN"))} · ${esc(f.ownerLabel)}</span><strong>${esc(f.notes)}${f.outcome ? ` (${esc(f.outcome)})` : ""}</strong></div>`).join("");
+      const historyRows = (item.statusHistory || []).map((h) => `<div class="row"><span>${esc(h.fromStatus || "NEW")} → ${esc(h.toStatus)}</span><strong>${esc(h.note)}</strong></div>`).join("");
+      res.type("html").send(`<!doctype html><html><head><meta charset="utf-8"><title>Enquiry Form · ${esc(inqNo)}</title><style>body{font:16px/1.6 Arial,sans-serif;color:#24372b;margin:32px;background:#f8faf8}.sheet{max-width:780px;margin:auto;background:#fff;border:1px solid #d5e0d8;border-radius:12px;padding:32px}.head{border-bottom:2px solid #e6eee8;padding-bottom:18px;margin-bottom:20px}h1{margin:0 0 4px;font-size:26px}h2{font-size:18px;margin:24px 0 8px;color:#17613d;border-bottom:1px solid #e6eee8;padding-bottom:4px}.row{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid #f0f4f1}.row span{color:#53675b}.actions{margin-top:24px}button{padding:11px 18px;border-radius:8px;border:1px solid #17613d;background:#17613d;color:#fff;cursor:pointer;font-weight:bold;font-size:15px}@media print{body{margin:0;background:#fff}.sheet{border:0;padding:0}.actions{display:none}}</style></head><body><main class="sheet"><div class="head"><small>DEMO ENQUIRY FORM · AADHAAR EXCLUDED</small><h1>${esc(schoolObj?.name || "")}</h1><p>${esc(yearObj?.name || "")}${classObj ? ` · ${esc(classObj.name)}` : ""}</p></div><h2>Enquiry Summary</h2>${row("Enquiry number", inqNo)}${row("Status", item.status)}${row("Created", new Date(item.createdAt).toLocaleString("en-IN"))}${row("Source", d.source || item.source)}${item.application ? row("Linked application", `${item.application.reference || "Draft"} (${item.application.status})`) : ""}<h2>Student Details</h2>${row("Child's full name", item.applicantName)}${row("Date of birth", d.dateOfBirth)}${row("Gender", d.gender)}${row("Last school attended", d.lastSchool)}${row("Last school board", d.lastSchoolBoard)}${row("Residential address", d.residentialAddress)}<h2>Parent / Guardian Details</h2>${row("Primary guardian", item.guardianName)}${row("Primary phone", item.phone)}${row("Father's name", d.fatherName)}${row("Father's qualification", d.fatherQualification)}${row("Father's occupation", d.fatherOccupation)}${row("Father's contact", d.fatherContact)}${row("Father's office address", d.fatherOfficeAddress)}${row("Mother's name", d.motherName)}${row("Mother's qualification", d.motherQualification)}${row("Mother's occupation", d.motherOccupation)}${row("Mother's contact", d.motherContact)}${row("Mother's office address", d.motherOfficeAddress)}${row("Parent signature", d.parentSignature)}${followUpRows ? `<h2>Follow-ups</h2>${followUpRows}` : ""}${historyRows ? `<h2>Status History</h2>${historyRows}` : ""}<div class="actions"><button onclick="window.print()">Print enquiry form</button></div></main></body></html>`);
+    } catch (error) { next(error); }
   });
   app.patch("/api/enquiries/:id", async (req, res, next) => {
     const data = parse(enquiryInput.omit({ schoolId: true, academicYearId: true }).partial().refine((value) => Object.keys(value).length > 0), req.body, res); if (!data) return;
@@ -412,15 +432,15 @@ export function registerAdmissionRoutes(app, prisma) {
         const parent = await prisma.portalUser.findFirst({ where: { id: data.parentUserId, role: "PARENT_STUDENT", schoolId: req.auth.schoolId, isActive: true } });
         if (!parent) return fail(res, 404, "Choose an active parent account from this school.");
         if (await prisma.parentGuardianAccess.findUnique({ where: { parentUserId_guardianId: { parentUserId: parent.id, guardianId: guardian.id } } })) return fail(res, 409, "This guardian is already linked to that account.");
-        await prisma.parentGuardianAccess.create({ data: { parentUserId: parent.id, guardianId: guardian.id } }); return res.status(201).json({ linked: true, username: parent.username });
+        await prisma.parentGuardianAccess.create({ data: { parentUserId: parent.id, guardianId: guardian.id } }); return res.status(201).json({ linked: true });
       }
       const username = `parent-${randomBytes(6).toString("hex")}`; const temporaryPassword = randomBytes(15).toString("base64url");
-      const account = await prisma.$transaction(async (tx) => { const user = await tx.portalUser.create({ data: { username, passwordHash: await bcrypt.hash(temporaryPassword, 12), role: "PARENT_STUDENT", schoolId: req.auth.schoolId, mustChangePassword: true } }); await tx.parentGuardianAccess.create({ data: { parentUserId: user.id, guardianId: guardian.id } }); return user; });
-      res.status(201).json({ linked: true, username: account.username, temporaryPassword });
+      await prisma.$transaction(async (tx) => { const user = await tx.portalUser.create({ data: { username, passwordHash: await bcrypt.hash(temporaryPassword, 12), role: "PARENT_STUDENT", schoolId: req.auth.schoolId, mustChangePassword: true } }); await tx.parentGuardianAccess.create({ data: { parentUserId: user.id, guardianId: guardian.id } }); return user; });
+      res.status(201).json({ linked: true });
     } catch (error) { if (error.code === "P2002") return fail(res, 409, "This guardian already has a portal link or username."); next(error); }
   });
   app.post("/api/parent-users/:id/reset-password", async (req, res, next) => {
-    try { const user = await prisma.portalUser.findFirst({ where: { id: req.params.id, role: "PARENT_STUDENT", schoolId: req.auth.schoolId } }); if (!user) return fail(res, 404, "Parent account not found in your school."); const temporaryPassword = randomBytes(15).toString("base64url"); const updated = await prisma.portalUser.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(temporaryPassword, 12), mustChangePassword: true, credentialVersion: { increment: 1 } } }); res.json({ username: updated.username, temporaryPassword }); } catch (error) { next(error); }
+    try { const user = await prisma.portalUser.findFirst({ where: { id: req.params.id, role: "PARENT_STUDENT", schoolId: req.auth.schoolId } }); if (!user) return fail(res, 404, "Parent account not found in your school."); const temporaryPassword = randomBytes(15).toString("base64url"); await prisma.portalUser.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(temporaryPassword, 12), mustChangePassword: true, credentialVersion: { increment: 1 } } }); res.json({ reset: true }); } catch (error) { next(error); }
   });
 
   app.get("/api/public/schools/:slug/admission-form", async (req, res, next) => {
@@ -467,9 +487,10 @@ export function registerAdmissionRoutes(app, prisma) {
         const parent = await tx.portalUser.create({ data: { username, passwordHash: await bcrypt.hash(temporaryPassword, 12), role: "PARENT_STUDENT", schoolId: school.id } });
         await tx.parentGuardianAccess.create({ data: { parentUserId: parent.id, guardianId } });
         const receipt = await recordFormFee(tx, school.id, application.id, rules.formFee, data.requestKey);
-        return { application, credentials: { username, temporaryPassword }, receipt };
+        return { application, parent, receipt };
       });
-      res.status(201).json({ id: result.application.id, reference: result.application.reference, status: result.application.status, schoolName: school.name, className: scope.schoolClass.name, registeredAt: result.application.registeredAt, alreadyCompleted: false, credentials: result.credentials, receipt: result.receipt });
+      req.session.portalUserId = result.parent.id; req.session.username = result.parent.username; req.session.role = result.parent.role; req.session.schoolId = school.id; req.session.credentialVersion = result.parent.credentialVersion; req.session.mustChangePassword = false;
+      res.status(201).json({ id: result.application.id, reference: result.application.reference, status: result.application.status, schoolName: school.name, className: scope.schoolClass.name, registeredAt: result.application.registeredAt, applicantName: result.application.applicantName, applicantData: result.application.applicantData, guardianData: result.application.guardianData, customFieldValues: result.application.customFieldValues, alreadyCompleted: false, credentials: null, receipt: result.receipt });
     } catch (error) {
       if (error.code === "INVALID_STATUS_TRANSITION") return fail(res, 409, error.message);
       if (error.code === "P2002") { const [school, prior] = await Promise.all([prisma.school.findUnique({ where: { slug: req.params.slug } }), prisma.application.findUnique({ where: { registrationRequestKey: data.requestKey }, include: { payments: { include: { receipt: true } } } })]); if (prior && prior.schoolId === school?.id) return res.json({ id: prior.id, reference: prior.reference, status: prior.status, alreadyCompleted: true, credentials: null, receipt: prior.payments.find((payment) => payment.purpose === "APPLICATION_FORM_FEE")?.receipt || null }); }
