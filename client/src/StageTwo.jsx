@@ -13,7 +13,7 @@ const formatDate = (value) => value ? new Intl.DateTimeFormat("en", { day: "2-di
 const localDateTime = (value) => { if (!value) return ""; const date = new Date(value); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 const titleCase = (value) => String(value || "").toLowerCase().replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
-export default function StageTwo({ screen, setScreen, activeSchool, activeSchoolId, activeYearId, classes = [], activeClassId, onSchools }) {
+export default function StageTwo({ screen, setScreen, activeSchool, years = activeSchool?.years || [], activeSchoolId, activeYearId, classes = [], activeClassId, onSchools }) {
   const [role, setRole] = useState("SCHOOL_ADMIN"); const [classFilter, setClassFilter] = useState(activeClassId || ""); const [statusFilter,setStatusFilter]=useState("");
   const [dashboard, setDashboard] = useState(null); const [enquiries, setEnquiries] = useState([]); const [applications, setApplications] = useState([]);
   const [parentGuardians,setParentGuardians]=useState([]);const [selectedGuardian,setSelectedGuardian]=useState("");
