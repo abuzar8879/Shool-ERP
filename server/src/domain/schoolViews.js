@@ -3,6 +3,7 @@ const DIRECT_SCHOOL_TABLES = [
   "SchoolClass",
   "Section",
   "AdmissionConfig",
+  "PresenterUser",
   "Guardian",
   "Enquiry",
   "Application",
@@ -30,17 +31,7 @@ export async function createSchoolViews(prisma, school) {
     created.push(viewName);
   }
 
-  await prisma.$executeRawUnsafe(`DROP VIEW IF EXISTS \`${prefix}_PresenterUser\``);
-
   const joinedViews = [
-    [
-      `${prefix}_StudentLogin`,
-      `SELECT * FROM \`PresenterUser\` WHERE \`schoolId\` = '${school.id}' AND \`role\` = 'PARENT_STUDENT'`,
-    ],
-    [
-      `${prefix}_SchoolAdmin`,
-      `SELECT * FROM \`PresenterUser\` WHERE \`schoolId\` = '${school.id}' AND \`role\` = 'SCHOOL_ADMIN'`,
-    ],
     [
       `${prefix}_FollowUp`,
       `SELECT f.* FROM \`FollowUp\` f INNER JOIN \`Enquiry\` e ON f.\`enquiryId\` = e.\`id\` WHERE e.\`schoolId\` = '${school.id}'`,
