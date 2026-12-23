@@ -7,7 +7,6 @@ import { prisma as defaultPrisma } from "./db.js";
 import { registerAdmissionRoutes } from "./routes/admissions.js";
 import { registerOperationRoutes } from "./routes/operations.js";
 import { registerAssessmentRoutes } from "./routes/assessments.js";
-import { createSchoolViews } from "./domain/schoolViews.js";
 
 const accountSchema = z.object({
   username: z.string().trim().min(3).max(100),
@@ -171,13 +170,12 @@ export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.
         await tx.portalUser.create({ data: { username, passwordHash: await bcrypt.hash(temporaryPassword, 12), role: "SCHOOL_ADMIN", schoolId: created.id, mustChangePassword: true } });
         return { school: created, adminCredentials: { username, temporaryPassword } };
       });
-      await createSchoolViews(prisma, school.school).catch(() => {});
       res.status(201).json(school);
     } catch (error) { next(error); }
   });
   app.patch("/api/schools/:id", async (req, res, next) => {
     const data = parse(schoolSchema.partial().refine((v) => Object.keys(v).length > 0), req.body, res); if (!data) return;
-    try { const updated = await prisma.school.update({ where: { id: req.params.id }, data }); await createSchoolViews(prisma, updated).catch(() => {}); res.json(updated); } catch (error) { next(error); }
+    try { res.json(await prisma.school.update({ where: { id: req.params.id }, data })); } catch (error) { next(error); }
   });
   app.post("/api/schools/:schoolId/admin-account/reset-password", async (req, res, next) => {
     try { const account = await prisma.portalUser.findFirst({ where: { schoolId: req.params.schoolId, role: "SCHOOL_ADMIN", isActive: true }, orderBy: { createdAt: "asc" } }); if (!account) return fail(res, 404, "This school has no active admin login."); const temporaryPassword = randomBytes(15).toString("base64url"); const updated = await prisma.portalUser.update({ where: { id: account.id }, data: { passwordHash: await bcrypt.hash(temporaryPassword, 12), mustChangePassword: true, credentialVersion: { increment: 1 } } }); res.json({ username: updated.username, temporaryPassword }); } catch (error) { next(error); }
