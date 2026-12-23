@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { applicationStatuses, assertTransition } from "../domain/statusFlow.js";
+import { mergeDocumentRules, requiredDocumentTypesFromRules } from "../domain/documentRules.js";
 
 const enquiryInput = z.object({
   schoolId: z.string().min(1), academicYearId: z.string().min(1), classId: z.string().min(1),
@@ -46,16 +47,18 @@ function parse(schema, input, res) {
 }
 function reference() { return `PS-${new Date().getFullYear().toString().slice(-2)}-${randomBytes(4).toString("hex").toUpperCase()}`; }
 function jsonRules(config) {
+  const { documentTypes, optionalDocumentTypes } = mergeDocumentRules(config?.documentTypes || []);
   return config ? {
     requiredFields: config.requiredFields,
-    documentTypes: config.documentTypes,
+    documentTypes,
+    optionalDocumentTypes,
     entranceExamEnabled: config.entranceExamEnabled,
     examMaximumScore: config.examMaximumScore === null ? null : Number(config.examMaximumScore),
     interviewEnabled: config.interviewEnabled,
     interviewRequired: config.interviewRequired,
     admissionFee: Number(config.admissionFee),
     formFee: Number(config.formFee || 0),
-  } : { requiredFields: [], documentTypes: [], entranceExamEnabled: false, examMaximumScore: null, interviewEnabled: false, interviewRequired: false, admissionFee: 0, formFee: 0 };
+  } : { requiredFields: [], documentTypes, optionalDocumentTypes, entranceExamEnabled: false, examMaximumScore: null, interviewEnabled: false, interviewRequired: false, admissionFee: 0, formFee: 0 };
 }
 function requiredFieldErrors(requiredFields, values) {
   return requiredFields.filter((field) => !String(values?.[field] ?? "").trim()).map((field) => ({ path: `customFieldValues.${field}`, message: `${field} is required.` }));
@@ -328,7 +331,7 @@ export function registerAdmissionRoutes(app, prisma) {
             const results = await tx.interviewResult.findMany({ where: { applicationId: item.id }, include: { slot: true } });
             if (!results.some((row) => row.slot.schoolId === item.schoolId && row.slot.academicYearId === item.academicYearId && row.slot.classId === item.classId && row.outcome.trim())) throw Object.assign(new Error("Save the required interview outcome before approval."), { status: 400 });
           }
-          const requiredDocuments = rules.documentTypes || [];
+          const requiredDocuments = requiredDocumentTypesFromRules(rules);
           if (requiredDocuments.length) {
             const documents = await tx.applicationDocument.findMany({ where: { applicationId: item.id }, orderBy: { createdAt: "desc" }, select: { typeSnapshot: true, reviewStatus: true } });
             const latest = new Map();
@@ -348,6 +351,19 @@ export function registerAdmissionRoutes(app, prisma) {
         return { application: updated, decision };
       }); res.json(result);
     } catch (error) { if (error.code === "INVALID_STATUS_TRANSITION") return fail(res, 409, error.message); if (error.status) return fail(res, error.status, error.message); next(error); }
+  });
+
+  app.get("/api/dashboard/parent-guardians", async (req, res, next) => {
+    const { yearId } = req.query; const schoolId = req.auth.schoolId;
+    if (typeof schoolId !== "string" || typeof yearId !== "string") return fail(res, 400, "schoolId and yearId are required.");
+    try {
+      const guardians = await prisma.guardian.findMany({
+        where: { schoolId, applications: { some: { application: { schoolId, academicYearId: yearId } } } },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, phone: true, email: true, applications: { where: { application: { schoolId, academicYearId: yearId } }, select: { application: { select: { id: true, reference: true, status: true, applicantName: true, registeredAt: true, schoolClass: { select: { name: true } } } } } } },
+      });
+      res.json(guardians.map((guardian) => ({ ...guardian, applications: guardian.applications.map(({ application }) => application) })));
+    } catch (error) { next(error); }
   });
 
   app.get("/api/parent/guardians", async (req, res, next) => {

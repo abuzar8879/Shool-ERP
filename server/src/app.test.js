@@ -244,6 +244,20 @@ test("school setup persists an empty-start hierarchy and versioned admission rul
   await agent.patch(`/api/years/${year.id}/archive`).send({}).expect(200);
 });
 
+async function uploadAndApproveStandardDocs(staff, applicationId, { skip = [] } = {}) {
+  const specs = [
+    { type: "Student photo", fileName: "student.png" },
+    { type: "Father photo", fileName: "father.png" },
+    { type: "Mother photo", fileName: "mother.png" },
+    { type: "Birth certificate", fileName: "birth.pdf" },
+  ];
+  for (const spec of specs) {
+    if (skip.includes(spec.type)) continue;
+    const doc = (await staff.post(`/api/applications/${applicationId}/documents`).send({ type: spec.type, fileName: spec.fileName, contentBase64: Buffer.from(`fictional ${spec.type}`).toString("base64") }).expect(201)).body;
+    await staff.patch(`/api/documents/${doc.id}/review`).send({ reviewStatus: "APPROVED" }).expect(200);
+  }
+}
+
 test("enquiry, follow-up, draft registration, one-step decision, public application, and dashboard counts work", async () => {
   const database = createSetupMemoryPrisma();
   const staff = supertest.agent(createApp({ prisma: database, sessionSecret: "test-secret" }));
@@ -296,8 +310,7 @@ test("enquiry, follow-up, draft registration, one-step decision, public applicat
   await staff.post(`/api/applications/${draft.id}/decision`).send({ decision: "RETURNED", remarks: "Please confirm prior school details." }).expect(200);
   await staff.post(`/api/applications/${draft.id}/decision`).send({ decision: "REJECTED", remarks: "Invalid transition." }).expect(409);
   await staff.post(`/api/applications/${draft.id}/resubmit`).send({}).expect(200);
-  const draftDocument = (await staff.post(`/api/applications/${draft.id}/documents`).send({ type: "Birth certificate", fileName: "fictional-draft-certificate.pdf", contentBase64: Buffer.from("Fictional certificate").toString("base64") }).expect(201)).body;
-  await staff.patch(`/api/documents/${draftDocument.id}/review`).send({ reviewStatus: "APPROVED" }).expect(200);
+  await uploadAndApproveStandardDocs(staff, draft.id);
   await staff.post(`/api/applications/${draft.id}/decision`).send({ decision: "APPROVED", remarks: "Reviewed for demo." }).expect(200);
   await staff.post(`/api/applications/${draft.id}/decision`).send({ decision: "RETURNED", remarks: "Invalid transition." }).expect(409);
   await staff.delete(`/api/enquiries/${enquiry.id}`).expect(409);
@@ -325,6 +338,7 @@ test("enquiry, follow-up, draft registration, one-step decision, public applicat
   await ownParent.get(`/api/parent/applications/${publicApplication.body.id}`).expect(200).expect((response)=>assert.equal(response.body.documents[0].reviewStatus,"PENDING"));
   await staff.patch(`/api/documents/${docOne.id}/review`).send({reviewStatus:"APPROVED"}).expect(200);
   await ownParent.get(`/api/parent/applications/${publicApplication.body.id}`).expect(200).expect((response)=>assert.equal(response.body.documents[0].reviewStatus,"APPROVED"));
+  await uploadAndApproveStandardDocs(staff, publicApplication.body.id, { skip: ["Birth certificate"] });
   await staff.post(`/api/applications/${publicApplication.body.id}/decision`).send({decision:"APPROVED",remarks:"Documents verified."}).expect(200);
   const docTwo = (await staff.post(`/api/applications/${publicApplicationTwo.id}/documents`).send({type:"Birth certificate",fileName:"parent-two.pdf",contentBase64:Buffer.from("fictional two").toString("base64")}).expect(201)).body;
   await ownParent.get(`/api/parent/applications/${publicApplication.body.id}`).expect(200);
@@ -375,6 +389,7 @@ test("documents, capped demo fees, retry-safe confirmation, cancellation and rec
   await staff.patch(`/api/documents/${document.id}/review`).send({ reviewStatus: "REJECTED", remarks: "Missing page." }).expect(200);
   const replaced = (await staff.post(`/api/applications/${application.id}/documents`).send({ type: "Birth Certificate", fileName: "fictional-birth-certificate-fixed.pdf", contentBase64: Buffer.from("Replacement fictional certificate.").toString("base64") }).expect(200)).body;
   await staff.patch(`/api/documents/${replaced.id}/review`).send({ reviewStatus: "APPROVED" }).expect(200);
+  await uploadAndApproveStandardDocs(staff, application.id);
   await staff.post(`/api/applications/${application.id}/decision`).send({ decision: "APPROVED", remarks: "Approved after document verification." }).expect(200);
   await staff.post(`/api/applications/${application.id}/payments`).send({ requestKey: "phase-three-over-limit", amount: 5001, methodLabel: "Demo cash" }).expect(400);
   const firstPayment = (await staff.post(`/api/applications/${application.id}/payments`).send({ requestKey: "phase-three-payment-0001", amount: 3000, methodLabel: "Demo cash" }).expect(201)).body.payment;
@@ -397,6 +412,7 @@ test("documents, capped demo fees, retry-safe confirmation, cancellation and rec
   await staff.post(`/api/applications/${second.id}/register`).send({}).expect(200);
   const secondDoc = (await staff.post(`/api/applications/${second.id}/documents`).send({ type: "Birth Certificate", fileName: "second-fictional-birth-certificate.pdf", contentBase64: Buffer.from("Second fictional document").toString("base64") }).expect(201)).body;
   await staff.patch(`/api/documents/${secondDoc.id}/review`).send({ reviewStatus: "APPROVED" }).expect(200);
+  await uploadAndApproveStandardDocs(staff, second.id);
   await staff.post(`/api/applications/${second.id}/decision`).send({ decision: "APPROVED", remarks: "Approved for capacity test." }).expect(200);
   await staff.post(`/api/applications/${second.id}/payments`).send({ requestKey: "phase-three-payment-second", amount: 5000, methodLabel: "Demo cash" }).expect(201);
   await staff.post(`/api/applications/${second.id}/confirm`).send({ sectionId: section.id }).expect(409);
@@ -434,4 +450,123 @@ test("public inquiry options and school-sheet submission are saved by school, ye
   assert.equal(saved.body[0].details.fatherContact, input.fatherContact);
   assert.equal(saved.body[0].details.childHasAadhaar, "No");
   await publicBrowser.post("/api/public/inquiries").send({ ...input, fatherName: "", fatherContact: "", motherContact: "" }).expect(400);
+});
+
+test("standard document rules, optional Aadhaar, form-fee non-refundability, parent receipts, dashboard parent tab, and printable application form work", async () => {
+  const database = createSetupMemoryPrisma();
+  const app = createApp({ prisma: database, sessionSecret: "comprehensive-test-secret" });
+  const staff = supertest.agent(app);
+  const publicBrowser = supertest.agent(app);
+  const parentAgent = supertest.agent(app);
+  const otherParent = supertest.agent(app);
+
+  await staff.post("/api/auth/setup").send({ username: "presenter", password: "presenter-password-123" }).expect(201);
+  const createdSchool = (await staff.post("/api/schools").send({ name: "Oakridge Demo", slug: "oakridge-demo" }).expect(201)).body;
+  const school = createdSchool.school;
+  const secondSchool = (await staff.post("/api/schools").send({ name: "Pinewood Demo", slug: "pinewood-demo" }).expect(201)).body;
+  const otherStaff = supertest.agent(app);
+  await useSchoolAdmin(otherStaff, secondSchool);
+  await useSchoolAdmin(staff, createdSchool);
+
+  const year = (await staff.post(`/api/schools/${school.id}/years`).send({ name: "2026-2027", startsOn: "2026-04-01", endsOn: "2027-03-31", isActive: true }).expect(201)).body;
+  const schoolClass = (await staff.post(`/api/schools/${school.id}/classes`).send({ name: "Class 5", sortOrder: 1 }).expect(201)).body;
+  const section = (await staff.post(`/api/classes/${schoolClass.id}/sections`).send({ name: "A", seatLimit: 2 }).expect(201)).body;
+  await staff.put(`/api/schools/${school.id}/admission-config?yearId=${year.id}&classId=${schoolClass.id}`).send({
+    requiredFields: [],
+    documentTypes: [],
+    entranceExamEnabled: false,
+    examMaximumScore: null,
+    interviewEnabled: false,
+    interviewRequired: false,
+    admissionFee: 2000,
+    formFee: 500,
+  }).expect(201);
+
+  const reg1 = (await publicBrowser.post(`/api/public/schools/${school.slug}/applications`).send({
+    schoolId: school.id,
+    academicYearId: year.id,
+    classId: schoolClass.id,
+    sectionId: section.id,
+    applicantName: "Aarav Demo",
+    applicantData: { address: "123 Demo St" },
+    guardian: { name: "Parent One", phone: "9000000001" },
+    customFieldValues: {},
+    requestKey: "form-fee-test-key-000001",
+    demoPaymentConfirmed: true,
+  }).expect(201)).body;
+  assert.equal(Number(reg1.receipt.amount), 500);
+
+  const reg2 = (await publicBrowser.post(`/api/public/schools/${school.slug}/applications`).send({
+    schoolId: school.id,
+    academicYearId: year.id,
+    classId: schoolClass.id,
+    sectionId: section.id,
+    applicantName: "Meera Demo",
+    guardian: { name: "Parent Two", phone: "9000000002" },
+    customFieldValues: {},
+    requestKey: "form-fee-test-key-000002",
+    demoPaymentConfirmed: true,
+  }).expect(201)).body;
+
+  // School Admin dashboard parent tab works via /api/dashboard/parent-guardians while /api/parent/guardians stays 403
+  await staff.get(`/api/parent/guardians?schoolId=${school.id}&yearId=${year.id}`).expect(403);
+  const dashGuardians = (await staff.get(`/api/dashboard/parent-guardians?schoolId=${school.id}&yearId=${year.id}`).expect(200)).body;
+  assert.equal(dashGuardians.length, 2);
+
+  // Parent logs in
+  await parentAgent.post("/api/auth/login").send({ username: reg1.credentials.username, password: reg1.credentials.temporaryPassword }).expect(200);
+  await otherParent.post("/api/auth/login").send({ username: reg2.credentials.username, password: reg2.credentials.temporaryPassword }).expect(200);
+
+  // Parent can print own receipt, but not other parent's receipt; School Admin cannot use /api/parent/receipts/*
+  await parentAgent.get(`/api/parent/receipts/${reg1.receipt.id}/print`).expect(200);
+  await otherParent.get(`/api/parent/receipts/${reg1.receipt.id}/print`).expect(404);
+  await staff.get(`/api/parent/receipts/${reg1.receipt.id}/print`).expect(403);
+
+  // Photos reject PDF, accept PNG/JPG
+  await parentAgent.post(`/api/parent/applications/${reg1.id}/documents`).send({
+    type: "Student photo",
+    fileName: "not-a-photo.pdf",
+    contentBase64: Buffer.from("fake pdf").toString("base64"),
+  }).expect(400);
+
+  // Upload and reject Student Aadhaar card (optional) -> should NOT block approval or confirmation
+  const aadhaarDoc = (await parentAgent.post(`/api/parent/applications/${reg1.id}/documents`).send({
+    type: "Student Aadhaar card",
+    fileName: "aadhaar.pdf",
+    contentBase64: Buffer.from("aadhaar pdf").toString("base64"),
+  }).expect(201)).body;
+  await staff.patch(`/api/documents/${aadhaarDoc.id}/review`).send({ reviewStatus: "REJECTED", remarks: "Blurry scan" }).expect(200);
+
+  // Upload and approve the 4 required documents (Student photo, Father photo, Mother photo, Birth certificate)
+  await uploadAndApproveStandardDocs(staff, reg1.id);
+
+  // Printable application form: accessible only to that school's admin, excludes Aadhaar, includes username & verified photo
+  await parentAgent.get(`/api/applications/${reg1.id}/form`).expect(403);
+  await otherStaff.get(`/api/applications/${reg1.id}/form`).expect(404);
+  const formHtml = (await staff.get(`/api/applications/${reg1.id}/form`).expect(200)).text;
+  assert.ok(formHtml.includes(reg1.credentials.username));
+  assert.ok(!/aadhaar/i.test(formHtml.replace("DEMO APPLICATION FORM · AADHAAR EXCLUDED", "")));
+
+  // Approval succeeds even though Aadhaar is REJECTED
+  await staff.post(`/api/applications/${reg1.id}/decision`).send({ decision: "APPROVED", remarks: "Required docs verified." }).expect(200);
+
+  // Form fee does not count toward admission fee (due must still be 2000) and cannot be reversed
+  let records = (await staff.get(`/api/applications/${reg1.id}/records`).expect(200)).body;
+  assert.equal(records.fee.due, 2000);
+  const formPayment = records.application.payments.find((p) => p.purpose === "APPLICATION_FORM_FEE");
+  assert.ok(formPayment);
+  await staff.post(`/api/payments/${formPayment.id}/reversal`).send({ reason: "Should be blocked" }).expect(409);
+
+  // Confirm is blocked until admission fee (2000) is paid (form fee of 500 does not satisfy it)
+  await staff.post(`/api/applications/${reg1.id}/confirm`).send({ sectionId: section.id }).expect(400);
+  await staff.post(`/api/applications/${reg1.id}/payments`).send({ requestKey: "adm-fee-pay-0001", amount: 2000, methodLabel: "Demo cash" }).expect(201);
+  await staff.post(`/api/applications/${reg1.id}/confirm`).send({ sectionId: section.id }).expect(201);
+
+  // Cancellation reverses ADMISSION_FEE but keeps APPLICATION_FORM_FEE as POSTED
+  await staff.post(`/api/applications/${reg1.id}/cancel`).send({ reason: "Withdrawn" }).expect(200);
+  records = (await staff.get(`/api/applications/${reg1.id}/records`).expect(200)).body;
+  const afterFormPay = records.application.payments.find((p) => p.purpose === "APPLICATION_FORM_FEE");
+  const afterAdmPay = records.application.payments.find((p) => p.purpose === "ADMISSION_FEE");
+  assert.equal(afterFormPay.status, "POSTED");
+  assert.equal(afterAdmPay.status, "REVERSED");
 });
