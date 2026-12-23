@@ -9,23 +9,29 @@ import { createApp } from "./app.js";
 after(async () => { const here = path.dirname(fileURLToPath(import.meta.url)); await rm(path.join(here, "..", "uploads", "demo"), { recursive: true, force: true }); });
 
 function createMemoryPrisma() {
-  let presenter = null;
+  let presenter = null; const throttles = new Map();
   return {
-    presenterUser: {
-      count: async () => presenter ? 1 : 0,
+    portalUser: {
+      count: async ({ where } = {}) => presenter && (!where?.role || where.role === presenter.role) ? 1 : 0,
       create: async ({ data }) => {
-        if (presenter) throw Object.assign(new Error("unique"), { code: "P2002" });
-        presenter = { id: "presenter-1", isActive: true, ...data };
-        return presenter;
+        if (presenter && presenter.username === data.username) throw Object.assign(new Error("unique"), { code: "P2002" });
+        const row = { id: `portal-${data.username}`, isActive: true, credentialVersion: 0, ...data }; if (data.role === "SUPER_ADMIN") presenter = row; return row;
       },
-      findUnique: async ({ where }) => presenter?.username === where.username ? presenter : null,
+      findUnique: async ({ where }) => presenter && (presenter.username === where.username || presenter.id === where.id) ? presenter : null,
+      findFirst: async () => presenter,
+    },
+    loginThrottle: {
+      findUnique: async ({where}) => throttles.get(where.keyHash)||null,
+      findMany: async ({where}) => where.keyHash.in.map((keyHash)=>throttles.get(keyHash)).filter(Boolean),
+      upsert: async ({where,create,update}) => {const row={...(throttles.get(where.keyHash)||create),...update};throttles.set(where.keyHash,row);return row;},
+      deleteMany: async ({where}) => {for(const key of where.keyHash.in)throttles.delete(key);return {count:1};},
     },
     school: { findMany: async () => [] },
   };
 }
 
 function createSetupMemoryPrisma() {
-  const state = { presenters: [], schools: [], years: [], classes: [], sections: [], configs: [], enquiries: [], followUps: [], applications: [], guardians: [], applicationGuardians: [], decisions: [], payments: [], receipts: [], documents: [], reversals: [], students: [], studentGuardians: [], enrolments: [] };
+  const state = { presenters: [], schools: [], years: [], classes: [], sections: [], configs: [], enquiries: [], followUps: [], applications: [], guardians: [], applicationGuardians: [], decisions: [], payments: [], receipts: [], documents: [], reversals: [], students: [], studentGuardians: [], enrolments: [], throttles: [], parentLinks: [] };
   let nextId = 0;
   const id = () => `row-${++nextId}`;
   const matches = (row, where = {}) => Object.entries(where).every(([key, expected]) => {
@@ -57,10 +63,18 @@ function createSetupMemoryPrisma() {
     return result;
   };
   const prisma = {
-    presenterUser: {
-      count: async () => state.presenters.length,
-      create: async ({ data }) => { const row = { id: id(), isActive: true, ...data }; state.presenters.push(row); return row; },
-      findUnique: async ({ where }) => state.presenters.find((item) => item.username === where.username) || null,
+    portalUser: {
+      count: async ({ where } = {}) => state.presenters.filter((row)=>!where?.role||row.role===where.role).length,
+      create: async ({ data }) => { const row = { id: id(), isActive: true, credentialVersion:0, ...data }; state.presenters.push(row); return row; },
+      findUnique: async ({ where }) => state.presenters.find((item) => item.username === where.username || item.id===where.id) || null,
+      findFirst: async ({where={}}={}) => state.presenters.find((item)=>matches(item,where))||null,
+      update: async ({where,data}) => Object.assign(state.presenters.find((item)=>item.id===where.id),data),
+    },
+    loginThrottle: {
+      findUnique: async ({where}) => state.throttles.find((item)=>item.keyHash===where.keyHash)||null,
+      findMany: async ({where}) => where.keyHash.in.map((keyHash)=>state.throttles.find((item)=>item.keyHash===keyHash)).filter(Boolean),
+      upsert: async ({where,create,update}) => {let row=state.throttles.find((item)=>item.keyHash===where.keyHash);if(row)Object.assign(row,update);else{row={...create};state.throttles.push(row);}return row;},
+      deleteMany: async ({where}) => {state.throttles=state.throttles.filter((item)=>!where.keyHash.in.includes(item.keyHash));return {count:1};},
     },
     school: {
       count: async () => state.schools.length,
@@ -86,6 +100,7 @@ function createSetupMemoryPrisma() {
       update: async ({ where, data }) => Object.assign(state.classes.find((item) => item.id === where.id), data),
     },
     section: {
+      findUnique: async ({ where }) => state.sections.find((item) => item.id === where.id) || null,
       findFirst: async ({ where }) => state.sections.find((item) => matches(item, where)) || null,
       findMany: async ({ where = {} }) => state.sections.filter((item) => matches(item, where)).map((item) => ({ ...item, schoolClass: state.classes.find((schoolClass) => schoolClass.id === item.classId), enrolments: [] })),
       create: async ({ data }) => { const row = { id: id(), isArchived: false, ...data }; state.sections.push(row); return row; },
@@ -109,7 +124,7 @@ function createSetupMemoryPrisma() {
       update: async ({ where, data }) => Object.assign(state.documents.find((item) => item.id === where.id), data),
     },
     demoPayment: {
-      findUnique: async ({ where, include = {} }) => { const item = state.payments.find((row) => row.requestKey === where.requestKey || row.id === where.id); return item ? { ...item, receipt: include.receipt ? state.receipts.find((receipt) => receipt.paymentId === item.id) || null : undefined, reversal: include.reversal ? state.reversals.find((reversal) => reversal.paymentId === item.id) || null : undefined } : null; },
+      findUnique: async ({ where, include = {} }) => { const item = state.payments.find((row) => row.requestKey === where.requestKey || row.id === where.id); return item ? { ...item, application: include.application ? state.applications.find((application)=>application.id===item.applicationId) : undefined, receipt: include.receipt ? state.receipts.find((receipt) => receipt.paymentId === item.id) || null : undefined, reversal: include.reversal ? state.reversals.find((reversal) => reversal.paymentId === item.id) || null : undefined } : null; },
       findMany: async ({ where = {}, include = {} }) => state.payments.filter((item) => matches(item, where)).map((item) => ({ ...item, ...(include.reversal ? { reversal: state.reversals.find((reversal) => reversal.paymentId === item.id) || null } : {}) })),
       create: async ({ data }) => { const row = { id: id(), status: "POSTED", createdAt: new Date(), ...data }; state.payments.push(row); return row; },
       update: async ({ where, data }) => Object.assign(state.payments.find((item) => item.id === where.id), data),
@@ -136,13 +151,15 @@ function createSetupMemoryPrisma() {
       delete: async ({ where }) => { const index = state.enquiries.findIndex((item) => item.id === where.id); return state.enquiries.splice(index, 1)[0]; },
     },
     followUp: {
+      findUnique: async ({ where, include = {} }) => {const row=state.followUps.find((item)=>item.id===where.id);return row&&include.enquiry?{...row,enquiry:state.enquiries.find((item)=>item.id===row.enquiryId)}:row||null;},
       findMany: async ({ where }) => state.followUps.filter((item) => matches(item, where)),
       create: async ({ data }) => { const row = { id: id(), createdAt: new Date(), ...data }; state.followUps.push(row); return row; },
       update: async ({ where, data }) => Object.assign(state.followUps.find((item) => item.id === where.id), data),
       delete: async ({ where }) => { const index = state.followUps.findIndex((item) => item.id === where.id); return state.followUps.splice(index, 1)[0]; },
     },
     application: {
-      findUnique: async ({ where, include = {} }) => withApplication(state.applications.find((item) => item.id === where.id), include),
+      findFirst: async ({ where, include = {}, select }) => { const row=state.applications.find((item)=>{if(where.id&&item.id!==where.id)return false;if(where.schoolId&&item.schoolId!==where.schoolId)return false;if(where.status&&item.status!==where.status)return false;const parentId=where.guardians?.some?.guardian?.portalUsers?.some?.parentUserId;if(parentId){const guardianIds=state.applicationGuardians.filter((link)=>link.applicationId===item.id).map((link)=>link.guardianId);return item.schoolId===where.schoolId&&state.parentLinks.some((link)=>guardianIds.includes(link.guardianId)&&link.parentUserId===parentId);}return true;});return row?(select?Object.fromEntries(Object.keys(select).map((key)=>[key,row[key]])):withApplication(row,include)):null;},
+      findUnique: async ({ where, include = {} }) => withApplication(state.applications.find((item) => item.id === where.id || item.registrationRequestKey===where.registrationRequestKey), include),
       findMany: async ({ where = {}, include = {}, select, orderBy }) => { let rows = state.applications.filter((item) => matches(item, where)); if (orderBy?.createdAt) rows.sort((a, b) => orderBy.createdAt === "desc" ? b.createdAt - a.createdAt : a.createdAt - b.createdAt); return rows.map((item) => select ? Object.fromEntries(Object.keys(select).map((key) => [key, key === "schoolClass" ? { name: state.classes.find((cls) => cls.id === item.classId)?.name } : item[key]])) : withApplication(item, include)); },
       count: async ({ where = {} }) => state.applications.filter((item) => matches(item, where)).length,
       create: async ({ data }) => { const { enquiry, ...fields } = data; const row = { id: id(), createdAt: new Date(), updatedAt: new Date(), ...fields }; state.applications.push(row); if (enquiry?.connect) { const linked = state.enquiries.find((item) => item.id === enquiry.connect.id); if (linked) linked.applicationId = row.id; } return row; },
@@ -155,6 +172,11 @@ function createSetupMemoryPrisma() {
       create: async ({ data }) => { const row = { id: id(), createdAt: new Date(), ...data }; state.guardians.push(row); return row; },
       update: async ({ where, data }) => Object.assign(state.guardians.find((item) => item.id === where.id), data),
     },
+    parentGuardianAccess: {
+      create: async ({data}) => {const row={id:id(),createdAt:new Date(),...data};state.parentLinks.push(row);return row;},
+      findFirst: async ({where}) => state.parentLinks.find((item)=>matches(item,where))||null,
+      findUnique: async ({where}) => state.parentLinks.find((item)=>item.parentUserId===where.parentUserId_guardianId.parentUserId&&item.guardianId===where.parentUserId_guardianId.guardianId)||null,
+    },
     applicationGuardian: {
       create: async ({ data }) => { const row = { ...data }; state.applicationGuardians.push(row); return row; },
       findFirst: async ({ where }) => state.applicationGuardians.find((item) => matches(item, where)) || null,
@@ -165,6 +187,11 @@ function createSetupMemoryPrisma() {
     $transaction: async (callback) => callback(prisma),
   };
   return prisma;
+}
+
+async function useSchoolAdmin(agent, created) {
+  await agent.delete("/api/auth/session").expect(204);
+  await agent.post("/api/auth/login").send({username:created.adminCredentials.username,password:created.adminCredentials.temporaryPassword}).expect(200);
 }
 
 test("empty database offers one-time presenter setup and protects staff settings", async () => {
@@ -199,7 +226,8 @@ test("school setup persists an empty-start hierarchy and versioned admission rul
   const agent = supertest.agent(createApp({ prisma: createSetupMemoryPrisma(), sessionSecret: "test-secret" }));
   await agent.post("/api/auth/setup").send({ username: "presenter", password: "presenter-password-123" }).expect(201);
   assert.deepEqual((await agent.get("/api/schools")).body, []);
-  const school = (await agent.post("/api/schools").send({ name: "Example School", slug: "example-school" }).expect(201)).body;
+  const createdSchool = (await agent.post("/api/schools").send({ name: "Example School", slug: "example-school" }).expect(201)).body;
+  const school = createdSchool.school; await useSchoolAdmin(agent, createdSchool);
   const year = (await agent.post(`/api/schools/${school.id}/years`).send({ name: "2026–2027", startsOn: "2026-04-01", endsOn: "2027-03-31", isActive: true }).expect(201)).body;
   const schoolClass = (await agent.post(`/api/schools/${school.id}/classes`).send({ name: "Class 6", sortOrder: 1 }).expect(201)).body;
   const section = (await agent.post(`/api/classes/${schoolClass.id}/sections`).send({ name: "Section A", seatLimit: 24 }).expect(201)).body;
@@ -218,10 +246,21 @@ test("enquiry, follow-up, draft registration, one-step decision, public applicat
   const database = createSetupMemoryPrisma();
   const staff = supertest.agent(createApp({ prisma: database, sessionSecret: "test-secret" }));
   await staff.post("/api/auth/setup").send({ username: "presenter", password: "presenter-password-123" }).expect(201);
-  const school = (await staff.post("/api/schools").send({ name: "Example School", slug: "example-school" }).expect(201)).body;
+  const createdSchool = (await staff.post("/api/schools").send({ name: "Example School", slug: "example-school" }).expect(201)).body;
+  const school = createdSchool.school;
+  const createdForeignSchool = (await staff.post("/api/schools").send({ name: "Other School", slug: "other-school" }).expect(201)).body;
+  await useSchoolAdmin(staff, createdForeignSchool);
+  const foreignYear = (await staff.post(`/api/schools/${createdForeignSchool.school.id}/years`).send({ name:"2026-2027",startsOn:"2026-04-01",endsOn:"2027-03-31",isActive:true }).expect(201)).body;
+  const foreignClass = (await staff.post(`/api/schools/${createdForeignSchool.school.id}/classes`).send({name:"Class 1",sortOrder:1}).expect(201)).body;
+  const foreignApplication = (await staff.post(`/api/public/schools/${createdForeignSchool.school.slug}/applications`).send({schoolId:createdForeignSchool.school.id,academicYearId:foreignYear.id,classId:foreignClass.id,applicantName:"Foreign Child",guardian:{name:"Foreign Guardian"},requestKey:"foreign-school-registration-request-0001"}).expect(201)).body;
+  assert.equal(foreignApplication.receipt,null);
+  await staff.delete("/api/auth/session").expect(204); await staff.post("/api/auth/login").send({username:"presenter",password:"presenter-password-123"}).expect(200);
+  await useSchoolAdmin(staff, createdSchool);
   const year = (await staff.post(`/api/schools/${school.id}/years`).send({ name: "2026-2027", startsOn: "2026-04-01", endsOn: "2027-03-31", isActive: true }).expect(201)).body;
   const schoolClass = (await staff.post(`/api/schools/${school.id}/classes`).send({ name: "Class 6", sortOrder: 1 }).expect(201)).body;
-  await staff.put(`/api/schools/${school.id}/admission-config?yearId=${year.id}&classId=${schoolClass.id}`).send({ requiredFields: ["Previous school"], documentTypes: [], entranceExamEnabled: false, examMaximumScore: null, interviewEnabled: false, interviewRequired: false, admissionFee: 5000 }).expect(201);
+  await staff.patch(`/api/years/${foreignYear.id}`).send({name:"Changed by other school"}).expect(404);
+  await staff.get(`/api/applications/${foreignApplication.id}/records`).expect(404);
+  await staff.put(`/api/schools/${school.id}/admission-config?yearId=${year.id}&classId=${schoolClass.id}`).send({ requiredFields: ["Previous school"], documentTypes: ["Birth certificate"], entranceExamEnabled: false, examMaximumScore: null, interviewEnabled: false, interviewRequired: false, admissionFee: 5000, formFee:250 }).expect(201);
 
   const created = await staff.post("/api/enquiries").send({ schoolId: school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: "Fictional Applicant", guardianName: "Fictional Guardian", phone: "9000000000", source: "School desk" }).expect(201);
   const enquiry = created.body.enquiry;
@@ -238,7 +277,7 @@ test("enquiry, follow-up, draft registration, one-step decision, public applicat
   await staff.delete(`/api/enquiries/${disposable.id}`).expect(204);
   const disposableDraft = (await staff.post("/api/applications").send({ schoolId: school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: "Disposable draft", guardian: { name: "Temporary guardian" } }).expect(201)).body;
   await staff.delete(`/api/applications/${disposableDraft.id}`).expect(204);
-  await staff.get("/api/applications?schoolId=missing&yearId=missing&status=BOGUS").expect(400);
+  await staff.get("/api/applications?schoolId=missing&yearId=missing&status=BOGUS").expect(403);
   const draft = (await staff.post(`/api/enquiries/${enquiry.id}/application`).send({}).expect(201)).body;
   const repeated = await staff.post(`/api/enquiries/${enquiry.id}/application`).send({}).expect(200);
   assert.equal(repeated.body.id, draft.id);
@@ -259,23 +298,40 @@ test("enquiry, follow-up, draft registration, one-step decision, public applicat
   const publicBrowser = supertest.agent(createApp({ prisma: database, sessionSecret: "public-test-secret" }));
   const form = await publicBrowser.get(`/api/public/schools/${school.slug}/admission-form?yearId=${year.id}&classId=${schoolClass.id}`).expect(200);
   assert.deepEqual(form.body.rules.requiredFields, ["Previous school"]);
-  await publicBrowser.post(`/api/public/schools/${school.slug}/applications`).send({ schoolId: school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: "Mobile Applicant", guardian: { name: "Mobile Guardian", phone: "9111111111" }, customFieldValues: {} }).expect(400);
-  const publicApplication = await publicBrowser.post(`/api/public/schools/${school.slug}/applications`).send({ schoolId: school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: "Mobile Applicant", guardian: { name: "Mobile Guardian", phone: "9111111111" }, customFieldValues: { "Previous school": "Fictional Primary" } }).expect(201);
+  const incompleteRegistration={schoolId:school.id,academicYearId:year.id,classId:schoolClass.id,applicantName:"Mobile Applicant",guardian:{name:"Mobile Guardian",phone:"9111111111"},customFieldValues:{},requestKey:"public-registration-request-key-0001",demoPaymentConfirmed:true};
+  await publicBrowser.post(`/api/public/schools/${school.slug}/applications`).send(incompleteRegistration).expect(400);
+  const completeRegistration={...incompleteRegistration,customFieldValues:{"Previous school":"Fictional Primary"},requestKey:"public-registration-request-key-0002"};
+  const publicApplication = await publicBrowser.post(`/api/public/schools/${school.slug}/applications`).send(completeRegistration).expect(201);
   assert.equal(publicApplication.body.status, "REGISTERED");
+  assert.equal(Number(publicApplication.body.receipt.amount),250);
+  const duplicateRegistration=await publicBrowser.post(`/api/public/schools/${school.slug}/applications`).send(completeRegistration).expect(200);
+  assert.equal(duplicateRegistration.body.id,publicApplication.body.id);assert.equal(duplicateRegistration.body.credentials,null);
+  const publicApplicationTwo = (await publicBrowser.post(`/api/public/schools/${school.slug}/applications`).send({ schoolId: school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: "Second Mobile Applicant", guardian: { name: "Second Mobile Guardian", phone: "9222222222" }, customFieldValues: { "Previous school": "Fictional Primary" }, requestKey:"public-registration-request-key-0003",demoPaymentConfirmed:true }).expect(201)).body;
+  const ownParent = supertest.agent(createApp({ prisma: database, sessionSecret: "parent-ownership-test" }));
+  const otherParent = supertest.agent(createApp({ prisma: database, sessionSecret: "parent-ownership-test" }));
+  await ownParent.post("/api/auth/login").send({username:publicApplication.body.credentials.username,password:publicApplication.body.credentials.temporaryPassword}).expect(200);
+  await otherParent.post("/api/auth/login").send({username:publicApplicationTwo.credentials.username,password:publicApplicationTwo.credentials.temporaryPassword}).expect(200);
+  const docOne = (await staff.post(`/api/applications/${publicApplication.body.id}/documents`).send({type:"Birth certificate",fileName:"parent-one.txt",contentBase64:Buffer.from("fictional one").toString("base64")}).expect(201)).body;
+  const docTwo = (await staff.post(`/api/applications/${publicApplicationTwo.id}/documents`).send({type:"Birth certificate",fileName:"parent-two.txt",contentBase64:Buffer.from("fictional two").toString("base64")}).expect(201)).body;
+  await ownParent.get(`/api/parent/applications/${publicApplication.body.id}`).expect(200);
+  await ownParent.get(`/api/parent/applications/${publicApplicationTwo.id}`).expect(404);
+  await ownParent.get(`/api/parent/documents/${docTwo.id}/file`).expect(404);
+  await otherParent.get(`/api/parent/applications/${publicApplication.body.id}`).expect(404);
+  await otherParent.get(`/api/parent/documents/${docOne.id}/file`).expect(404);
   const dashboard = await staff.get(`/api/dashboard?schoolId=${school.id}&yearId=${year.id}&view=PRINCIPAL`).expect(200);
   assert.equal(dashboard.body.counts.enquiries, 2);
   assert.equal(dashboard.body.counts.approved, 1);
-  assert.equal(dashboard.body.counts.pendingApplications, 1);
+  assert.equal(dashboard.body.counts.pendingApplications, 2);
   await publicBrowser.get(`/api/parent/guardians?schoolId=${school.id}&yearId=${year.id}`).expect(401);
-  const family = await staff.get(`/api/parent/guardians?schoolId=${school.id}&yearId=${year.id}`).expect(200);
-  assert.ok(family.body.some((item) => item.name === "Fictional Guardian"));
+  await staff.get(`/api/parent/guardians?schoolId=${school.id}&yearId=${year.id}`).expect(403);
 });
 
 test("documents, capped demo fees, retry-safe confirmation, cancellation and receipt retention work", async () => {
   const database = createSetupMemoryPrisma();
   const staff = supertest.agent(createApp({ prisma: database, sessionSecret: "phase-three-secret" }));
   await staff.post("/api/auth/setup").send({ username: "presenter", password: "presenter-password-123" }).expect(201);
-  const school = (await staff.post("/api/schools").send({ name: "Phase Three School", slug: "phase-three-school" }).expect(201)).body;
+  const createdSchool = (await staff.post("/api/schools").send({ name: "Phase Three School", slug: "phase-three-school" }).expect(201)).body;
+  const school = createdSchool.school; await useSchoolAdmin(staff, createdSchool);
   const year = (await staff.post(`/api/schools/${school.id}/years`).send({ name: "2026-2027", startsOn: "2026-04-01", endsOn: "2027-03-31", isActive: true }).expect(201)).body;
   const schoolClass = (await staff.post(`/api/schools/${school.id}/classes`).send({ name: "Class 4", sortOrder: 1 }).expect(201)).body;
   const section = (await staff.post(`/api/classes/${schoolClass.id}/sections`).send({ name: "A", seatLimit: 1 }).expect(201)).body;
@@ -331,7 +387,8 @@ test("public inquiry options and school-sheet submission are saved by school, ye
   const presenter = supertest.agent(createApp({ prisma: database, sessionSecret: "public-inquiry-secret" }));
   const publicBrowser = supertest.agent(createApp({ prisma: database, sessionSecret: "public-inquiry-secret" }));
   await presenter.post("/api/auth/setup").send({ username: "presenter", password: "presenter-password-123" }).expect(201);
-  const school = (await presenter.post("/api/schools").send({ name: "Inquiry Test School", slug: "inquiry-test-school" }).expect(201)).body;
+  const createdSchool = (await presenter.post("/api/schools").send({ name: "Inquiry Test School", slug: "inquiry-test-school" }).expect(201)).body;
+  const school = createdSchool.school; await useSchoolAdmin(presenter, createdSchool);
   const year = (await presenter.post(`/api/schools/${school.id}/years`).send({ name: "2026-2027", startsOn: "2026-04-01", endsOn: "2027-03-31", isActive: true }).expect(201)).body;
   const schoolClass = (await presenter.post(`/api/schools/${school.id}/classes`).send({ name: "Class 1", sortOrder: 1 }).expect(201)).body;
   const options = await publicBrowser.get("/api/public/inquiry-options").expect(200);

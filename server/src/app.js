@@ -2,6 +2,7 @@ import express from "express";
 import session from "express-session";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
+import { createHash, randomBytes } from "node:crypto";
 import { prisma as defaultPrisma } from "./db.js";
 import { registerAdmissionRoutes } from "./routes/admissions.js";
 import { registerOperationRoutes } from "./routes/operations.js";
@@ -20,6 +21,7 @@ const configSchema = z.object({
   documentTypes: z.array(z.string().trim().min(1).max(120)).max(80),
   entranceExamEnabled: z.boolean(), examMaximumScore: z.number().positive().max(100000).nullable(),
   interviewEnabled: z.boolean(), interviewRequired: z.boolean(), admissionFee: z.number().min(0).max(100000000),
+  formFee: z.number().min(0).max(100000000).default(0),
 }).refine((data) => !data.interviewRequired || data.interviewEnabled, { message: "A required interview must be enabled.", path: ["interviewRequired"] })
   .refine((data) => !data.entranceExamEnabled || data.examMaximumScore !== null, { message: "Set the exam maximum score when the exam is enabled.", path: ["examMaximumScore"] });
 
@@ -36,9 +38,51 @@ function parse(schema, input, res) {
   return result.data;
 }
 
-function requirePresenter(req, res, next) {
-  if (!req.session.presenterId) return fail(res, 401, "Presenter login required.");
-  next();
+const roleOf = (user) => user?.role || "SUPER_ADMIN";
+const throttleWindowMs = 15 * 60 * 1000;
+const throttleLimit = 5;
+function throttleKey(kind, value) { return createHash("sha256").update(`${kind}:${String(value).toLowerCase()}`).digest("hex"); }
+async function blockedFor(prisma, keys, now = new Date()) {
+  const rows = await prisma.loginThrottle.findMany({ where: { keyHash: { in: keys } } });
+  return rows.some((row) => row.blockedUntil && row.blockedUntil > now);
+}
+async function recordFailure(prisma, keys, now = new Date()) {
+  for (const keyHash of keys) {
+    const prior = await prisma.loginThrottle.findUnique({ where: { keyHash } });
+    const fresh = !prior || now.getTime() - new Date(prior.windowStartedAt).getTime() >= throttleWindowMs;
+    const attempts = fresh ? 1 : prior.attempts + 1;
+    const windowStartedAt = fresh ? now : prior.windowStartedAt;
+    const blockedUntil = attempts >= throttleLimit ? new Date(now.getTime() + throttleWindowMs) : null;
+    await prisma.loginThrottle.upsert({ where: { keyHash }, create: { keyHash, attempts, windowStartedAt, blockedUntil }, update: { attempts, windowStartedAt, blockedUntil } });
+  }
+}
+function roleAllowed(req, user) {
+  const route = req.path;
+  if (user.role === "SUPER_ADMIN") return (req.method === "GET" && route === "/schools") || (req.method === "POST" && route === "/schools") || (req.method === "PATCH" && /^\/schools\/[^/]+$/.test(route)) || /^\/schools\/[^/]+\/admin-account(?:\/reset-password)?$/.test(route);
+  if (user.role === "SCHOOL_ADMIN") return !route.startsWith("/parent/") && route !== "/schools" && !/^\/schools\/[^/]+\/admin-account/.test(route);
+  if (user.role === "PARENT_STUDENT") return route.startsWith("/parent/");
+  return false;
+}
+async function verifySchoolResource(prisma, req, schoolId) {
+  const id = req.params.id || req.path.match(/^\/(?:years|classes|sections|enquiries|follow-ups|applications|documents|payments|receipts|exam-slots|interview-slots|guardians|parent-users)\/([^/]+)/)?.[1] || req.path.match(/^\/schools\/([^/]+)/)?.[1];
+  if (!id) return true;
+  let row;
+  if (/^\/schools\//.test(req.path)) row = await prisma.school.findUnique({ where: { id } });
+  else if (/^\/years\//.test(req.path)) row = await prisma.academicYear.findUnique({ where: { id }, select: { schoolId: true } });
+  else if (/^\/classes\//.test(req.path)) row = await prisma.schoolClass.findUnique({ where: { id }, select: { schoolId: true } });
+  else if (/^\/sections\//.test(req.path)) row = await prisma.section.findUnique({ where: { id }, select: { schoolId: true } });
+  else if (/^\/enquiries\//.test(req.path)) row = await prisma.enquiry.findUnique({ where: { id }, select: { schoolId: true } });
+  else if (/^\/follow-ups\//.test(req.path)) row = await prisma.followUp.findUnique({ where: { id }, include: { enquiry: { select: { schoolId: true } } } });
+  else if (/^\/applications\//.test(req.path)) row = await prisma.application.findUnique({ where: { id }, select: { schoolId: true } });
+  else if (/^\/documents\//.test(req.path)) row = await prisma.applicationDocument.findUnique({ where: { id }, include: { application: { select: { schoolId: true } } } });
+  else if (/^\/payments\//.test(req.path)) row = await prisma.demoPayment.findUnique({ where: { id }, include: { application: { select: { schoolId: true } } } });
+  else if (/^\/receipts\//.test(req.path)) row = await prisma.receipt.findUnique({ where: { id }, select: { schoolId: true } });
+  else if (/^\/exam-slots\//.test(req.path)) row = await prisma.entranceExamSlot.findUnique({ where: { id }, select: { schoolId: true } });
+  else if (/^\/interview-slots\//.test(req.path)) row = await prisma.interviewSlot.findUnique({ where: { id }, select: { schoolId: true } });
+  else if (/^\/guardians\//.test(req.path)) row = await prisma.guardian.findUnique({ where: { id }, select: { schoolId: true } });
+  else if (/^\/parent-users\//.test(req.path)) row = await prisma.portalUser.findUnique({ where: { id }, select: { schoolId: true } });
+  if (!row) return id ? false : true;
+  return (row.id === id && /^\/schools\//.test(req.path)) || (row.schoolId || row.enquiry?.schoolId || row.application?.schoolId) === schoolId;
 }
 
 export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.SESSION_SECRET || "local-demo-change-this-secret" } = {}) {
@@ -46,7 +90,7 @@ export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.
   app.disable("x-powered-by");
   app.use(express.json({ limit: "6mb" }));
   app.use(session({
-    name: "powerstudent.presenter",
+    name: "powerstudent.session",
     secret: sessionSecret,
     resave: false,
     saveUninitialized: false,
@@ -55,17 +99,16 @@ export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.
 
   app.get("/api/health", (_req, res) => res.json({ ok: true }));
   app.get("/api/auth/state", async (_req, res, next) => {
-    try { res.json({ setupRequired: (await prisma.presenterUser.count()) === 0 }); } catch (error) { next(error); }
+    try { res.json({ setupRequired: (await prisma.portalUser.count({ where: { role: "SUPER_ADMIN" } })) === 0 }); } catch (error) { next(error); }
   });
   app.post("/api/auth/setup", async (req, res, next) => {
     const input = parse(accountSchema, req.body, res);
     if (!input) return;
     try {
-      if (await prisma.presenterUser.count()) return fail(res, 409, "Presenter setup is already complete.");
-      const presenter = await prisma.presenterUser.create({ data: { username: input.username, passwordHash: await bcrypt.hash(input.password, 12) } });
-      req.session.presenterId = presenter.id;
-      req.session.username = presenter.username;
-      res.status(201).json({ username: presenter.username });
+      if (await prisma.portalUser.count({ where: { role: "SUPER_ADMIN" } })) return fail(res, 409, "Super Admin setup is already complete.");
+      const user = await prisma.portalUser.create({ data: { setupKey: "primary", username: input.username, passwordHash: await bcrypt.hash(input.password, 12), role: "SUPER_ADMIN" } });
+      req.session.portalUserId = user.id; req.session.username = user.username; req.session.role = user.role; req.session.schoolId = null; req.session.credentialVersion = user.credentialVersion;
+      res.status(201).json({ username: user.username, role: user.role, mustChangePassword: false });
     } catch (error) {
       if (error.code === "P2002") return fail(res, 409, "Presenter setup has already been completed.");
       next(error);
@@ -75,31 +118,63 @@ export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.
     const input = parse(accountSchema, req.body, res);
     if (!input) return;
     try {
-      const presenter = await prisma.presenterUser.findUnique({ where: { username: input.username } });
-      if (!presenter || !presenter.isActive || !(await bcrypt.compare(input.password, presenter.passwordHash))) return fail(res, 401, "Username or password is incorrect.");
-      req.session.presenterId = presenter.id;
-      req.session.username = presenter.username;
-      res.json({ username: presenter.username });
+      const userKey = throttleKey("user", input.username.trim()); const ipKey = throttleKey("ip", req.ip || req.socket.remoteAddress || "unknown"); const keys = [userKey, ipKey];
+      if (await blockedFor(prisma, keys)) return fail(res, 429, "Too many failed sign-in attempts. Try again in 15 minutes.");
+      const user = await prisma.portalUser.findUnique({ where: { username: input.username.trim() } });
+      if (!user || !user.isActive || !(await bcrypt.compare(input.password, user.passwordHash))) { await recordFailure(prisma, keys); return fail(res, 401, "Username or password is incorrect."); }
+      await prisma.loginThrottle.deleteMany({ where: { keyHash: { in: keys } } });
+      req.session.portalUserId = user.id; req.session.username = user.username; req.session.role = user.role; req.session.schoolId = user.schoolId; req.session.credentialVersion = user.credentialVersion;
+      req.session.mustChangePassword = user.mustChangePassword;
+      res.json({ username: user.username, role: user.role, schoolId: user.schoolId, mustChangePassword: user.mustChangePassword });
     } catch (error) { next(error); }
   });
-  app.get("/api/auth/me", requirePresenter, (req, res) => res.json({ username: req.session.username }));
-  app.delete("/api/auth/session", requirePresenter, (req, res, next) => req.session.destroy((error) => error ? next(error) : res.clearCookie("powerstudent.presenter", { httpOnly: true, sameSite: "lax" }).status(204).end()));
+  app.get("/api/auth/me", async (req, res, next) => { if (!req.session.portalUserId) return fail(res, 401, "Sign in required."); try { const user = await prisma.portalUser.findUnique({ where: { id: req.session.portalUserId } }); if (!user || !user.isActive || user.credentialVersion !== req.session.credentialVersion) return fail(res, 401, "Your sign-in has expired. Sign in again."); res.json({ id: user.id, username: user.username, role: user.role, schoolId: user.schoolId, mustChangePassword: user.mustChangePassword }); } catch (error) { next(error); } });
+  app.patch("/api/auth/password", async (req, res, next) => { if (!req.session.portalUserId) return fail(res, 401, "Sign in required."); const data = parse(z.object({ password: z.string().min(10).max(128) }), req.body, res); if (!data) return; try { const user = await prisma.portalUser.update({ where: { id: req.session.portalUserId }, data: { passwordHash: await bcrypt.hash(data.password, 12), mustChangePassword: false, credentialVersion: { increment: 1 } } }); req.session.credentialVersion = user.credentialVersion; req.session.mustChangePassword = false; res.json({ ok: true }); } catch (error) { next(error); } });
+  app.delete("/api/auth/session", (req, res, next) => req.session.destroy((error) => error ? next(error) : res.clearCookie("powerstudent.session", { httpOnly: true, sameSite: "lax" }).status(204).end()));
 
-  app.use("/api", (req, res, next) => req.path.startsWith("/auth/") || req.path.startsWith("/public/") || req.path === "/health" ? next() : requirePresenter(req, res, next));
+  app.use("/api", async (req, res, next) => {
+    if (req.path.startsWith("/auth/") || req.path.startsWith("/public/") || req.path === "/health") return next();
+    if (!req.session.portalUserId) return fail(res, 401, "Sign in required.");
+    try {
+      const user = await prisma.portalUser.findUnique({ where: { id: req.session.portalUserId } });
+      if (!user || !user.isActive || user.credentialVersion !== req.session.credentialVersion) return fail(res, 401, "Your sign-in has expired. Sign in again.");
+      req.auth = user;
+      if (!roleAllowed(req, user)) return fail(res, 403, "This account does not have access to that screen.");
+      if (user.role === "SCHOOL_ADMIN") {
+        const pathSchoolId = req.path.match(/^\/schools\/([^/]+)/)?.[1];
+        const requested = [req.params.schoolId, pathSchoolId, req.query.schoolId, req.body?.schoolId].filter(Boolean);
+        if (requested.some((value) => value !== user.schoolId)) return fail(res, 403, "This request is outside your school.");
+        if (req.query.schoolId) req.query.schoolId = user.schoolId;
+        if (req.path === "/my-school") return next();
+        if (!await verifySchoolResource(prisma, req, user.schoolId)) return fail(res, 404, "Record not found in your school.");
+      }
+      next();
+    } catch (error) { next(error); }
+  });
 
   app.get("/api/schools", async (_req, res, next) => {
-    try {
-      const schools = await prisma.school.findMany({ where: { isActive: true }, orderBy: { createdAt: "asc" }, include: { years: { where: { isArchived: false }, orderBy: { startsOn: "desc" } }, classes: { where: { isArchived: false }, orderBy: { sortOrder: "asc" }, include: { sections: { where: { isArchived: false }, orderBy: { name: "asc" } } } } } });
-      res.json(schools);
-    } catch (error) { next(error); }
+    try { res.json(await prisma.school.findMany({ orderBy: { createdAt: "asc" }, select: { id: true, name: true, slug: true, logoPath: true, isActive: true, createdAt: true, portalUsers: { where: { role: "SCHOOL_ADMIN", isActive: true }, select: { id: true, username: true } } } })); } catch (error) { next(error); }
   });
+  app.get("/api/my-school", async (req, res, next) => { try { const school = await prisma.school.findUnique({ where: { id: req.auth.schoolId }, include: { years: { where: { isArchived: false }, orderBy: { startsOn: "desc" } }, classes: { where: { isArchived: false }, orderBy: { sortOrder: "asc" }, include: { sections: { where: { isArchived: false }, orderBy: { name: "asc" } } } } } }); if (!school || !school.isActive) return fail(res, 404, "Your school is unavailable."); res.json(school); } catch (error) { next(error); } });
   app.post("/api/schools", async (req, res, next) => {
     const data = parse(schoolSchema, req.body, res); if (!data) return;
-    try { res.status(201).json(await prisma.school.create({ data })); } catch (error) { next(error); }
+    try {
+      const school = await prisma.$transaction(async (tx) => {
+        const created = await tx.school.create({ data });
+        const username = `admin-${data.slug}-${randomBytes(2).toString("hex")}`;
+        const temporaryPassword = randomBytes(15).toString("base64url");
+        await tx.portalUser.create({ data: { username, passwordHash: await bcrypt.hash(temporaryPassword, 12), role: "SCHOOL_ADMIN", schoolId: created.id, mustChangePassword: true } });
+        return { school: created, adminCredentials: { username, temporaryPassword } };
+      });
+      res.status(201).json(school);
+    } catch (error) { next(error); }
   });
   app.patch("/api/schools/:id", async (req, res, next) => {
     const data = parse(schoolSchema.partial().refine((v) => Object.keys(v).length > 0), req.body, res); if (!data) return;
     try { res.json(await prisma.school.update({ where: { id: req.params.id }, data })); } catch (error) { next(error); }
+  });
+  app.post("/api/schools/:schoolId/admin-account/reset-password", async (req, res, next) => {
+    try { const account = await prisma.portalUser.findFirst({ where: { schoolId: req.params.schoolId, role: "SCHOOL_ADMIN", isActive: true }, orderBy: { createdAt: "asc" } }); if (!account) return fail(res, 404, "This school has no active admin login."); const temporaryPassword = randomBytes(15).toString("base64url"); const updated = await prisma.portalUser.update({ where: { id: account.id }, data: { passwordHash: await bcrypt.hash(temporaryPassword, 12), mustChangePassword: true, credentialVersion: { increment: 1 } } }); res.json({ username: updated.username, temporaryPassword }); } catch (error) { next(error); }
   });
 
   app.post("/api/schools/:schoolId/years", async (req, res, next) => {
@@ -165,7 +240,8 @@ export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.
     if (typeof yearId !== "string") return fail(res, 400, "yearId is required.");
     if (typeof classId !== "string" || !classId) return fail(res, 400, "classId is required.");
     try {
-      res.json(await prisma.admissionConfig.findFirst({ where: { schoolId: req.params.schoolId, academicYearId: yearId, classId, isActive: true }, orderBy: { version: "desc" } }));
+      const config = await prisma.admissionConfig.findFirst({ where: { schoolId: req.params.schoolId, academicYearId: yearId, classId, isActive: true }, orderBy: { version: "desc" } });
+      res.json(config ? { ...config, formFee: Number(config.formFee || 0) } : null);
     } catch (error) { next(error); }
   });
   app.put("/api/schools/:schoolId/admission-config", async (req, res, next) => {

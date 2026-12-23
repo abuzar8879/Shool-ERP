@@ -4,5 +4,6 @@ server/.env
 server/.env.*
 !server/.env.example
 server/uploads/demo/
+server/backups/
 *.log
 coverage/

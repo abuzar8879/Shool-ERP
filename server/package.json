@@ -9,7 +9,8 @@
     "test": "node --test",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev --name initial_setup",
-    "db:deploy": "prisma migrate deploy"
+    "db:deploy": "prisma migrate deploy",
+    "db:provision-school-admins": "node src/scripts/provision-school-admins.js"
   },
   "dependencies": {
     "@prisma/client": "^6.19.0",
