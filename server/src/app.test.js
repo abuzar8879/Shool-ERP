@@ -547,6 +547,13 @@ test("standard document rules, optional Aadhaar, form-fee non-refundability, par
   assert.ok(formHtml.includes(reg1.credentials.username));
   assert.ok(!/aadhaar/i.test(formHtml.replace("DEMO APPLICATION FORM · AADHAAR EXCLUDED", "")));
 
+  // Parent can open own application form, not another parent's; School Admin cannot open /api/parent/applications/:id/form
+  const parentFormHtml = (await parentAgent.get(`/api/parent/applications/${reg1.id}/form`).expect(200)).text;
+  assert.ok(parentFormHtml.includes("Aarav Demo"));
+  assert.ok(!parentFormHtml.includes("Reset password"));
+  await otherParent.get(`/api/parent/applications/${reg1.id}/form`).expect(404);
+  await staff.get(`/api/parent/applications/${reg1.id}/form`).expect(403);
+
   // Approval succeeds even though Aadhaar is REJECTED
   await staff.post(`/api/applications/${reg1.id}/decision`).send({ decision: "APPROVED", remarks: "Required docs verified." }).expect(200);
 

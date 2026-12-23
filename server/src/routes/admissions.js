@@ -381,13 +381,13 @@ export function registerAdmissionRoutes(app, prisma) {
   });
 
   app.get("/api/parent/applications", async (req, res, next) => {
-    try { const items = await prisma.application.findMany({ where: parentOwnedApplicationWhere(req.auth), orderBy: { createdAt: "desc" }, include: { schoolClass: true, documents: { orderBy: { createdAt: "desc" } }, payments: { include: { receipt: true, reversal: true }, orderBy: { createdAt: "asc" } }, decisions: { orderBy: { createdAt: "desc" }, take: 1 }, guardians: { include: { guardian: true } } } }); res.json(items); } catch (error) { next(error); }
+    try { const items = await prisma.application.findMany({ where: parentOwnedApplicationWhere(req.auth), orderBy: { createdAt: "desc" }, include: { schoolClass: true, section: true, enquiry: { select: { id: true, details: true, createdAt: true } }, documents: { orderBy: { createdAt: "desc" } }, payments: { include: { receipt: true, reversal: true }, orderBy: { createdAt: "asc" } }, decisions: { orderBy: { createdAt: "desc" }, take: 1 }, guardians: { include: { guardian: true } } } }); res.json(items); } catch (error) { next(error); }
   });
   app.get("/api/parent/profile", async (req, res, next) => {
     try { const school = await prisma.school.findFirst({ where: { id: req.auth.schoolId, isActive: true }, select: { id: true, name: true, slug: true, logoPath: true } }); if (!school) return fail(res, 404, "Your school is unavailable."); res.json({ username: req.auth.username, school }); } catch (error) { next(error); }
   });
   app.get("/api/parent/applications/:id", async (req, res, next) => {
-    try { const item = await prisma.application.findFirst({ where: { id: req.params.id, ...parentOwnedApplicationWhere(req.auth) }, include: { schoolClass: true, documents: { orderBy: { createdAt: "desc" } }, payments: { include: { receipt: true, reversal: true }, orderBy: { createdAt: "asc" } }, decisions: { orderBy: { createdAt: "desc" } }, guardians: { include: { guardian: true } } } }); if (!item) return fail(res, 404, "Application not found in your parent portal."); res.json(item); } catch (error) { next(error); }
+    try { const item = await prisma.application.findFirst({ where: { id: req.params.id, ...parentOwnedApplicationWhere(req.auth) }, include: { schoolClass: true, section: true, enquiry: { select: { id: true, details: true, createdAt: true } }, documents: { orderBy: { createdAt: "desc" } }, payments: { include: { receipt: true, reversal: true }, orderBy: { createdAt: "asc" } }, decisions: { orderBy: { createdAt: "desc" } }, guardians: { include: { guardian: true } } } }); if (!item) return fail(res, 404, "Application not found in your parent portal."); res.json(item); } catch (error) { next(error); }
   });
   app.patch("/api/parent/applications/:id", async (req, res, next) => {
     const data = parse(parentCorrectionPatch, req.body, res); if (!data) return;
