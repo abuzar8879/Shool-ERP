@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Component, useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import StageTwo, { PublicAdmissionPage } from "./StageTwo.jsx";
 import { PublicAbout, PublicHome, PublicInquiry, PublicNav } from "./PublicSite.jsx";
@@ -22,6 +22,15 @@ const dateInput = (value) => value ? new Date(value).toISOString().slice(0, 10) 
 function Field({ label, hint, children }) { return <label className="field"><span className="field-label">{label}</span>{children}{hint && <span className="field-hint">{hint}</span>}</label>; }
 function Button({ children, onClick, variant = "primary", type = "button", disabled = false, className = "" }) { return <button type={type} disabled={disabled} onClick={onClick} className={`button button-${variant} ${className}`}>{children}</button>; }
 function Modal({ title, subtitle, onClose, children }) { return <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}><section className="modal"><header className="modal-head"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={18}/></button></header>{children}</section></div>; }
+
+class WorkspaceBoundary extends Component {
+  state = { error: null };
+  static getDerivedStateFromError(error) { return { error }; }
+  render() {
+    if (this.state.error) return <main className="error-screen"><div className="auth-card-icon"><CircleHelp size={20}/></div><h2>The workspace hit a display error</h2><p>{this.state.error.message}</p><p className="muted">Reload the page. If it continues, sign out and back in.</p><Button onClick={()=>window.location.reload()}>Reload workspace</Button></main>;
+    return this.props.children;
+  }
+}
 
 function AuthScreen({ setupRequired, onSuccess }) {
   const [username, setUsername] = useState(""); const [password, setPassword] = useState(""); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
@@ -76,7 +85,7 @@ function App() {
   if (loadError) return <div className="error-screen"><div className="auth-card-icon"><CircleHelp size={20}/></div><h2>We couldn’t reach the demo API</h2><p>{loadError}</p><p className="muted">Start the API with <code>npm run dev</code> from the project folder, then refresh.</p><Button onClick={load}>Try again</Button></div>;
   if (!presenter) return location.pathname === "/login" ? <div className="public-login-flow"><PublicNav/><AuthScreen setupRequired={authState?.setupRequired} onSuccess={async()=>{await load();navigate("/workspace");}}/></div> : <Navigate to="/login" replace/>;
   if (location.pathname === "/login") return <Navigate to="/workspace" replace/>;
-  return <Routes><Route path="/workspace" element={<Workspace schools={schools} refresh={refresh} activeSchool={activeSchool} activeSchoolId={activeSchoolId} setActiveSchoolId={setActiveSchoolId} years={years} activeYear={activeYear} activeYearId={activeYearId} setActiveYearId={setActiveYearId} classes={classes} activeClass={activeClass} activeClassId={activeClassId} setActiveClassId={setActiveClassId} presenter={presenter} logout={logout}/>}/><Route path="*" element={<Navigate to="/workspace" replace/>}/></Routes>;
+  return <Routes><Route path="/workspace" element={<WorkspaceBoundary><Workspace schools={schools} refresh={refresh} activeSchool={activeSchool} activeSchoolId={activeSchoolId} setActiveSchoolId={setActiveSchoolId} years={years} activeYear={activeYear} activeYearId={activeYearId} setActiveYearId={setActiveYearId} classes={classes} activeClass={activeClass} activeClassId={activeClassId} setActiveClassId={setActiveClassId} presenter={presenter} logout={logout}/></WorkspaceBoundary>}/><Route path="*" element={<Navigate to="/workspace" replace/>}/></Routes>;
 }
 
 function Workspace({ schools, refresh, activeSchool, activeSchoolId, setActiveSchoolId, years, activeYear, activeYearId, setActiveYearId, classes, activeClass, activeClassId, setActiveClassId, presenter, logout }) {
