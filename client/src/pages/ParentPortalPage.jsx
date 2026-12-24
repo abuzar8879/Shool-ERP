@@ -791,6 +791,14 @@ export default function ParentPortalPage({ presenter, logout }) {
                   const docReqs = getDocumentRequirementsForApp(app);
                   const pendingDocs = docReqs.filter((d) => !d.verified && String(d.status).toLowerCase() !== "rejected").length;
                   const rejectedDocs = docReqs.filter((d) => String(d.status).toLowerCase() === "rejected").length;
+                  const mandatoryDocs = docReqs.filter((d) => d.required);
+                  const allMandatoryVerified =
+                    mandatoryDocs.length === 0 || mandatoryDocs.every((d) => d.verified);
+                  const isConfirmedAndVerified = app.status === "CONFIRMED" && allMandatoryVerified;
+                  const uploadedPhotoDoc = docReqs.find(
+                    (d) => /student photo/i.test(d.name) && d.dataUrl
+                  );
+                  const studentPhotoSrc = app.studentPhotoUrl || uploadedPhotoDoc?.dataUrl || "";
                   const receipts = getReceiptsForApp(app);
                   const progressSteps = computeProgressSteps(app);
 
@@ -798,11 +806,11 @@ export default function ParentPortalPage({ presenter, logout }) {
                     <article key={app.id} className="ps-card" style={{ display: "flex", flexDirection: "column", gap: 14, padding: 18, minWidth: 0, overflow: "hidden" }}>
                       {/* Card Header */}
                       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                        {app.studentPhotoUrl ? (
+                        {studentPhotoSrc ? (
                           <img
-                            src={app.studentPhotoUrl}
+                            src={studentPhotoSrc}
                             alt={app.applicantName}
-                            style={{ width: 50, height: 50, borderRadius: 12, objectFit: "cover", border: "1px solid var(--border)" }}
+                            style={{ width: 50, height: 50, borderRadius: 12, objectFit: "cover", border: "1px solid var(--border)", flexShrink: 0 }}
                           />
                         ) : (
                           <div
@@ -969,13 +977,13 @@ export default function ParentPortalPage({ presenter, logout }) {
                         <Button
                           size="sm"
                           variant="soft"
-                          icon={<Upload size={13} />}
+                          icon={isConfirmedAndVerified ? <FileCheck2 size={13} /> : <Upload size={13} />}
                           onClick={() => {
                             setSelectedAppId(app.id);
                             setActiveTab("documents");
                           }}
                         >
-                          Upload Documents
+                          {isConfirmedAndVerified ? "View Documents" : "Upload Documents"}
                         </Button>
                         {app.status === "RETURNED" && (
                           <Button
