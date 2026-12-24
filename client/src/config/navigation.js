@@ -1,0 +1,92 @@
+/**
+ * Role-aware sidebar navigation configuration.
+ * Only authorized, currently implemented destinations are included.
+ */
+export const WORKSPACE_NAV_GROUPS = [
+  {
+    id: "main",
+    label: "MAIN",
+    collapsible: false,
+    items: [
+      {
+        id: "dashboard",
+        label: "Dashboard",
+        icon: "LayoutDashboard",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+    ],
+  },
+  {
+    id: "admissions",
+    label: "ADMISSIONS",
+    collapsible: true,
+    icon: "Users",
+    items: [
+      {
+        id: "applications",
+        label: "Applications",
+        icon: "ClipboardList",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "enquiries",
+        label: "Enquiries & Follow-ups",
+        icon: "MessageSquare",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "parent-access",
+        label: "Parent Accounts",
+        icon: "UserCheck",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+    ],
+  },
+  {
+    id: "academics",
+    label: "ACADEMICS",
+    collapsible: true,
+    icon: "BookOpen",
+    items: [
+      {
+        id: "academic-years",
+        label: "Academic Years",
+        icon: "Calendar",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "classes",
+        label: "Classes & Sections",
+        icon: "Layers",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+    ],
+  },
+  {
+    id: "administration",
+    label: "ADMINISTRATION",
+    collapsible: true,
+    icon: "Settings",
+    items: [
+      {
+        id: "schools",
+        label: "School & Branches",
+        icon: "Building2",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "settings",
+        label: "Admission Settings",
+        icon: "SlidersHorizontal",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+    ],
+  },
+];
+
+export function getAuthorizedNavGroups(role) {
+  return WORKSPACE_NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !item.roles || item.roles.includes(role)),
+  })).filter((group) => group.items.length > 0);
+}

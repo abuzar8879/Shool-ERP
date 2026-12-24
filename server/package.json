@@ -10,6 +10,10 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev --name initial_setup",
     "db:deploy": "prisma migrate deploy",
+    "db:central:generate": "prisma generate --schema prisma/central/schema.prisma",
+    "db:central:deploy": "prisma migrate deploy --schema prisma/central/schema.prisma",
+    "db:school:generate": "prisma generate --schema prisma/school/schema.prisma",
+    "db:school:deploy": "prisma migrate deploy --schema prisma/school/schema.prisma",
     "db:provision-school-admins": "node src/scripts/provision-school-admins.js"
   },
   "dependencies": {

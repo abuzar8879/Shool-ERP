@@ -20,18 +20,18 @@
 .inquiry-submit-row > span { font-size: 13px; }
 .registration-page { width: min(100% - 36px, 980px); min-height: 65vh; margin: 0 auto; padding: clamp(34px, 6vw, 68px) 0; }
 .registration-page > .public-site-eyebrow { display: inline-flex; align-items: center; gap: 8px; }
-.registration-intro { max-width: 700px; margin: 0; color: #53675b; }
+.registration-intro { max-width: 700px; margin: 0; color: var(--text-secondary); }
 .registration-school-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 30px; }
-.registration-school-card { display: flex; align-items: center; gap: 15px; min-width: 0; padding: 20px; border: 1px solid #e0e9e2; border-radius: 15px; background: #fff; box-shadow: 0 8px 26px #203c2b0b; }
-.registration-school-mark { width: 50px; height: 50px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 14px; color: #287c55; background: #e8f5ec; }
+.registration-school-card { display: flex; align-items: center; gap: 15px; min-width: 0; padding: 20px; border: 1px solid var(--border); border-radius: 15px; background: #fff; box-shadow: var(--shadow-sm); }
+.registration-school-mark { width: 50px; height: 50px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 14px; color: var(--primary); background: var(--primary-soft); }
 .registration-school-mark img { width: 100%; height: 100%; object-fit: contain; }
 .registration-school-copy { flex: 1; min-width: 0; }
-.registration-school-copy h2 { margin: 0 0 5px; color: #2d4334; font-size: 18px; }
-.registration-school-copy p { margin: 0; color: #718077; font-size: 13px; line-height: 1.5; }
+.registration-school-copy h2 { margin: 0 0 5px; color: var(--heading); font-size: 18px; }
+.registration-school-copy p { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
 .registration-school-card .public-cta { flex: none; }
-.registration-empty { margin-top: 30px; padding: 26px; border: 1px dashed #d8e4da; border-radius: 14px; background: white; }
-.registration-empty h2 { margin: 0 0 6px; font-size: 20px; }
-.registration-empty p { color: #66786c; font-size: 14px; }
+.registration-empty { margin-top: 30px; padding: 26px; border: 1px dashed var(--border-strong); border-radius: 14px; background: white; }
+.registration-empty h2 { margin: 0 0 6px; font-size: 20px; color: var(--heading); }
+.registration-empty p { color: var(--text-secondary); font-size: 14px; }
 
 .auth-layout,.auth-card,.auth-aside-copy,.auth-intro,.auth-card .field-label,.auth-card .field-hint,.auth-card input,.auth-card button { font-size: 15px; }
 .auth-aside-copy h1 { font-size: clamp(38px, 4vw, 54px); }
@@ -70,9 +70,9 @@ input[type="datetime-local"] {
   padding: 10px 14px;
   font-size: 16px;
   font-weight: 550;
-  color: #20372a;
+  color: var(--heading);
   background: #ffffff;
-  border: 1.5px solid #cbd9cf;
+  border: 1.5px solid var(--border-strong);
   border-radius: 10px;
   cursor: pointer;
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
@@ -80,14 +80,14 @@ input[type="datetime-local"] {
 
 input[type="date"]:hover,
 input[type="datetime-local"]:hover {
-  border-color: #8ab89f;
+  border-color: #93C5FD;
 }
 
 input[type="date"]:focus,
 input[type="datetime-local"]:focus {
   outline: none;
-  border-color: #177b59;
-  box-shadow: 0 0 0 3px rgba(23, 123, 89, 0.15);
+  border-color: var(--primary);
+  box-shadow: var(--focus-ring);
 }
 
 input[type="date"]::-webkit-calendar-picker-indicator,
@@ -96,14 +96,14 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   height: 22px;
   padding: 5px;
   border-radius: 7px;
-  background-color: #e8f4ec;
+  background-color: var(--primary-soft);
   cursor: pointer;
   transition: background-color 0.15s ease;
 }
 
 input[type="date"]::-webkit-calendar-picker-indicator:hover,
 input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
-  background-color: #d3ebdc;
+  background-color: var(--primary-light);
 }
 .public-form-wrap .public-field > span { font-size: 14px; }
 .public-form-wrap .public-section-title h2 { font-size: 17px; }

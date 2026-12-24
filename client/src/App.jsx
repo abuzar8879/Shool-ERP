@@ -1,214 +1,326 @@
-import { Component, useCallback, useEffect, useMemo, useState } from "react";
+import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import StageTwo, { PublicAdmissionPage } from "./StageTwo.jsx";
-import { PublicAbout, PublicHome, PublicInquiry, PublicNav, PublicRegistration } from "./PublicSite.jsx";
+import { PublicNav } from "./PublicSite.jsx";
+import { BrandLogo } from "./components/BrandLogo.jsx";
 import "./parent.css";
-import { Activity, ArrowRight, BadgeCheck, BookOpenCheck, Building2, Check, ChevronDown, CircleHelp, ClipboardList, DoorOpen, FileSliders, GraduationCap, Layers3, LoaderCircle, LogOut, Plus, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, UserRound, UsersRound, X } from "lucide-react";
+import { ArrowRight, CircleHelp, GraduationCap, LoaderCircle, ShieldCheck, Sparkles, UserRound } from "lucide-react";
+import { request } from "./utils/api.js";
 
-async function request(path, options = {}) {
-  const response = await fetch(path, { credentials: "include", headers: { "Content-Type": "application/json", ...(options.headers || {}) }, ...options });
-  if (response.status === 204) return null;
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const error = new Error(result.error || "Request failed.");
-    error.details = result.details || [];
-    throw error;
-  }
-  return result;
+const PublicAdmissionPage = lazy(() => import("./StageTwo.jsx").then((m) => ({ default: m.PublicAdmissionPage })));
+const PublicHome = lazy(() => import("./PublicSite.jsx").then((m) => ({ default: m.PublicHome })));
+const PublicAbout = lazy(() => import("./PublicSite.jsx").then((m) => ({ default: m.PublicAbout })));
+const PublicInquiry = lazy(() => import("./PublicSite.jsx").then((m) => ({ default: m.PublicInquiry })));
+const PublicRegistration = lazy(() => import("./PublicSite.jsx").then((m) => ({ default: m.PublicRegistration })));
+const WorkspacePage = lazy(() => import("./pages/WorkspacePage.jsx"));
+const ParentPortalPage = lazy(() => import("./pages/ParentPortalPage.jsx"));
+const SuperAdminPage = lazy(() => import("./pages/SuperAdminPage.jsx"));
+const ForcePasswordChange = lazy(() => import("./pages/SuperAdminPage.jsx").then((m) => ({ default: m.ForcePasswordChange })));
+const ApplicationFormViewPage = lazy(() => import("./pages/ApplicationFormViewPage.jsx"));
+const StudentRegistrationPage = lazy(() => import("./pages/StudentRegistrationPage.jsx"));
+
+function Field({ label, hint, children }) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      {children}
+      {hint && <span className="field-hint">{hint}</span>}
+    </label>
+  );
 }
 
-const money = (n) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n || 0);
-const dateInput = (value) => value ? new Date(value).toISOString().slice(0, 10) : "";
-
-function Field({ label, hint, children }) { return <label className="field"><span className="field-label">{label}</span>{children}{hint && <span className="field-hint">{hint}</span>}</label>; }
-function Button({ children, onClick, variant = "primary", type = "button", disabled = false, className = "" }) { return <button type={type} disabled={disabled} onClick={onClick} className={`button button-${variant} ${className}`}>{children}</button>; }
-function Modal({ title, subtitle, onClose, children }) { return <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}><section className="modal"><header className="modal-head"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={18}/></button></header>{children}</section></div>; }
+function Button({ children, onClick, variant = "primary", type = "button", disabled = false, className = "" }) {
+  return (
+    <button type={type} disabled={disabled} onClick={onClick} className={`button button-${variant} ${className}`}>
+      {children}
+    </button>
+  );
+}
 
 class WorkspaceBoundary extends Component {
   state = { error: null };
-  static getDerivedStateFromError(error) { return { error }; }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
   render() {
-    if (this.state.error) return <main className="error-screen"><div className="auth-card-icon"><CircleHelp size={20}/></div><h2>The workspace hit a display error</h2><p>{this.state.error.message}</p><p className="muted">Reload the page. If it continues, sign out and back in.</p><Button onClick={()=>window.location.reload()}>Reload workspace</Button></main>;
+    if (this.state.error) {
+      return (
+        <main className="error-screen">
+          <div className="auth-card-icon"><CircleHelp size={20} /></div>
+          <h2>The workspace hit a display error</h2>
+          <p>{this.state.error.message}</p>
+          <p className="muted">Reload the page. If it continues, sign out and back in.</p>
+          <Button onClick={() => window.location.reload()}>Reload workspace</Button>
+        </main>
+      );
+    }
     return this.props.children;
   }
 }
 
 function AuthScreen({ setupRequired, onSuccess }) {
-  const [username, setUsername] = useState(""); const [password, setPassword] = useState(""); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
   async function submit(e) {
-    e.preventDefault(); setError(""); setBusy(true);
-      try { const account = await request(setupRequired ? "/api/auth/setup" : "/api/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }); await onSuccess(account); }
-    catch (err) { setError(err.message); } finally { setBusy(false); }
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      const account = await request(setupRequired ? "/api/auth/setup" : "/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ username, password }),
+      });
+      await onSuccess(account);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
   }
-  return <main className="auth-layout">
-    <aside className="auth-aside"><div className="brand brand-light"><span className="brand-mark"><GraduationCap size={21}/></span><span>PowerStudent<small>School ERP demo</small></span></div><div className="auth-aside-copy"><span className="eyebrow eyebrow-light"><Sparkles size={13}/> DEMO ENVIRONMENT</span><h1>Make school<br/>admissions feel<br/><em>effortless.</em></h1><p>A focused workspace for school setup and admission journeys. Built for a guided presentation with fictional data.</p></div><div className="aside-foot"><ShieldCheck size={15}/> Fictional demo data · No live payments</div><div className="auth-orbit orbit-one"/><div className="auth-orbit orbit-two"/></aside>
-    <section className="auth-main"><div className="auth-card"><div className="auth-card-icon"><UserRound size={20}/></div><div className="eyebrow">PRESENTER ACCESS</div><h2>{setupRequired ? "Set up your presenter login" : "Welcome back"}</h2><p className="auth-intro">{setupRequired ? "Create the first account for this empty demo database. This creates a login only—no schools or sample records are added." : "Sign in to manage school settings and prepare the demo."}</p>
-      <form onSubmit={submit} className="stack-form"><Field label="Username"><input autoComplete="username" value={username} onChange={(e)=>setUsername(e.target.value)} placeholder="Choose a username" minLength={3} required/></Field><Field label="Password" hint={setupRequired ? "Use at least 10 characters." : undefined}><input autoComplete={setupRequired ? "new-password" : "current-password"} type="password" value={password} onChange={(e)=>setPassword(e.target.value)} placeholder={setupRequired ? "At least 10 characters" : "Your password"} minLength={setupRequired ? 10 : 1} required/></Field>{error && <div className="alert alert-error">{error}</div>}<Button type="submit" disabled={busy} className="button-full">{busy ? <LoaderCircle className="spin" size={16}/> : <>{setupRequired ? "Create presenter account" : "Sign in"}<ArrowRight size={16}/></>}</Button></form>
-      <div className="auth-note"><ShieldCheck size={15}/> Enquiries are public. School Admin and Parent/Student accounts see only their permitted records.</div>
-    </div><div className="auth-copyright">POWERSTUDENT · PRIVATE PRESENTATION BUILD</div></section>
-  </main>;
+
+  return (
+    <main className="auth-layout">
+      <aside className="auth-aside">
+        <BrandLogo variant="sidebar" subtitle="School ERP" />
+        <div className="auth-aside-copy">
+          <span className="eyebrow eyebrow-light"><Sparkles size={13} /> SCHOOL ADMISSIONS</span>
+          <h1>Make school<br />admissions feel<br /><em>effortless.</em></h1>
+          <p>A focused workspace for school setup, enquiries, applications, document verification, and fee receipts.</p>
+        </div>
+        <div className="aside-foot"><ShieldCheck size={15} /> Secure role-based access</div>
+        <div className="auth-orbit orbit-one" />
+        <div className="auth-orbit orbit-two" />
+      </aside>
+      <section className="auth-main">
+        <div className="auth-card">
+          <div className="auth-card-icon"><UserRound size={20} /></div>
+          <div className="eyebrow">PORTAL SIGN IN</div>
+          <h2>{setupRequired ? "Set up your presenter login" : "Welcome back"}</h2>
+          <p className="auth-intro">
+            {setupRequired
+              ? "Create the first account for this empty database. This creates a login only—no schools or sample records are added."
+              : "Sign in to manage school settings and admissions."}
+          </p>
+          <form onSubmit={submit} className="stack-form">
+            <Field label="Username">
+              <input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Choose a username" minLength={3} required />
+            </Field>
+            <Field label="Password" hint={setupRequired ? "Use at least 10 characters." : undefined}>
+              <input autoComplete={setupRequired ? "new-password" : "current-password"} type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={setupRequired ? "At least 10 characters" : "Your password"} minLength={setupRequired ? 10 : 1} required />
+            </Field>
+            {error && <div className="alert alert-error">{error}</div>}
+            <Button type="submit" disabled={busy} className="button-full">
+              {busy ? <LoaderCircle className="spin" size={16} /> : <>{setupRequired ? "Create presenter account" : "Sign in"}<ArrowRight size={16} /></>}
+            </Button>
+          </form>
+          <div className="auth-note"><ShieldCheck size={15} /> Enquiries are public. School Admin and Parent/Student accounts see only their permitted records.</div>
+        </div>
+        <div className="auth-copyright">POWERSTUDENT ERP</div>
+      </section>
+    </main>
+  );
 }
+
+const PageLoader = (
+  <div className="loading-screen">
+    <span className="loader-mark"><GraduationCap size={22} /></span>
+    <LoaderCircle className="spin" size={17} /> Loading…
+  </div>
+);
 
 function App() {
   const location = useLocation();
-  const [authState, setAuthState] = useState(null); const [presenter, setPresenter] = useState(null); const [schools, setSchools] = useState([]); const [loading, setLoading] = useState(true); const [loadError, setLoadError] = useState("");
-  const [activeSchoolId, setActiveSchoolId] = useState(""); const [activeYearId, setActiveYearId] = useState(""); const [activeClassId, setActiveClassId] = useState(""); const navigate = useNavigate();
+  const [authState, setAuthState] = useState(null);
+  const [presenter, setPresenter] = useState(null);
+  const [schools, setSchools] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [activeSchoolId, setActiveSchoolId] = useState("");
+  const [activeYearId, setActiveYearId] = useState("");
+  const [activeClassId, setActiveClassId] = useState("");
+  const navigate = useNavigate();
+
   const load = useCallback(async () => {
-    if (location.pathname.startsWith("/apply/") || ["/", "/about", "/inquiry", "/register"].includes(location.pathname)) return;
-    setLoading(true); setLoadError("");
+    if (
+      location.pathname.startsWith("/apply/") ||
+      location.pathname.startsWith("/application-form/") ||
+      location.pathname === "/register-student" ||
+      ["/", "/about", "/inquiry", "/register"].includes(location.pathname)
+    ) {
+      return;
+    }
+    setLoading(true);
+    setLoadError("");
     try {
-      const state = await request("/api/auth/state"); setAuthState(state);
+      const state = await request("/api/auth/state");
+      setAuthState(state);
       if (!state.setupRequired) {
-        try { const me = await request("/api/auth/me"); setPresenter(me); if (me.role === "SUPER_ADMIN") setSchools(await request("/api/schools")); else if (me.role === "SCHOOL_ADMIN") setSchools([await request("/api/my-school")]); else setSchools([]); }
-        catch (error) { if (!["Sign in required.", "Your sign-in has expired. Sign in again."].includes(error.message)) throw error; setPresenter(null); setSchools([]); }
-      } else { setPresenter(null); setSchools([]); }
-    } catch (error) { setLoadError(error.message); } finally { setLoading(false); }
+        try {
+          const me = await request("/api/auth/me");
+          setPresenter(me);
+          if (me.role === "SUPER_ADMIN") setSchools(await request("/api/schools"));
+          else if (me.role === "SCHOOL_ADMIN") setSchools([await request("/api/my-school")]);
+          else setSchools([]);
+        } catch (error) {
+          if (!["Sign in required.", "Your sign-in has expired. Sign in again."].includes(error.message)) throw error;
+          setPresenter(null);
+          setSchools([]);
+        }
+      } else {
+        setPresenter(null);
+        setSchools([]);
+      }
+    } catch (error) {
+      setLoadError(error.message);
+    } finally {
+      setLoading(false);
+    }
   }, [location.pathname]);
-  useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
   useEffect(() => {
     const selectedSchool = schools.find((s) => s.id === activeSchoolId);
     if (!selectedSchool) {
-      const next = schools[0]; setActiveSchoolId(next?.id || ""); setActiveYearId(next?.years?.find((y) => y.isActive)?.id || next?.years?.[0]?.id || ""); setActiveClassId(""); return;
+      const next = schools[0];
+      setActiveSchoolId(next?.id || "");
+      setActiveYearId(next?.years?.find((y) => y.isActive)?.id || next?.years?.[0]?.id || "");
+      setActiveClassId("");
+      return;
     }
-    if (!(selectedSchool.years || []).some((year) => year.id === activeYearId)) setActiveYearId((selectedSchool.years || []).find((year) => year.isActive)?.id || selectedSchool.years?.[0]?.id || "");
+    if (!(selectedSchool.years || []).some((year) => year.id === activeYearId)) {
+      setActiveYearId((selectedSchool.years || []).find((year) => year.isActive)?.id || selectedSchool.years?.[0]?.id || "");
+    }
     if (!(selectedSchool.classes || []).some((item) => item.id === activeClassId)) setActiveClassId("");
   }, [schools, activeSchoolId, activeYearId, activeClassId]);
+
   const activeSchool = useMemo(() => schools.find((s) => s.id === activeSchoolId) || null, [schools, activeSchoolId]);
-  const years = activeSchool?.years || []; const classes = activeSchool?.classes || [];
-  const activeYear = years.find((y) => y.id === activeYearId) || null; const activeClass = classes.find((c) => c.id === activeClassId) || null;
-  async function refresh() { const list = presenter?.role === "SUPER_ADMIN" ? await request("/api/schools") : presenter?.role === "SCHOOL_ADMIN" ? [await request("/api/my-school")] : []; setSchools(list); }
-  async function logout() { await request("/api/auth/session", { method: "DELETE" }); setPresenter(null); navigate("/login"); }
-  if (location.pathname.startsWith("/apply/")) return <PublicAdmissionPage slug={decodeURIComponent(location.pathname.split("/").filter(Boolean)[1] || "")}/>;
-  if (location.pathname === "/") return <PublicHome/>;
-  if (location.pathname === "/about") return <PublicAbout/>;
-  if (location.pathname === "/inquiry") return <PublicInquiry/>;
-  if (location.pathname === "/register") return <PublicRegistration/>;
-  if (loading) return <div className="loading-screen"><span className="loader-mark"><GraduationCap size={22}/></span><LoaderCircle className="spin" size={17}/> Connecting to your demo workspace</div>;
-  if (loadError) return <div className="error-screen"><div className="auth-card-icon"><CircleHelp size={20}/></div><h2>We couldn’t reach the demo API</h2><p>{loadError}</p><p className="muted">Start the API with <code>npm run dev</code> from the project folder, then refresh.</p><Button onClick={load}>Try again</Button></div>;
-  if (!presenter) return location.pathname === "/login" ? <div className="public-login-flow"><PublicNav/><AuthScreen setupRequired={authState?.setupRequired} onSuccess={async(account)=>{await load();navigate(account.role === "PARENT_STUDENT" ? "/parent" : "/workspace");}}/></div> : <Navigate to="/login" replace/>;
-  if (location.pathname === "/login") return <Navigate to={presenter.role === "PARENT_STUDENT" ? "/parent" : "/workspace"} replace/>;
-  if (presenter.mustChangePassword) return <ForcePasswordChange onSaved={load} logout={logout}/>;
-  if (presenter.role === "PARENT_STUDENT") { const parentRegistration = location.pathname.match(/^\/parent\/register\/([^/]+)$/); if (parentRegistration) return <PublicAdmissionPage slug={decodeURIComponent(parentRegistration[1])} parentSession/>; if (location.pathname === "/parent") return <ParentPortal presenter={presenter} logout={logout}/>; return <Navigate to="/parent" replace/>; }
-  if (presenter.role === "SUPER_ADMIN") return <SuperAdminPanel presenter={presenter} schools={schools} refresh={refresh} logout={logout}/>;
-  return <Routes><Route path="/workspace" element={<WorkspaceBoundary><Workspace schools={schools} refresh={refresh} activeSchool={activeSchool} activeSchoolId={activeSchoolId} setActiveSchoolId={setActiveSchoolId} years={years} activeYear={activeYear} activeYearId={activeYearId} setActiveYearId={setActiveYearId} classes={classes} activeClass={activeClass} activeClassId={activeClassId} setActiveClassId={setActiveClassId} presenter={presenter} logout={logout}/></WorkspaceBoundary>}/><Route path="*" element={<Navigate to="/workspace" replace/>}/></Routes>;
-}
+  const years = activeSchool?.years || [];
+  const classes = activeSchool?.classes || [];
+  const activeYear = years.find((y) => y.id === activeYearId) || null;
+  const activeClass = classes.find((c) => c.id === activeClassId) || null;
 
-function Workspace({ schools, refresh, activeSchool, activeSchoolId, setActiveSchoolId, years, activeYear, activeYearId, setActiveYearId, classes, activeClass, activeClassId, setActiveClassId, presenter, logout }) {
-  const [section, setSection] = useState("schools");
-  const [openNav, setOpenNav] = useState({ admissions: true, setup: true });
-  const [modal, setModal] = useState(null);
-  const [notice, setNotice] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const [config, setConfig] = useState(null);
-  const [configBusy, setConfigBusy] = useState(false);
-  const [configLoaded, setConfigLoaded] = useState(false);
-  const [fieldText, setFieldText] = useState(""); const [documentText, setDocumentText] = useState("");
-  const [schoolForm, setSchoolForm] = useState({ name: "", slug: "", logoPath: "" });
-  const [yearForm, setYearForm] = useState({ name: "", startsOn: "", endsOn: "", isActive: false });
-  const [classForm, setClassForm] = useState({ name: "", sortOrder: 0 });
-  const [sectionForm, setSectionForm] = useState({ name: "", seatLimit: "" });
-  const [schoolEdit, setSchoolEdit] = useState(false);
-  const [yearEditId, setYearEditId] = useState(""); const [classEditId, setClassEditId] = useState(""); const [sectionEditId, setSectionEditId] = useState("");
-  const [toast, setToast] = useState("");
-  const yearKey = activeSchoolId && activeYearId && activeClassId ? `${activeSchoolId}:${activeYearId}:${activeClassId}` : "";
-  useEffect(() => {
-    if (!yearKey) { setConfig(null); setConfigLoaded(false); return; }
-    let alive = true; setConfigBusy(true); setConfigLoaded(false);
-    request(`/api/schools/${activeSchoolId}/admission-config?yearId=${activeYearId}&classId=${activeClassId}`).then((value) => { if (alive) { setConfig(value ? { ...value, admissionFee: Number(value.admissionFee), formFee: Number(value.formFee||0), examMaximumScore: value.examMaximumScore === null ? null : Number(value.examMaximumScore) } : { requiredFields: [], documentTypes: [], entranceExamEnabled: false, examMaximumScore: null, interviewEnabled: false, interviewRequired: false, admissionFee: 0, formFee: 0 }); setFieldText((value?.requiredFields || []).join(", ")); setDocumentText((value?.documentTypes || []).join(", ")); setConfigLoaded(true); } }).catch((e) => { if (alive) { setNotice({ message: e.message }); setConfigLoaded(true); } }).finally(() => alive && setConfigBusy(false));
-    return () => { alive = false; };
-  }, [yearKey]);
-  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 3500); return () => clearTimeout(t); }, [toast]);
-  function showToast(message) { setToast(message); }
-  async function runSave(fn, success) { setSaving(true); setNotice(null); try { await fn(); await refresh(); if (success) showToast(success); setModal(null); } catch (e) { setNotice({ message: e.message, details: e.details || [] }); } finally { setSaving(false); } }
-  function openSchool(edit = false) { setSchoolEdit(edit); setSchoolForm(edit && activeSchool ? { name: activeSchool.name, slug: activeSchool.slug, logoPath: activeSchool.logoPath || "" } : { name: "", slug: "", logoPath: "" }); setNotice(null); setModal("school"); }
-  function openYear(year = null) { setYearEditId(year?.id || ""); setYearForm(year ? { name: year.name, startsOn: dateInput(year.startsOn), endsOn: dateInput(year.endsOn), isActive: year.isActive } : { name: "", startsOn: "", endsOn: "", isActive: false }); setNotice(null); setModal("year"); }
-  function openClass(item = null) { setClassEditId(item?.id || ""); setClassForm(item ? { name: item.name, sortOrder: item.sortOrder } : { name: "", sortOrder: 0 }); setNotice(null); setModal("class"); }
-  function openSection(item = null) { setSectionEditId(item?.id || ""); setSectionForm(item ? { name: item.name, seatLimit: item.seatLimit } : { name: "", seatLimit: "" }); setNotice(null); setModal("section"); }
-  const selectedCount = classes.reduce((n, c) => n + c.sections.length, 0);
-  const hasConfig = schools.some((s) => s.hasAdmissionConfig) || Boolean(config?.id);
-  const doneMilestones = Number(schools.length > 0) + Number(schools.some((s) => s.years.length)) + Number(schools.some((s) => s.classes.length)) + Number(hasConfig);
-  async function saveConfig(e) { e.preventDefault(); if (!config) return; setConfigBusy(true); setNotice(null); const body = { ...config, requiredFields: fieldText.split(",").map((v) => v.trim()).filter(Boolean), documentTypes: documentText.split(",").map((v) => v.trim()).filter(Boolean), examMaximumScore: config.examMaximumScore === "" || config.examMaximumScore === null ? null : Number(config.examMaximumScore), admissionFee: Number(config.admissionFee), formFee: Number(config.formFee) }; try { const saved = await request(`/api/schools/${activeSchoolId}/admission-config?yearId=${activeYearId}&classId=${activeClassId}`, { method: "PUT", body: JSON.stringify(body) }); setConfig({ ...saved, admissionFee: Number(saved.admissionFee), formFee: Number(saved.formFee||0), examMaximumScore: saved.examMaximumScore === null ? null : Number(saved.examMaximumScore) }); setConfigLoaded(true); await refresh(); showToast("Admission rules saved"); } catch (e) { setNotice({ message: e.message, details: e.details || [] }); } finally { setConfigBusy(false); } }
-  async function archive(url, label) { if (!window.confirm(`Archive this ${label}? It will disappear from active choices while existing links are preserved.`)) return; try { await request(url, { method: "PATCH", body: "{}" }); await refresh(); showToast(`${label[0].toUpperCase()}${label.slice(1)} archived`); } catch (e) { showToast(e.message); } }
+  async function refresh() {
+    const list = presenter?.role === "SUPER_ADMIN" ? await request("/api/schools") : presenter?.role === "SCHOOL_ADMIN" ? [await request("/api/my-school")] : [];
+    setSchools(list);
+  }
 
-  return <div className="app-shell">
-    <aside className="sidebar"><div className="brand"><span className="brand-mark"><GraduationCap size={20}/></span><span>PowerStudent<small>School ERP demo</small></span></div><div className="side-caption">WORKSPACE</div><nav className="side-nav"><button className={`nav-item ${section === "dashboard" ? "nav-active" : ""}`} onClick={()=>setSection("dashboard")}><Activity size={17}/>Dashboard</button><div className="nav-group"><button aria-expanded={openNav.admissions} className={`nav-item ${["enquiries","applications"].includes(section) ? "nav-active" : ""}`} onClick={()=>setOpenNav((value)=>({...value,admissions:!value.admissions}))}><BookOpenCheck size={17}/>Admission management<ChevronDown className={`nav-chevron ${openNav.admissions?"nav-chevron-open":""}`} size={14}/></button><div className={`nav-children ${openNav.admissions?"nav-children-open":""}`}><button className={`nav-item nav-sub ${section==="enquiries"?"nav-sub-active":""}`} onClick={()=>setSection("enquiries")}><UsersRound size={16}/>Enquiries</button><button className={`nav-item nav-sub ${section==="applications"?"nav-sub-active":""}`} onClick={()=>setSection("applications")}><ClipboardList size={16}/>Applications</button></div></div><button className={`nav-item ${section==="parent-access"?"nav-active":""}`} onClick={()=>setSection("parent-access")}><UsersRound size={17}/>Parent accounts</button><div className="nav-divider"/><div className="nav-group"><button aria-expanded={openNav.setup} className={`nav-item ${["schools","settings"].includes(section) ? "nav-active" : ""}`} onClick={()=>setOpenNav((value)=>({...value,setup:!value.setup}))}><Building2 size={17}/>School setup<ChevronDown className={`nav-chevron ${openNav.setup?"nav-chevron-open":""}`} size={14}/></button><div className={`nav-children ${openNav.setup?"nav-children-open":""}`}><button className={`nav-item nav-sub ${section==="schools"?"nav-sub-active":""}`} onClick={()=>setSection("schools")}><Layers3 size={16}/>Academic structure</button><button className={`nav-item nav-sub ${section==="settings"?"nav-sub-active":""}`} onClick={()=>setSection("settings")}><SlidersHorizontal size={16}/>Admission settings</button></div></div></nav><div className="sidebar-bottom"><div className="demo-status"><span className="status-dot"/><span><strong>Demo environment</strong><small>Fictional data only</small></span></div><div className="sidebar-presenter"><span className="avatar"><UserRound size={15}/></span><span className="presenter-label"><strong>{presenter.username}</strong><small>School Admin</small></span><button onClick={logout} className="icon-button sidebar-logout" aria-label="Sign out"><LogOut size={16}/></button></div></div></aside>
-    <main className="main-area"><header className="topbar"><div className="breadcrumb"><span>Workspace</span><span>/</span><strong>{section === "settings" ? "Admission settings" : section === "schools" ? "School setup" : section === "dashboard" ? "Dashboard" : section === "parent-access" ? "Parent accounts" : "Admission management"}</strong></div><div className="topbar-actions"><div className="topbar-select"><Building2 size={15}/><select aria-label="Active school" value={activeSchoolId} onChange={(e)=>setActiveSchoolId(e.target.value)}><option value="">Select school</option>{schools.map((s)=><option key={s.id} value={s.id}>{s.name}</option>)}</select><ChevronDown size={14}/></div>{activeSchool && <div className="topbar-select year-select"><span className="year-dot"/><select aria-label="Academic year" value={activeYearId} onChange={(e)=>setActiveYearId(e.target.value)}><option value="">Select year</option>{years.map((y)=><option key={y.id} value={y.id}>{y.name}{y.isActive ? " · Active" : ""}</option>)}</select><ChevronDown size={14}/></div>}<div className="topbar-avatar"><UserRound size={16}/></div></div></header>
-      <div className="page-wrap" key={section}><div className="page-heading"><div><div className="eyebrow"><span className="heading-line"/> {section === "dashboard" ? "STAGE B · DASHBOARD" : ["enquiries","applications"].includes(section) ? "STAGE B · ADMISSION MANAGEMENT" : section === "parent-access" ? "FAMILY ACCESS" : "STAGE A · SETUP"}</div><h1>{section === "settings" ? "Admission settings" : section === "schools" ? "Build your school workspace" : section === "dashboard" ? "Admission snapshot" : section === "enquiries" ? "Enquiry desk" : section === "parent-access" ? "Parent accounts" : "Application review"}</h1><p>{section === "settings" ? "Set the school-specific application form, assessment steps and admission fee." : section === "schools" ? "Configure your school profile and academic structure for this demo." : section === "dashboard" ? "Live queue counts, seat capacity and monthly activity from the selected school." : section === "enquiries" ? "Capture a desk enquiry or create a public application for a phone handoff." : section === "parent-access" ? "Provision or link parent portal logins and reset passwords." : "Register completed drafts and save a one-step principal decision."}</p></div>{["schools","settings"].includes(section) && <div className="heading-chip"><span className="chip-sparkle"><Sparkles size={15}/></span><span><strong>Setup progress</strong><small>{schools.length} schools · {schools.reduce((n,s)=>n+s.years.length,0)} academic years</small></span></div>}</div>
-      {toast && <div className="toast"><BadgeCheck size={17}/>{toast}<button className="toast-close" onClick={()=>setToast("")}><X size={15}/></button></div>}
-      {section==="parent-access" ? <ParentAccessPanel/> : ["dashboard","enquiries","applications"].includes(section) ? <StageTwo screen={section} setScreen={setSection} activeSchool={activeSchool} activeSchoolId={activeSchoolId} activeYearId={activeYearId} classes={classes} activeClassId={activeClassId} onSchools={()=>setSection("schools")}/> : <div className="setup-grid"><section className="content-column">
-        {section === "schools" ? <>
-          <div className="section-head"><div><h2>School profile</h2><p>Manage your school branding, academic years, classes and sections.</p></div></div>
-          {schools.length === 0 ? <div className="empty-card"><div className="empty-icon"><Building2 size={20}/></div><span className="eyebrow">NO SCHOOL ASSIGNED</span><h3>Ask Super Admin to provision a school</h3><p>Schools are created by the Super Admin account.</p></div> : <div className="school-list">{schools.map((school,index)=><article key={school.id} className={`school-card ${school.id === activeSchoolId ? "school-card-selected" : ""}`}><div className={`school-monogram monogram-${index % 4}`}>{school.name.split(/\s+/).slice(0,2).map(w=>w[0]).join("").toUpperCase()}</div><div className="school-info"><div className="school-title"><h3>{school.name}</h3>{school.id === activeSchoolId && <span className="active-badge"><Check size={11}/>Current</span>}</div><p><span className="school-slug">/{school.slug}</span>{school.years.length > 0 && <><span className="meta-sep">·</span>{school.years.length} academic {school.years.length === 1 ? "year" : "years"}</>}</p><div className="school-mini-stats"><span><strong>{school.classes.length}</strong> classes</span><span><strong>{school.classes.reduce((n,c)=>n+c.sections.length,0)}</strong> sections</span><span><strong>{school.years.find(y=>y.isActive)?.name || "No active year"}</strong></span></div></div><div className="card-actions"><button className="text-action" onClick={()=>{setActiveSchoolId(school.id); setActiveYearId(school.years.find(y=>y.isActive)?.id || school.years[0]?.id || "");}}>Open workspace<ArrowRight size={14}/></button><button className="icon-button" onClick={()=>{setActiveSchoolId(school.id);openSchool(true);}} aria-label={`Edit ${school.name}`}><Settings2 size={16}/></button></div></article>)}</div>}
-          {activeSchool && <div className="section-block"><div className="section-head compact"><div><div className="eyebrow">ACADEMIC STRUCTURE</div><h2>{activeSchool.name}</h2><p>Set the school year, classes and seat capacity.</p></div><Button variant="secondary" onClick={()=>openYear()}><Plus size={15}/>Add academic year</Button></div><div className="structure-grid"><div className="structure-panel"><div className="panel-title"><div className="panel-icon icon-blue"><Layers3 size={16}/></div><div><h3>Academic years</h3><small>School-specific</small></div><span className="count-pill">{years.length}</span></div>{years.length === 0 ? <div className="mini-empty">No academic years yet. Add a year to configure admission rules.</div> : <div className="record-list">{years.map((year)=><div className="record-row" key={year.id}><span className="record-dot year-dot"/><div className="record-main"><strong>{year.name}</strong><small>{new Date(year.startsOn).toLocaleDateString(undefined,{month:"short",year:"numeric"})} – {new Date(year.endsOn).toLocaleDateString(undefined,{month:"short",year:"numeric"})}</small></div>{year.isActive && <span className="active-badge"><Check size={10}/>Active</span>}<button className="row-action" onClick={()=>openYear(year)} aria-label={`Edit year ${year.name}`}><Settings2 size={14}/></button><button className="row-action row-danger" onClick={()=>archive(`/api/years/${year.id}/archive`,"academic year")} aria-label={`Archive year ${year.name}`}><Trash2 size={14}/></button></div>)}</div>}</div>
-            <div className="structure-panel"><div className="panel-title"><div className="panel-icon icon-violet"><UsersRound size={16}/></div><div><h3>Classes & sections</h3><small>Capacity by section</small></div><span className="count-pill">{selectedCount}</span></div>{classes.length === 0 ? <div className="mini-empty">No classes yet. Create a class to add sections and seat limits.</div> : <div className="record-list">{classes.map((item)=><div className="class-row-wrap" key={item.id}><div className="record-row class-record"><span className="record-dot class-dot"/><div className="record-main"><strong>{item.name}</strong><small>{item.sections.length} {item.sections.length === 1 ? "section" : "sections"}</small></div><button className="row-action" onClick={()=>openClass(item)} aria-label={`Edit ${item.name}`}><Settings2 size={14}/></button><button className="row-action row-danger" onClick={()=>archive(`/api/classes/${item.id}/archive`,"class")} aria-label={`Archive ${item.name}`}><Trash2 size={14}/></button><button className="small-add" onClick={()=>{setActiveClassId(item.id);openSection();}}><Plus size={13}/>Section</button></div>{item.sections.map((sec)=><div className="section-row" key={sec.id}><span>{sec.name}</span><span className="seat-label">{sec.seatLimit} seats</span><button className="row-action" onClick={()=>{setActiveClassId(item.id);openSection(sec);}} aria-label={`Edit section ${sec.name}`}><Settings2 size={13}/></button><button className="row-action row-danger" onClick={()=>archive(`/api/sections/${sec.id}/archive`,"section")} aria-label={`Archive section ${sec.name}`}><Trash2 size={13}/></button></div>)}</div>)}</div>}
-            <button className="panel-footer-action" onClick={()=>openClass()}><Plus size={14}/>Add a class</button></div></div></div>}
-        </> : <>
-          <div className="section-head"><div><h2>Admission rules</h2><p>Rules are scoped to the selected school, year and class. Existing applications keep their saved rules.</p></div><span className="saved-indicator"><span/>Saved to MySQL</span></div>
-          {!activeSchool ? <div className="empty-card"><div className="empty-icon"><Building2 size={20}/></div><h3>Select a school</h3><p>Choose a school from the top bar to edit its admission settings.</p></div> : !activeYear ? <div className="empty-card"><div className="empty-icon"><Layers3 size={20}/></div><h3>Add an academic year</h3><p>Create a year for {activeSchool.name} before editing admission rules.</p><Button onClick={()=>{setSection("schools");openYear();}}><Plus size={15}/>Add academic year</Button></div> : classes.length === 0 ? <div className="empty-card"><div className="empty-icon"><UsersRound size={20}/></div><h3>Add a class first</h3><p>Admission rules are configured per class. Create a class in school setup.</p><Button variant="secondary" onClick={()=>setSection("schools")}>Go to school setup<ArrowRight size={15}/></Button></div> : <>
-            <div className="scope-bar"><div className="scope-label"><span className="scope-mark"><SlidersHorizontal size={15}/></span><div><strong>Configuration scope</strong><small>Choose where these rules apply</small></div></div><div className="scope-selects"><div className="select-control"><span>Academic year</span><select value={activeYearId} onChange={(e)=>setActiveYearId(e.target.value)}>{years.map((y)=><option key={y.id} value={y.id}>{y.name}</option>)}</select></div><div className="select-control"><span>Class</span><select value={activeClassId} onChange={(e)=>setActiveClassId(e.target.value)}><option value="">Choose class</option>{classes.map((c)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></div></div></div>
-            {!activeClass ? <div className="empty-inline">Select a class to load its saved admission rules.</div> : configBusy && !configLoaded ? <div className="config-loading"><LoaderCircle className="spin" size={18}/>Loading saved settings…</div> : !config ? <div className="alert alert-error">{notice?.message || "Admission settings could not be loaded. Refresh the page and try again."}</div> : <form onSubmit={saveConfig} className="settings-form">
-              <div className="settings-card"><div className="settings-card-head"><div className="panel-icon icon-blue"><FileSliders size={17}/></div><div><h3>Application form</h3><p>Choose extra fields and documents for this class.</p></div></div><div className="settings-card-body"><Field label="Required application fields" hint="Comma-separated. Standard identity and guardian fields are included in the shared form."><textarea rows="2" value={fieldText} onChange={(e)=>setFieldText(e.target.value)} placeholder="Previous school, preferred language, medical note"/></Field><Field label="Required document types" hint="Applicants will see these items on their document checklist."><textarea rows="2" value={documentText} onChange={(e)=>setDocumentText(e.target.value)} placeholder="Birth certificate, transfer certificate"/></Field></div></div>
-              <div className="settings-card"><div className="settings-card-head"><div className="panel-icon icon-amber"><BookOpenCheck size={17}/></div><div><h3>Assessments</h3><p>Set entrance exam and interview requirements.</p></div></div><div className="settings-card-body assessment-settings"><div className="toggle-setting"><div><strong>Entrance examination</strong><small>Enable score-based merit ranking</small></div><button type="button" role="switch" aria-checked={config.entranceExamEnabled} className={`toggle ${config.entranceExamEnabled ? "toggle-on" : ""}`} onClick={()=>setConfig({...config,entranceExamEnabled:!config.entranceExamEnabled,examMaximumScore:config.entranceExamEnabled ? null : (config.examMaximumScore || 100)})}><span/></button></div>{config.entranceExamEnabled && <Field label="Maximum score"><div className="input-suffix"><input type="number" min="1" step="0.01" value={config.examMaximumScore ?? ""} onChange={(e)=>setConfig({...config,examMaximumScore:e.target.value === "" ? null : Number(e.target.value)})}/><span>points</span></div></Field>}<div className="toggle-setting"><div><strong>Interview</strong><small>Include an interview step for this class</small></div><button type="button" role="switch" aria-checked={config.interviewEnabled} className={`toggle ${config.interviewEnabled ? "toggle-on" : ""}`} onClick={()=>setConfig({...config,interviewEnabled:!config.interviewEnabled,interviewRequired:config.interviewEnabled ? false : config.interviewRequired})}><span/></button></div>{config.interviewEnabled && <div className="inline-check"><label className="checkbox-line"><input type="checkbox" checked={config.interviewRequired} onChange={(e)=>setConfig({...config,interviewRequired:e.target.checked})}/><span>Interview is required before approval</span></label></div>}</div></div>
-              <div className="settings-card fee-card"><div className="settings-card-head"><div className="panel-icon icon-green"><span className="rupee-mark">₹</span></div><div><h3>Registration and admission fees</h3><p>Set the one-time form fee and the later admission fee separately.</p></div><span className="fee-demo-tag">DEMO · NO PAYMENT</span></div><div className="settings-card-body fee-body"><Field label="Registration form fee"><div className="currency-input"><span>₹</span><input type="number" min="0" step="0.01" value={config.formFee} onChange={(e)=>setConfig({...config,formFee:e.target.value === "" ? 0 : Number(e.target.value)})}/></div></Field><Field label="Admission fee"><div className="currency-input"><span>₹</span><input type="number" min="0" step="0.01" value={config.admissionFee} onChange={(e)=>setConfig({...config,admissionFee:e.target.value === "" ? 0 : Number(e.target.value)})}/></div></Field><div className="fee-preview"><span>Amount shown at registration</span><strong>{money(config.formFee)}</strong><small>₹0 skips payment and receipt. Existing receipts keep their original amount.</small></div></div></div>
-              {notice && <ErrorNotice notice={notice}/>}<div className="form-footer"><span><ShieldCheck size={15}/> Changes are saved to this school and year in MySQL.</span><Button type="submit" disabled={configBusy || !activeClass}>{configBusy ? <LoaderCircle className="spin" size={16}/> : <><Check size={15}/>Save admission rules</>}</Button></div>
-            </form>}
-          </>}
-        </>}
-      </section>
-      <aside className="right-rail"><div className="rail-card progress-card"><div className="rail-card-title"><span className="rail-icon"><Sparkles size={16}/></span><h3>Setup checklist</h3></div><p>Get your demo workspace ready for a school presentation.</p><div className="checklist"><CheckItem done={schools.length > 0} label="Create school profiles" meta={schools.length ? `${schools.length} added` : "Start here"}/><CheckItem done={schools.some(s=>s.years.length)} label="Add an academic year" meta={schools.some(s=>s.years.length) ? "Ready" : "Per school"}/><CheckItem done={schools.some(s=>s.classes.length)} label="Set classes & seats" meta={schools.some(s=>s.classes.length) ? "Ready" : "Per school"}/><CheckItem done={hasConfig} label="Configure admission rules" meta={hasConfig ? "Ready" : "Per year & class"}/></div><div className="progress-track"><span style={{width:`${doneMilestones * 25}%`}}/></div><small className="progress-caption">{doneMilestones} of 4 setup milestones</small></div>
-        <div className="rail-card scope-help"><div className="rail-card-title"><span className="help-icon"><CircleHelp size={16}/></span><h3>About school scope</h3></div><p>Each school keeps its own academic structure, application fields, documents, assessment steps and fee rules.</p><div className="scope-example"><span className="scope-number"><Building2 size={12}/></span><span><strong>Independent configuration</strong><small>Saved settings stay with their school</small></span></div><div className="scope-example"><span className="scope-number scope-number-violet"><Layers3 size={12}/></span><span><strong>Year and class scope</strong><small>New rules apply to new applications</small></span></div><small className="example-caption">No schools or sample records are preloaded.</small></div>
-        <div className="stage-card"><span className="stage-icon"><BadgeCheck size={16}/></span><div><strong>Stage A · Setup</strong><p>School configuration is saved in MySQL and survives refresh.</p></div></div>
-      </aside></div>}<footer className="page-footer"><span>POWERSTUDENT ERP · GUIDED SALES DEMO</span><span>{["dashboard","enquiries","applications"].includes(section) ? "STAGE B OF D · ADMISSION FLOW" : "STAGE A OF D · SETTINGS FOUNDATION"}</span></footer></div>
-    </main>
-    {modal && <Modal title={modal === "school" ? (schoolEdit ? "Edit school profile" : "Add a school") : modal === "year" ? (yearEditId ? "Edit academic year" : "Add academic year") : modal === "class" ? (classEditId ? "Edit class" : "Add a class") : (sectionEditId ? "Edit section" : "Add a section")} subtitle="Your changes are saved to this demo database." onClose={()=>{setModal(null);setNotice(null);}}>
-      {modal === "school" && <form className="modal-form" onSubmit={(e)=>{e.preventDefault();runSave(()=>request(schoolEdit ? `/api/schools/${activeSchool.id}` : "/api/schools",{method:schoolEdit?"PATCH":"POST",body:JSON.stringify({...schoolForm,logoPath:schoolForm.logoPath || null})}),schoolEdit?"School profile saved":"School created");}}><Field label="School name"><input value={schoolForm.name} onChange={(e)=>setSchoolForm({...schoolForm,name:e.target.value})} placeholder="e.g. Northfield Academy" required minLength={2}/></Field><Field label="School URL key" hint="Lowercase letters, numbers and hyphens."><input value={schoolForm.slug} onChange={(e)=>setSchoolForm({...schoolForm,slug:e.target.value.toLowerCase().replace(/\s+/g,"-")})} placeholder="northfield-academy" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required/></Field><Field label="Logo path (optional)" hint="Local demo asset path; no image upload in this setup slice."><input value={schoolForm.logoPath} onChange={(e)=>setSchoolForm({...schoolForm,logoPath:e.target.value})} placeholder="/uploads/northfield-mark.svg"/></Field><ErrorNotice notice={notice}/><div className="modal-actions"><Button variant="ghost" onClick={()=>setModal(null)}>Cancel</Button><Button type="submit" disabled={saving}>{saving?<LoaderCircle className="spin" size={15}/>:(schoolEdit?"Save profile":"Create school")}</Button></div></form>}
-      {modal === "year" && <form className="modal-form" onSubmit={(e)=>{e.preventDefault();const body={...yearForm};runSave(()=>request(yearEditId?`/api/years/${yearEditId}`:`/api/schools/${activeSchoolId}/years`,{method:yearEditId?"PATCH":"POST",body:JSON.stringify(body)}),yearEditId?"Academic year saved":"Academic year created");}}><Field label="Year name"><input value={yearForm.name} onChange={(e)=>setYearForm({...yearForm,name:e.target.value})} placeholder="2026–2027" required/></Field><div className="two-fields"><Field label="Starts on"><input type="date" value={yearForm.startsOn} onChange={(e)=>setYearForm({...yearForm,startsOn:e.target.value})} required/></Field><Field label="Ends on"><input type="date" value={yearForm.endsOn} onChange={(e)=>setYearForm({...yearForm,endsOn:e.target.value})} required/></Field></div><label className="checkbox-line"><input type="checkbox" checked={yearForm.isActive} onChange={(e)=>setYearForm({...yearForm,isActive:e.target.checked})}/><span>Set as active academic year</span></label><ErrorNotice notice={notice}/><div className="modal-actions"><Button variant="ghost" onClick={()=>setModal(null)}>Cancel</Button><Button type="submit" disabled={saving}>{saving?<LoaderCircle className="spin" size={15}/>:(yearEditId?"Save year":"Create year")}</Button></div></form>}
-      {modal === "class" && <form className="modal-form" onSubmit={(e)=>{e.preventDefault();runSave(()=>request(classEditId?`/api/classes/${classEditId}`:`/api/schools/${activeSchoolId}/classes`,{method:classEditId?"PATCH":"POST",body:JSON.stringify({...classForm,sortOrder:Number(classForm.sortOrder)})}),classEditId?"Class saved":"Class created");}}><Field label="Class or grade name"><input value={classForm.name} onChange={(e)=>setClassForm({...classForm,name:e.target.value})} placeholder="Class 6" required/></Field><Field label="Display order"><input type="number" min="0" value={classForm.sortOrder} onChange={(e)=>setClassForm({...classForm,sortOrder:e.target.value})}/></Field><ErrorNotice notice={notice}/><div className="modal-actions"><Button variant="ghost" onClick={()=>setModal(null)}>Cancel</Button><Button type="submit" disabled={saving}>{saving?<LoaderCircle className="spin" size={15}/>:(classEditId?"Save class":"Create class")}</Button></div></form>}
-      {modal === "section" && <form className="modal-form" onSubmit={(e)=>{e.preventDefault();runSave(()=>request(sectionEditId?`/api/sections/${sectionEditId}`:`/api/classes/${activeClassId}/sections`,{method:sectionEditId?"PATCH":"POST",body:JSON.stringify({...sectionForm,seatLimit:Number(sectionForm.seatLimit)})}),sectionEditId?"Section saved":"Section created");}}><div className="modal-context"><Layers3 size={15}/> {activeClass?.name || "Selected class"}</div><Field label="Section name"><input value={sectionForm.name} onChange={(e)=>setSectionForm({...sectionForm,name:e.target.value})} placeholder="Section name" required/></Field><Field label="Seat limit"><input type="number" min="0" step="1" value={sectionForm.seatLimit} onChange={(e)=>setSectionForm({...sectionForm,seatLimit:e.target.value})} required/></Field><ErrorNotice notice={notice}/><div className="modal-actions"><Button variant="ghost" onClick={()=>setModal(null)}>Cancel</Button><Button type="submit" disabled={saving}>{saving?<LoaderCircle className="spin" size={15}/>:(sectionEditId?"Save section":"Create section")}</Button></div></form>}
-    </Modal>}
-  </div>;
-}
+  async function logout() {
+    await request("/api/auth/session", { method: "DELETE" });
+    setPresenter(null);
+    navigate("/login");
+  }
 
-function CheckItem({ done, label, meta }) { return <div className="check-item"><span className={`check-circle ${done ? "check-done" : ""}`}>{done ? <Check size={12}/> : null}</span><span className="check-copy"><strong>{label}</strong><small>{meta}</small></span></div>; }
-function ErrorNotice({ notice }) { if (!notice) return null; return <div className="alert alert-error"><strong>{notice.message}</strong>{notice.details?.length > 0 && <ul>{notice.details.map((item,index)=><li key={index}>{item.path ? `${item.path}: ` : ""}{item.message}</li>)}</ul>}</div>; }
+  if (location.pathname.startsWith("/application-form/")) {
+    return (
+      <Suspense fallback={PageLoader}>
+        <Routes>
+          <Route path="/application-form/:applicationId" element={<ApplicationFormViewPage />} />
+        </Routes>
+      </Suspense>
+    );
+  }
+  if (location.pathname === "/parent-portal") {
+    return (
+      <Suspense fallback={PageLoader}>
+        <ParentPortalPage presenter={{ username: "2627101", role: "PARENT_STUDENT" }} logout={() => navigate("/login")} />
+      </Suspense>
+    );
+  }
+  if (location.pathname === "/register-student" || location.pathname.startsWith("/apply/")) {
+    const fromParam = new URLSearchParams(location.search).get("from");
+    return (
+      <Suspense fallback={PageLoader}>
+        <StudentRegistrationPage fromWorkspace={fromParam === "workspace"} fromParent={fromParam === "parent"} />
+      </Suspense>
+    );
+  }
+  if (location.pathname === "/") return <Suspense fallback={PageLoader}><PublicHome /></Suspense>;
+  if (location.pathname === "/about") return <Suspense fallback={PageLoader}><PublicAbout /></Suspense>;
+  if (location.pathname === "/inquiry") return <Suspense fallback={PageLoader}><PublicInquiry /></Suspense>;
+  if (location.pathname === "/register") return <Suspense fallback={PageLoader}><PublicRegistration /></Suspense>;
 
-function ParentAccessPanel() {
-  const [guardians,setGuardians]=useState([]);const [parents,setParents]=useState([]);const [error,setError]=useState("");const [notice,setNotice]=useState("");const [busy,setBusy]=useState(true);const [selected,setSelected]=useState({});
-  async function load(){setBusy(true);try{const [family,accounts]=await Promise.all([request("/api/parent-access"),request("/api/parent-users")]);setGuardians(family);setParents(accounts);}catch(reason){setError(reason.message);}finally{setBusy(false);}}
-  useEffect(()=>{load();},[]);
-  async function create(guardian){setError("");setNotice("");try{await request(`/api/guardians/${guardian.id}/portal-access`,{method:"POST",body:JSON.stringify({mode:"create"})});setNotice(`Portal access provisioned for ${guardian.name}.`);await load();}catch(reason){setError(reason.message);}}
-  async function link(guardian){const parentUserId=selected[guardian.id];if(!parentUserId)return;setError("");setNotice("");try{await request(`/api/guardians/${guardian.id}/portal-access`,{method:"POST",body:JSON.stringify({mode:"link",parentUserId})});setSelected({...selected,[guardian.id]:""});setNotice(`Existing account linked to ${guardian.name}.`);await load();}catch(reason){setError(reason.message);}}
-  async function reset(user){setError("");setNotice("");try{await request(`/api/parent-users/${user.id}/reset-password`,{method:"POST",body:"{}"});setNotice("Password reset completed.");}catch(reason){setError(reason.message);}}
-  return <section className="content-column"><div className="section-head"><div><h2>Parent accounts</h2><p>Provision access for legacy guardian records and reset credentials. Student/parent usernames and passwords are never displayed.</p></div><Button variant="secondary" onClick={load}><Activity size={14}/>Refresh</Button></div>{error&&<div className="alert alert-error">{error}</div>}{notice&&<div className="stage-success"><BadgeCheck size={15}/>{notice}</div>}{busy?<div className="config-loading"><LoaderCircle className="spin" size={18}/>Loading school guardians…</div>:guardians.length?<div className="school-list">{guardians.map((guardian)=><article key={guardian.id} className="school-card"><div className="school-monogram">{guardian.name.split(/\s+/).slice(0,2).map((word)=>word[0]).join("").toUpperCase()}</div><div className="school-info"><div className="school-title"><h3>{guardian.name}</h3></div><p>{guardian.applications.length} linked application(s) · {guardian.phone||"No phone"}</p><div className="school-mini-stats">{guardian.applications.map((application)=><span key={application.id}><strong>{application.applicantName}</strong> · {application.status}</span>)}</div>{guardian.parentUsers.map((user)=><div className="school-mini-stats" key={user.id}><span><strong>Linked login</strong> · {user.isActive?"Active":"Disabled"}</span><Button variant="secondary" onClick={()=>reset(user)}>Reset password</Button></div>)}</div><div className="card-actions">{guardian.parentUsers.length===0&&<><Button onClick={()=>create(guardian)}><Plus size={14}/>Provision login</Button>{parents.length>0&&<><select aria-label={`Parent account for ${guardian.name}`} value={selected[guardian.id]||""} onChange={(event)=>setSelected({...selected,[guardian.id]:event.target.value})}><option value="">Link existing login</option>{parents.map((parent)=><option value={parent.id} key={parent.id}>Account #{parent.id.slice(-6)}</option>)}</select><Button variant="secondary" disabled={!selected[guardian.id]} onClick={()=>link(guardian)}>Link account</Button></>}</>}</div></article>)}</div>:<div className="empty-card"><h3>No guardian records</h3><p>Applications create school scoped guardian records. Legacy records remain unlinked until you provision access here.</p></div>}</section>;
-}
+  if (loading) return PageLoader;
+  if (loadError) {
+    return (
+      <div className="error-screen">
+        <div className="auth-card-icon"><CircleHelp size={20} /></div>
+        <h2>We couldn’t reach the API</h2>
+        <p>{loadError}</p>
+        <p className="muted">Start the API with <code>npm run dev</code> from the project folder, then refresh.</p>
+        <Button onClick={load}>Try again</Button>
+      </div>
+    );
+  }
+  if (!presenter) {
+    return location.pathname === "/login" ? (
+      <div className="public-login-flow">
+        <PublicNav />
+        <AuthScreen
+          setupRequired={authState?.setupRequired}
+          onSuccess={async (account) => {
+            await load();
+            navigate(account.role === "PARENT_STUDENT" ? "/parent" : "/workspace");
+          }}
+        />
+      </div>
+    ) : (
+      <Navigate to="/login" replace />
+    );
+  }
+  if (location.pathname === "/login") return <Navigate to={presenter.role === "PARENT_STUDENT" ? "/parent" : "/workspace"} replace />;
+  if (presenter.mustChangePassword) return <Suspense fallback={PageLoader}><ForcePasswordChange onSaved={load} logout={logout} /></Suspense>;
+  if (presenter.role === "PARENT_STUDENT") {
+    const parentRegistration = location.pathname.match(/^\/parent\/register\/([^/]+)$/);
+    if (parentRegistration) {
+      return (
+        <Suspense fallback={PageLoader}>
+          <PublicAdmissionPage slug={decodeURIComponent(parentRegistration[1])} parentSession />
+        </Suspense>
+      );
+    }
+    if (location.pathname === "/parent") return <Suspense fallback={PageLoader}><ParentPortalPage presenter={presenter} logout={logout} /></Suspense>;
+    return <Navigate to="/parent" replace />;
+  }
+  if (presenter.role === "SUPER_ADMIN") {
+    return <Suspense fallback={PageLoader}><SuperAdminPage presenter={presenter} schools={schools} refresh={refresh} logout={logout} /></Suspense>;
+  }
 
-function ForcePasswordChange({ onSaved, logout }) {
-  const [password,setPassword]=useState("");const [confirm,setConfirm]=useState("");const [error,setError]=useState("");const [busy,setBusy]=useState(false);
-  async function submit(event){event.preventDefault();setError("");if(password!==confirm){setError("Passwords do not match.");return;}setBusy(true);try{await request("/api/auth/password",{method:"PATCH",body:JSON.stringify({password})});await onSaved();}catch(reason){setError(reason.message);}finally{setBusy(false);}}
-  return <main className="auth-layout password-change"><section className="auth-main"><div className="auth-card"><div className="auth-card-icon"><ShieldCheck size={20}/></div><div className="eyebrow">SECURE YOUR ACCOUNT</div><h2>Choose a new password</h2><p className="auth-intro">Your school admin issued a temporary password. Set a private password to continue.</p><form className="stack-form" onSubmit={submit}><Field label="New password"><input type="password" minLength={10} autoComplete="new-password" value={password} onChange={(e)=>setPassword(e.target.value)} required/></Field><Field label="Confirm password"><input type="password" minLength={10} autoComplete="new-password" value={confirm} onChange={(e)=>setConfirm(e.target.value)} required/></Field>{error&&<div className="alert alert-error">{error}</div>}<Button type="submit" disabled={busy}>{busy?<LoaderCircle className="spin" size={16}/> : <>Save password <ArrowRight size={15}/></>}</Button><Button variant="ghost" onClick={logout}>Sign out</Button></form></div></section></main>;
-}
+  const workspaceElement = (
+    <WorkspaceBoundary>
+      <Suspense fallback={PageLoader}>
+        <WorkspacePage
+          schools={schools}
+          refresh={refresh}
+          activeSchool={activeSchool}
+          activeSchoolId={activeSchoolId}
+          setActiveSchoolId={setActiveSchoolId}
+          years={years}
+          activeYear={activeYear}
+          activeYearId={activeYearId}
+          setActiveYearId={setActiveYearId}
+          classes={classes}
+          activeClass={activeClass}
+          activeClassId={activeClassId}
+          setActiveClassId={setActiveClassId}
+          presenter={presenter}
+          logout={logout}
+        />
+      </Suspense>
+    </WorkspaceBoundary>
+  );
 
-function SuperAdminPanel({ presenter, schools, refresh, logout }) {
-  const [form,setForm]=useState({name:"",slug:"",logoPath:""});const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [credentials,setCredentials]=useState(null);
-  async function createSchool(event){event.preventDefault();setBusy(true);setError("");try{const result=await request("/api/schools",{method:"POST",body:JSON.stringify({...form,logoPath:form.logoPath||null})});setCredentials({...result.adminCredentials,schoolName:result.school.name,kind:"School Admin"});setForm({name:"",slug:"",logoPath:""});await refresh();}catch(reason){setError(reason.message);}finally{setBusy(false);}}
-  async function reset(school){setError("");try{const result=await request(`/api/schools/${school.id}/admin-account/reset-password`,{method:"POST",body:"{}"});setCredentials({...result,schoolName:school.name,kind:"School Admin reset"});}catch(reason){setError(reason.message);}}
-  return <main className="portal-shell"><header className="portal-topbar"><div className="brand"><span className="brand-mark"><GraduationCap size={20}/></span><span>PowerStudent<small>Super Admin</small></span></div><span className="portal-user"><UserRound size={15}/>{presenter.username}<button className="icon-button" onClick={logout} aria-label="Sign out"><LogOut size={16}/></button></span></header><div className="portal-content"><div className="page-heading"><div><div className="eyebrow"><span className="heading-line"/>GLOBAL SETUP</div><h1>Schools and admin accounts</h1><p>Create a school and its login, or reset a School Admin password.</p></div></div>{credentials&&<CredentialReveal credentials={credentials} onClose={()=>setCredentials(null)}/ >}{error&&<div className="alert alert-error">{error}</div>}<div className="superadmin-grid"><section className="portal-card"><div className="portal-card-head"><span className="portal-icon"><Building2 size={17}/></span><div><h2>Create a school</h2><p>A School Admin account is created with the school.</p></div></div><form className="stack-form" onSubmit={createSchool}><Field label="School name"><input value={form.name} onChange={(e)=>setForm({...form,name:e.target.value})} minLength={2} required/></Field><Field label="School URL key"><input value={form.slug} onChange={(e)=>setForm({...form,slug:e.target.value.toLowerCase().replace(/\s+/g,"-")})} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required/></Field><Field label="Logo path (optional)"><input value={form.logoPath} onChange={(e)=>setForm({...form,logoPath:e.target.value})}/></Field><Button type="submit" disabled={busy}>{busy?<LoaderCircle className="spin" size={15}/>:<><Plus size={15}/>Create school and login</>}</Button></form></section><section className="portal-card"><div className="portal-card-head"><span className="portal-icon"><UsersRound size={17}/></span><div><h2>School accounts</h2><p>Each account is isolated to one school.</p></div></div><div className="school-admin-list">{schools.length?schools.map((school)=><article key={school.id}><div><strong>{school.name}</strong><small>{school.slug} · {school.portalUsers?.[0]?.username||"Admin login not provisioned"}</small></div><button className="stage-secondary" onClick={()=>reset(school)} disabled={!school.portalUsers?.length}>Reset password</button></article>):<div className="table-empty"><strong>No schools yet</strong><small>Create one to issue a School Admin login.</small></div>}</div></section></div><footer className="portal-foot">Super Admin can manage school accounts and profiles. Admission records remain in each school’s admin workspace.</footer></div></main>;
-}
-
-function CredentialReveal({ credentials, onClose }) {
-  async function copy(value){try{await navigator.clipboard.writeText(value);}catch{}}
-  return <section className="credential-reveal"><div><span className="eyebrow">SHOW ONCE · SAVE THESE CREDENTIALS</span><h2>{credentials.schoolName} · {credentials.kind}</h2><p>Only the password hash is stored. If these credentials are lost, reset the account.</p><div className="credential-values"><label>Username <strong>{credentials.username}</strong></label><label>Temporary password <strong>{credentials.temporaryPassword}</strong></label></div><button className="stage-secondary" onClick={()=>copy(`${credentials.username}\n${credentials.temporaryPassword}`)}><ClipboardList size={14}/>Copy credentials</button><button className="icon-button" onClick={onClose} aria-label="Close credentials"><X size={15}/></button></div></section>;
-}
-
-function ParentPortal({ presenter, logout }) {
-  const [profile,setProfile]=useState(null);const [applications,setApplications]=useState([]);const [error,setError]=useState("");const [busy,setBusy]=useState(true);const [editing,setEditing]=useState(null);const [saving,setSaving]=useState(false);const [tab,setTab]=useState("applications");
-  async function load(){setBusy(true);setError("");try{const [family,rows]=await Promise.all([request("/api/parent/profile"),request("/api/parent/applications")]);setProfile(family);setApplications(rows);}catch(reason){setError(reason.message);}finally{setBusy(false);}}
-  useEffect(()=>{load();},[]);
-  async function upload(application,type,file){if(!file)return;setError("");try{const bytes=new Uint8Array(await file.arrayBuffer());let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));const contentBase64=btoa(binary);await request(`/api/parent/applications/${application.id}/documents`,{method:"POST",body:JSON.stringify({type,fileName:file.name,contentBase64})});await load();}catch(reason){setError(reason.message);}}
-  async function resubmit(event,application){event.preventDefault();setSaving(true);setError("");try{const currentFields=editing?.id===application.id?editing.customFields:(application.customFieldValues||{});await request(`/api/parent/applications/${application.id}`,{method:"PATCH",body:JSON.stringify({applicantName:editing?.id===application.id?editing.applicantName:application.applicantName,customFieldValues:currentFields})});await request(`/api/parent/applications/${application.id}/resubmit`,{method:"POST",body:"{}"});setEditing(null);await load();}catch(reason){setError(reason.message);}finally{setSaving(false);}}
-  const rejectedAlerts=applications.flatMap((app)=>(app.documents||[]).filter((doc)=>doc.reviewStatus==="REJECTED").map((doc)=>({appId:app.id,applicantName:app.applicantName,docId:doc.id,type:doc.typeSnapshot,remarks:doc.remarks||"Please upload a corrected document."})));
-  const safeEntries=(obj)=>Object.entries(obj||{}).filter(([k,v])=>!/aadhaar/i.test(k)&&v!==null&&v!==undefined&&String(v).trim()!=="");
-  return <main className="portal-shell"><header className="portal-topbar"><div className="brand"><span className="brand-mark"><GraduationCap size={22}/></span><span>PowerStudent<small>{profile?.school?.name||"Parent / Student portal"}</small></span></div><nav className="portal-nav" aria-label="Student portal navigation"><button type="button" className={tab==="applications"?"active":""} onClick={()=>setTab("applications")}>Applications</button><button type="button" className={tab==="form"?"active":""} onClick={()=>setTab("form")}>Application Form</button>{profile?.school?.slug&&<a href={`/parent/register/${encodeURIComponent(profile.school.slug)}`}>Register Child</a>}</nav><span className="portal-user"><UserRound size={16}/>{presenter.username}<button className="icon-button" onClick={logout} aria-label="Sign out"><LogOut size={17}/></button></span></header><div className="portal-content"><div className="page-heading"><div><div className="eyebrow"><span className="heading-line"/>FAMILY PORTAL</div><h1>{tab==="form"?"Full application form":"Your applications"}</h1><p>{tab==="form"?"Complete submitted student, parent and admission details.":"Application status, school remarks, documents and DEMO receipts."}</p></div>{profile?.school?.slug&&<a className="button button-primary" href={`/parent/register/${encodeURIComponent(profile.school.slug)}`}><Plus size={16}/>Register another child</a>}</div>{error&&<div className="alert alert-error">{error}</div>}{rejectedAlerts.length>0&&<div className="alert alert-error" role="alert"><strong>Action needed: rejected documents</strong><ul>{rejectedAlerts.map((item)=><li key={item.docId}><strong>{item.applicantName}</strong> · {item.type}: {item.remarks}</li>)}</ul></div>}{busy?<div className="chart-loading"><LoaderCircle className="spin" size={18}/>Loading your applications…</div>:applications.length?tab==="form"?<div className="parent-form-list">{applications.map((application)=>{const photoDoc=(application.documents||[]).find((doc)=>doc.typeSnapshot==="Student photo");const guardian=application.guardians?.[0]?.guardian||application.guardianData||{};const studentRows=[...safeEntries(application.applicantData),...safeEntries(application.customFieldValues)];const inquiryRows=safeEntries(application.enquiry?.details).filter(([k])=>!["applicantName","schoolId","academicYearId","classId"].includes(k));return <article className="portal-card parent-form-sheet" key={application.id}><header className="parent-form-head"><div><span className="eyebrow">{application.reference||"Application"}</span><h2>{application.applicantName}</h2><p>{profile?.school?.name||""} · {application.schoolClass?.name||"Class"}{application.section?` (${application.section.name})`:""} · <span className={`status-pill status-${String(application.status).toLowerCase()}`}>{application.status}</span></p></div>{photoDoc?<div className="parent-form-photo"><img src={`/api/parent/documents/${photoDoc.id}/file`} alt="Student photo"/><span>{photoDoc.reviewStatus==="APPROVED"?"Verified photo":photoDoc.reviewStatus==="REJECTED"?"Rejected · not verified":"Under review · not yet verified"}</span></div>:<div className="parent-form-photo placeholder"><span>No student photo uploaded</span></div>}</header><div className="parent-form-sections"><section><h3>Application Summary</h3><div className="parent-form-grid"><div><span>Application Reference</span><strong>{application.reference||"Draft"}</strong></div><div><span>Status</span><strong>{application.status}</strong></div><div><span>Class &amp; Section</span><strong>{application.schoolClass?.name||"—"}{application.section?` (${application.section.name})`:""}</strong></div><div><span>Portal Username</span><strong>{presenter.username}</strong></div><div><span>Registered On</span><strong>{application.registeredAt?new Date(application.registeredAt).toLocaleString("en-IN"):"Not yet registered"}</strong></div></div></section><section><h3>Student Details</h3><div className="parent-form-grid"><div><span>Applicant Full Name</span><strong>{application.applicantName}</strong></div>{studentRows.map(([k,v])=><div key={k}><span>{k}</span><strong>{String(v)}</strong></div>)}</div></section><section><h3>Parent / Guardian Details</h3><div className="parent-form-grid"><div><span>Guardian Name</span><strong>{guardian.name||"—"}</strong></div><div><span>Relationship</span><strong>{guardian.relationship||application.guardianData?.relationship||"—"}</strong></div><div><span>Phone</span><strong>{guardian.phone||application.guardianData?.phone||"—"}</strong></div><div><span>Email</span><strong>{guardian.email||application.guardianData?.email||"—"}</strong></div></div></section>{inquiryRows.length>0&&<section><h3>Inquiry Sheet Details</h3><div className="parent-form-grid">{inquiryRows.map(([k,v])=><div key={k}><span>{k}</span><strong>{String(v)}</strong></div>)}</div></section>}</div><div className="parent-form-actions"><a className="button button-primary" href={`/api/parent/applications/${application.id}/form`} target="_blank" rel="noreferrer">Print application form</a></div></article>;})}</div>:<div className="parent-application-list">{applications.map((application)=>{const correctionFields=Array.from(new Set([...(application.rulesSnapshot?.requiredFields||[]),...Object.keys(application.customFieldValues||{})]));const currentEdit=editing?.id===application.id?editing:{id:application.id,applicantName:application.applicantName,customFields:{...(application.customFieldValues||{})}};return <article className="portal-card parent-application" key={application.id}><header><div><span className="eyebrow">{application.reference||"Application"}</span><h2>{application.applicantName}</h2><p>{application.schoolClass?.name||"Class"}</p></div><span className={`status-pill status-${String(application.status).toLowerCase()}`}>{application.status}</span></header>{application.decisions?.[0]&&<div className="portal-remark"><strong>School remark</strong><span>{application.decisions[0].remarks}</span></div>}{application.status==="RETURNED"&&<form className="parent-correction" onSubmit={(event)=>resubmit(event,application)}><strong>Update returned application</strong><label>Applicant name<input value={currentEdit.applicantName} onChange={(e)=>setEditing({...currentEdit,applicantName:e.target.value})} required/></label>{correctionFields.map((field)=><label key={field}>{field}<input value={currentEdit.customFields?.[field]||""} onChange={(e)=>setEditing({...currentEdit,customFields:{...(currentEdit.customFields||{}),[field]:e.target.value}})} required={(application.rulesSnapshot?.requiredFields||[]).includes(field)}/></label>)}<button className="stage-primary" disabled={saving}>Save corrections and resubmit</button></form>}<section className="parent-documents"><strong>Documents</strong>{(application.rulesSnapshot?.documentTypes||[]).map((type)=>{const doc=application.documents?.filter((item)=>item.typeSnapshot===type).sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt))[0];const label=!doc?"Not uploaded":doc.reviewStatus==="PENDING"?"Under review":doc.reviewStatus==="APPROVED"?"Verified":"Rejected";const isOptional=(application.rulesSnapshot?.optionalDocumentTypes||[]).includes(type);const isPhoto=["Student photo","Father photo","Mother photo"].includes(type);const uploadable=!["REJECTED","CONFIRMED","CANCELLED"].includes(application.status)&&(!doc||doc.reviewStatus==="REJECTED");return <div key={type}><span>{type} ({isOptional?"Optional":"Required"}) · {label}</span>{doc?.reviewStatus==="REJECTED"&&<div className="portal-remark"><strong>Document needs correction</strong><span>{doc.remarks||"Please upload a corrected document."}</span></div>}{doc?.filePath&&<a href={`/api/parent/documents/${doc.id}/file`} target="_blank" rel="noreferrer">View file</a>}{uploadable&&<label className="file-picker">{isPhoto?"Upload JPG/PNG (max 3.5 MB)":"Upload PDF/JPG/PNG (max 3.5 MB)"}<input type="file" accept={isPhoto?".png,.jpg,.jpeg":".pdf,.png,.jpg,.jpeg"} onChange={(e)=>upload(application,type,e.target.files?.[0])}/></label>}</div>;})}</section>{application.payments?.filter((payment)=>payment.receipt).map((payment)=><div className="parent-receipt" key={payment.id}><span>{payment.purpose==="APPLICATION_FORM_FEE"?"Form fee":"Admission fee"} · DEMO receipt {payment.receipt.number}</span><strong>{money(payment.receipt.amount)}</strong><a className="operation-action" href={`/api/parent/receipts/${payment.receipt.id}/print`} target="_blank" rel="noreferrer">View / Print receipt</a></div>)}<div className="parent-card-foot"><button type="button" className="text-action" onClick={()=>setTab("form")}>View full application form <ArrowRight size={15}/></button></div></article>;})}</div>:<div className="empty-card"><h3>No applications linked yet</h3><p>Once you register a child or your school links a legacy guardian record, it appears here.</p></div>}<footer className="portal-foot">Use fictional details and demo files only. No messages or real payments are sent.</footer></div></main>;
+  return (
+    <Routes>
+      <Route path="/workspace" element={<Navigate to="/workspace/dashboard" replace />} />
+      <Route path="/workspace/:section" element={workspaceElement} />
+      <Route path="*" element={<Navigate to="/workspace/dashboard" replace />} />
+    </Routes>
+  );
 }
 
 export default App;

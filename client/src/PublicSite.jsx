@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, BadgeCheck, BookOpen, CalendarDays, Check, ChevronDown, GraduationCap, MapPin, ShieldCheck, Sparkles, UsersRound } from "lucide-react";
+import { BrandLogo } from "./components/BrandLogo.jsx";
 
 async function request(path, options={}) {
   const response=await fetch(path,{credentials:"include",headers:{"Content-Type":"application/json"},...options});
@@ -10,7 +11,7 @@ async function request(path, options={}) {
 }
 
 export function PublicNav({ active="home" }) {
-  return <header className="public-site-nav"><Link className="public-site-brand" to="/"><span className="public-site-mark"><GraduationCap size={22}/></span><span>PowerStudent<small>School admissions</small></span></Link><nav aria-label="Main navigation"><Link className={active==="home"?"active":""} to="/">Home</Link><Link className={active==="about"?"active":""} to="/about">About</Link><Link className={active==="inquiry"?"active":""} to="/inquiry">Inquiry</Link><Link className={active==="register"?"active":""} to="/register">Registration</Link><Link className="public-login-link" to="/login">Login <ArrowRight size={14}/></Link></nav></header>;
+  return <header className="public-site-nav"><Link className="public-site-brand" to="/"><BrandLogo variant="light" subtitle="School admissions" /></Link><nav aria-label="Main navigation"><Link className={active==="home"?"active":""} to="/">Home</Link><Link className={active==="about"?"active":""} to="/about">About</Link><Link className={active==="inquiry"?"active":""} to="/inquiry">Inquiry</Link><Link className={active==="register"?"active":""} to="/register">Registration</Link><Link className="public-login-link" to="/login">Login <ArrowRight size={14}/></Link></nav></header>;
 }
 
 export function PublicHome() {

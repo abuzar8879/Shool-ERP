@@ -1,0 +1,95 @@
+:root {
+  /* Brand colours — Navy Blue, Royal Blue & White */
+  --primary: #2563EB;
+  --primary-hover: #1D4ED8;
+  --primary-active: #1E40AF;
+  --primary-light: #DBEAFE;
+  --primary-soft: #EFF6FF;
+
+  /* Sidebar */
+  --sidebar-bg: #17365D;
+  --sidebar-hover: #214A78;
+  --sidebar-active: #2879C7;
+  --sidebar-text: #FFFFFF;
+  --sidebar-muted: #B8CAE2;
+  --sidebar-border: #31547D;
+
+  /* Backgrounds */
+  --workspace-bg: #F3F6FB;
+  --surface: #FFFFFF;
+  --surface-secondary: #F8FAFC;
+  --table-header: #F1F5F9;
+  --border: #E2E8F0;
+  --border-strong: #CBD5E1;
+
+  /* Typography */
+  --heading: #142D4E;
+  --text-primary: #1E293B;
+  --text-secondary: #64748B;
+  --text-muted: #64748B;
+
+  /* Status colours */
+  --success: #15803D;
+  --success-bg: #F0FDF4;
+  --success-border: #BBF7D0;
+  --warning: #D97706;
+  --warning-bg: #FFFBEB;
+  --warning-border: #FDE68A;
+  --danger: #DC2626;
+  --danger-bg: #FEF2F2;
+  --danger-border: #FECACA;
+  --info: #2563EB;
+  --info-bg: #EFF6FF;
+  --info-border: #BFDBFE;
+  --purple: #7C3AED;
+  --purple-bg: #F5F3FF;
+  --purple-border: #DDD6FE;
+  --indigo: #4338CA;
+  --indigo-bg: #EEF2FF;
+  --indigo-border: #C7D2FE;
+
+  /* Chart colours */
+  --chart-primary: #2563EB;
+  --chart-secondary: #93C5FD;
+  --chart-tertiary: #6366F1;
+  --chart-warning: #F59E0B;
+
+  /* Layout aliases */
+  --bg-workspace: var(--workspace-bg);
+  --bg-sidebar: var(--sidebar-bg);
+  --bg-sidebar-hover: var(--sidebar-hover);
+  --bg-card: var(--surface);
+
+  --amber-50: var(--warning-bg);
+  --amber-200: var(--warning-border);
+  --amber-700: #B45309;
+  --blue-50: var(--primary-soft);
+  --blue-200: #BFDBFE;
+  --blue-700: var(--primary-hover);
+  --red-50: var(--danger-bg);
+  --red-200: var(--danger-border);
+  --red-700: var(--danger);
+
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --text-body: 15px;
+  --text-sm: 13.5px;
+  --text-xs: 12px;
+
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+
+  --shadow-sm: 0 1px 2px rgba(20, 45, 78, 0.05);
+  --shadow-md: 0 4px 14px rgba(23, 54, 93, 0.08);
+  --shadow-lg: 0 20px 50px rgba(15, 23, 42, 0.18);
+  --focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.22);
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  background-color: var(--workspace-bg);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+}

@@ -1,9 +1,40 @@
+# Dependencies
 node_modules/
+
+# Build outputs
+dist/
+build/
 client/dist/
+
+# Environment & secrets
+.env
+.env.*
 server/.env
 server/.env.*
 !server/.env.example
-server/uploads/demo/
+!.env.example
+
+# Uploads, backups & database dumps
+server/uploads/
 server/backups/
+*.dump
+*.sql.gz
+*.bak
+
+# Logs & temporary files
 *.log
+*.tmp
 coverage/
+.DS_Store
+Thumbs.db
+
+# Excluded project documentation, audits, proposals & previews
+README.md
+POWERSTUDENT_CORRECTION_PLAN_V2.md
+PowerStudent_Complete_Audit.md
+PowerStudent_Proposal_V2_1.md
+PowerStudent_ERP_Demo_Proposal_V2_1.pdf
+STEP_1_1A_VERIFICATION_REPORT.md
+docs/
+*.preview.html
+*_preview*.html

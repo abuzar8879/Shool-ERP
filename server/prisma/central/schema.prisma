@@ -1,0 +1,169 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../node_modules/.prisma/central-client"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("CENTRAL_DATABASE_URL")
+}
+
+enum TenantStatus {
+  PROVISIONING
+  ACTIVE
+  SUSPENDED
+  FAILED
+}
+
+enum ProvisioningStatus {
+  PENDING
+  READY
+  FAILED
+}
+
+enum DeploymentAction {
+  PROVISION
+  MIGRATE
+  BACKUP
+  RESTORE
+  ROLLBACK
+}
+
+model Tenant {
+  id             String           @id @default(cuid()) @db.VarChar(30)
+  schoolCode     String           @unique @db.VarChar(30)
+  schoolName     String           @db.VarChar(160)
+  slug           String           @unique @db.VarChar(80)
+  logoPath       String?          @db.VarChar(500)
+  status         TenantStatus     @default(PROVISIONING)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  domains        TenantDomain[]
+  database       TenantDatabase?
+  subscriptions  Subscription[]
+  modules        TenantModule[]
+  settings       TenantSetting[]
+  deploymentLogs DeploymentLog[]
+
+  @@index([status])
+  @@map("tenants")
+}
+
+model TenantDomain {
+  id           String   @id @default(cuid()) @db.VarChar(30)
+  tenantId     String   @db.VarChar(30)
+  domainOrSlug String   @unique @db.VarChar(190)
+  isPrimary    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("tenant_domains")
+}
+
+model TenantDatabase {
+  id                 String             @id @default(cuid()) @db.VarChar(30)
+  tenantId           String             @unique @db.VarChar(30)
+  dbName             String             @unique @db.VarChar(80)
+  dbHost             String             @db.VarChar(160)
+  dbPort             Int                @default(3306)
+  credentialRef      String             @db.VarChar(120)
+  schemaVersion      String             @default("1.0.0") @db.VarChar(40)
+  provisioningStatus ProvisioningStatus @default(PENDING)
+  lastMigratedAt     DateTime?
+  lastBackupAt       DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  tenant             Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([provisioningStatus])
+  @@map("tenant_databases")
+}
+
+model Subscription {
+  id        String    @id @default(cuid()) @db.VarChar(30)
+  tenantId  String    @db.VarChar(30)
+  planName  String    @db.VarChar(80)
+  status    String    @db.VarChar(40)
+  startsOn  DateTime  @db.Date
+  endsOn    DateTime? @db.Date
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status])
+  @@map("subscriptions")
+}
+
+model TenantModule {
+  id         String   @id @default(cuid()) @db.VarChar(30)
+  tenantId   String   @db.VarChar(30)
+  moduleCode String   @db.VarChar(60)
+  isEnabled  Boolean  @default(false)
+  updatedAt  DateTime @updatedAt
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, moduleCode])
+  @@map("tenant_modules")
+}
+
+model TenantSetting {
+  id           String   @id @default(cuid()) @db.VarChar(30)
+  tenantId     String   @db.VarChar(30)
+  settingKey   String   @db.VarChar(100)
+  settingValue Json
+  updatedAt    DateTime @updatedAt
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, settingKey])
+  @@map("tenant_settings")
+}
+
+model ApplicationVersion {
+  id         String   @id @default(cuid()) @db.VarChar(30)
+  version    String   @unique @db.VarChar(40)
+  notes      String?  @db.Text
+  releasedAt DateTime @default(now())
+
+  @@map("application_versions")
+}
+
+model SystemUser {
+  id                String          @id @default(cuid()) @db.VarChar(30)
+  setupKey          String?         @unique @db.VarChar(30)
+  username          String          @unique @db.VarChar(100)
+  passwordHash      String          @db.VarChar(255)
+  credentialVersion Int             @default(1)
+  isActive          Boolean         @default(true)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  deploymentLogs    DeploymentLog[]
+
+  @@map("system_users")
+}
+
+model LoginThrottle {
+  keyHash         String    @id @db.Char(64)
+  attempts        Int       @default(0)
+  windowStartedAt DateTime  @default(now())
+  blockedUntil    DateTime?
+  updatedAt       DateTime  @updatedAt
+
+  @@map("login_throttles")
+}
+
+model DeploymentLog {
+  id        String           @id @default(cuid()) @db.VarChar(30)
+  tenantId  String?          @db.VarChar(30)
+  actorId   String?          @db.VarChar(30)
+  action    DeploymentAction
+  status    String           @db.VarChar(40)
+  details   String?          @db.Text
+  createdAt DateTime         @default(now())
+  tenant    Tenant?          @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  actor     SystemUser?      @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@index([actorId])
+  @@map("deployment_logs")
+}
