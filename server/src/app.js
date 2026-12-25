@@ -7,6 +7,7 @@ import { prisma as defaultPrisma } from "./db.js";
 import { registerAdmissionRoutes } from "./routes/admissions.js";
 import { registerOperationRoutes } from "./routes/operations.js";
 import { registerAssessmentRoutes } from "./routes/assessments.js";
+import { registerDemoPortalRoutes } from "./routes/demoPortal.js";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -273,6 +274,7 @@ export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.
 
   registerAdmissionRoutes(app, prisma);
   registerOperationRoutes(app, prisma);
+  registerDemoPortalRoutes(app);
 
   //this block for server 
   registerAssessmentRoutes(app, prisma);

@@ -306,7 +306,34 @@ export function ApplicationFormDocument({ application, school = MOCK_SCHOOL }) {
             <tr>
               <td className="ps-label-cell">Student Full Name</td>
               <td colSpan={2}><strong>{application.applicantName || "—"}</strong></td>
-              <td rowSpan={6} style={{ width: 132, textAlign: "center", verticalAlign: "middle", padding: 8 }}>
+              <td rowSpan={6} style={{ width: 152, textAlign: "center", verticalAlign: "top", padding: 8 }}>
+                {application.loginCredentials?.username && (
+                  <div
+                    style={{
+                      border: "1px solid #93C5FD",
+                      background: "#EFF6FF",
+                      borderRadius: 6,
+                      padding: "5px 6px",
+                      marginBottom: 8,
+                      textAlign: "left",
+                      fontSize: 10,
+                      lineHeight: 1.35,
+                      color: "#142D4E",
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.03em", color: "#1D4ED8", marginBottom: 2, fontSize: 9.5 }}>
+                      Portal Login
+                    </div>
+                    <div>
+                      <span style={{ color: "#475569" }}>User: </span>
+                      <strong style={{ wordBreak: "break-all" }}>{application.loginCredentials.username}</strong>
+                    </div>
+                    <div>
+                      <span style={{ color: "#475569" }}>Pass: </span>
+                      <strong style={{ wordBreak: "break-all" }}>{application.loginCredentials.password}</strong>
+                    </div>
+                  </div>
+                )}
                 <div className="ps-photo-box">
                   {application.studentPhotoUrl ? (
                     <img src={application.studentPhotoUrl} alt="Student" style={{ width: "100%", height: "100%", objectFit: "cover" }} />

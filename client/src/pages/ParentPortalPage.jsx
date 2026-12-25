@@ -31,10 +31,15 @@ import {
   ToastNotification,
 } from "../components/ui/index.js";
 import { ApplicationFormDocument } from "../components/ApplicationFormDocument.jsx";
+import { StudentEditProfileForm } from "../components/StudentEditProfileForm.jsx";
 import { MOCK_SCHOOL } from "../data/mockDemoData.js";
 import {
   DEMO_PARENT_ACCOUNT,
+  computeProfileCompletion,
   getDemoApplicationsForParent,
+  getDemoApplicationsForStudentSession,
+  refreshDemoStoreFromServer,
+  subscribeDemoStoreChange,
   updateDemoApplication,
 } from "../data/demoApplicationStore.js";
 import { getAdmissionSettings } from "../data/admissionSettingsStore.js";
@@ -179,16 +184,48 @@ function computeProgressSteps(app) {
 
 const SIDEBAR_COLLAPSE_KEY = "ps_parent_sidebar_collapsed_v1";
 
-export default function ParentPortalPage({ presenter, logout }) {
+export default function ParentPortalPage({ presenter, demoStudentSession = null, logout }) {
   const navigate = useNavigate();
-  const [applications, setApplications] = useState(() =>
-    getDemoApplicationsForParent(DEMO_PARENT_ACCOUNT.id)
-  );
+  const isStudentMode = Boolean(demoStudentSession?.applicationId);
+  const loadApps = () =>
+    isStudentMode
+      ? getDemoApplicationsForStudentSession(demoStudentSession)
+      : getDemoApplicationsForParent(DEMO_PARENT_ACCOUNT.id);
+
+  const [applications, setApplications] = useState(loadApps);
+  const [syncing, setSyncing] = useState(() => isStudentMode && loadApps().length === 0);
   const [activeTab, setActiveTab] = useState("applications");
   const [selectedAppId, setSelectedAppId] = useState(() => applications[0]?.id || "");
   const [receiptModal, setReceiptModal] = useState(null);
+  const [docPreviewModal, setDocPreviewModal] = useState(null);
   const [toast, setToast] = useState("");
   const [toastTone, setToastTone] = useState("success");
+
+  useEffect(() => {
+    let alive = true;
+    setApplications(loadApps());
+    refreshDemoStoreFromServer().finally(() => {
+      if (alive) {
+        setApplications(loadApps());
+        setSyncing(false);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [demoStudentSession?.applicationId]);
+
+  useEffect(() => {
+    const onFocus = () => {
+      refreshDemoStoreFromServer();
+    };
+    window.addEventListener("focus", onFocus);
+    const unsub = subscribeDemoStoreChange(() => setApplications(loadApps()));
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      unsub();
+    };
+  }, [demoStudentSession?.applicationId]);
 
   const [collapsed, setCollapsed] = useState(() => {
     try {
@@ -256,10 +293,53 @@ export default function ParentPortalPage({ presenter, logout }) {
   };
 
   function refreshApplications() {
-    setApplications(getDemoApplicationsForParent(DEMO_PARENT_ACCOUNT.id));
+    setApplications(loadApps());
+  }
+
+  function handleSaveProfile(app, patch) {
+    const mergedDocs = patch.documents || app.documents || [];
+    const tentativeApp = { ...app, ...patch, documents: mergedDocs };
+    const comp = computeProfileCompletion(tentativeApp);
+    const shouldSubmit = comp.percent === 100 || Boolean(app.submittedForVerification);
+
+    updateDemoApplication(app.id, {
+      ...patch,
+      profileCompleted: true,
+      documentsCompleted: comp.documentsCompleted,
+      submittedForVerification: shouldSubmit,
+    });
+    refreshApplications();
+    setActiveTab("documents");
+    showToast(
+      comp.documentsCompleted
+        ? "Profile saved! Profile completion is 100% — submitted for admin verification."
+        : "Profile details saved! Please upload the required documents."
+    );
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  const selectedCompletion = useMemo(
+    () => computeProfileCompletion(selectedApp),
+    [selectedApp]
+  );
+
+  function isTabLocked(tabId) {
+    if (!selectedApp) return false;
+    if (tabId === "documents") return !selectedCompletion.profileCompleted;
+    if (tabId === "form") return !(selectedCompletion.profileCompleted && selectedCompletion.documentsCompleted);
+    return false;
   }
 
   function handleNavSelect(tabId) {
+    if (isTabLocked(tabId)) {
+      if (tabId === "documents") {
+        showToast("Please complete and save Edit Profile first to unlock Documents.", "error");
+      } else if (tabId === "form") {
+        showToast("Complete both Edit Profile and Documents (100%) to view the Application Form.", "error");
+      }
+      setMobileOpen(false);
+      return;
+    }
     setActiveTab(tabId);
     setMobileOpen(false);
   }
@@ -341,29 +421,85 @@ export default function ParentPortalPage({ presenter, logout }) {
           ? existingDocs.map((d, i) => (i === idx ? nextDoc : d))
           : [...existingDocs, nextDoc];
 
-      updateDemoApplication(app.id, { documents: nextDocs });
+      const tentativeApp = { ...app, documents: nextDocs };
+      const comp = computeProfileCompletion(tentativeApp);
+      const nowReadyForAdmin = comp.percent === 100;
+      const previouslySubmitted = Boolean(app.submittedForVerification);
+
+      const historyEntry = nowReadyForAdmin && !previouslySubmitted
+        ? [
+            {
+              date: new Date().toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }),
+              action: "Profile & Documents 100% Complete",
+              by: app.applicantName || "Student",
+              note: "Submitted for school document verification.",
+            },
+            ...(app.history || []),
+          ]
+        : docRule.status && String(docRule.status).toLowerCase() === "rejected"
+        ? [
+            {
+              date: new Date().toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }),
+              action: `Re-uploaded ${docRule.name}`,
+              by: app.applicantName || "Student",
+              note: "Replaced rejected document for re-verification.",
+            },
+            ...(app.history || []),
+          ]
+        : app.history;
+
+      const photoPatch = {};
+      if (/student photo/i.test(docRule.name)) {
+        photoPatch.studentPhotoUrl = String(reader.result || "");
+        photoPatch.studentPhotoName = file.name;
+      } else if (/father photo/i.test(docRule.name)) {
+        photoPatch.parents = {
+          ...(app.parents || {}),
+          father: { ...(app.parents?.father || {}), photoUrl: String(reader.result || ""), photoName: file.name },
+        };
+      } else if (/mother photo/i.test(docRule.name)) {
+        photoPatch.parents = {
+          ...(app.parents || {}),
+          mother: { ...(app.parents?.mother || {}), photoUrl: String(reader.result || ""), photoName: file.name },
+        };
+      }
+
+      updateDemoApplication(app.id, {
+        ...photoPatch,
+        documents: nextDocs,
+        documentsCompleted: comp.documentsCompleted,
+        submittedForVerification: previouslySubmitted || nowReadyForAdmin,
+        ...(historyEntry ? { history: historyEntry } : {}),
+      });
       refreshApplications();
-      showToast(`${docRule.name} uploaded for ${app.applicantName}. Status: Under review.`);
+      if (nowReadyForAdmin && !previouslySubmitted) {
+        showToast("All required documents uploaded! Profile completion is now 100% and sent to the school for verification.");
+      } else {
+        showToast(`${docRule.name} uploaded for ${app.applicantName}. Status: Under review.`);
+      }
     };
     reader.readAsDataURL(file);
   }
 
   const username = presenter?.username || DEMO_PARENT_ACCOUNT.username;
-  const parentName = DEMO_PARENT_ACCOUNT.name;
+  const parentName = isStudentMode
+    ? selectedApp?.applicantName || demoStudentSession?.fullName || "Student"
+    : DEMO_PARENT_ACCOUNT.name;
   const activeAcademicYear = selectedApp?.academicYear || "2026-2027";
 
   const sidebarNavGroups = [
     {
       id: "main",
       label: "MAIN",
-      items: [{ id: "applications", label: "My Applications", Icon: LayoutDashboard }],
+      items: [{ id: "applications", label: isStudentMode ? "Student Dashboard" : "My Applications", Icon: LayoutDashboard }],
     },
     {
       id: "admissions",
       label: "ADMISSIONS",
       items: [
-        { id: "form", label: "Application Form", Icon: FileText },
+        { id: "edit-profile", label: "Edit Profile", Icon: Edit3 },
         { id: "documents", label: "Documents", Icon: FileCheck2 },
+        { id: "form", label: "Application Form", Icon: FileText },
         { id: "receipts", label: "Fee Receipts", Icon: Receipt },
       ],
     },
@@ -450,12 +586,20 @@ export default function ParentPortalPage({ presenter, logout }) {
               <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                 {group.items.map(({ id, label, Icon }) => {
                   const isActive = activeTab === id;
+                  const locked = isTabLocked(id);
+                  const lockTip =
+                    id === "documents"
+                      ? "Complete Edit Profile first"
+                      : id === "form"
+                      ? "Complete Edit Profile & Documents first"
+                      : label;
                   return (
                     <button
                       key={id}
                       type="button"
+                      disabled={locked}
                       onClick={() => handleNavSelect(id)}
-                      title={isCollapsed ? label : undefined}
+                      title={locked ? lockTip : isCollapsed ? label : undefined}
                       aria-current={isActive ? "page" : undefined}
                       style={{
                         width: "100%",
@@ -470,15 +614,16 @@ export default function ParentPortalPage({ presenter, logout }) {
                         color: isActive ? "#ffffff" : "#E2ECF8",
                         fontSize: 14,
                         fontWeight: isActive ? 600 : 500,
-                        cursor: "pointer",
+                        cursor: locked ? "not-allowed" : "pointer",
+                        opacity: locked ? 0.48 : 1,
                         textAlign: "left",
                         transition: "background-color 0.14s ease",
                       }}
                       onMouseEnter={(e) => {
-                        if (!isActive) e.currentTarget.style.background = "var(--sidebar-hover)";
+                        if (!isActive && !locked) e.currentTarget.style.background = "var(--sidebar-hover)";
                       }}
                       onMouseLeave={(e) => {
-                        if (!isActive) e.currentTarget.style.background = "transparent";
+                        if (!isActive && !locked) e.currentTarget.style.background = "transparent";
                       }}
                     >
                       <Icon size={18} style={{ flexShrink: 0, color: isActive ? "#ffffff" : "var(--sidebar-muted)" }} />
@@ -720,6 +865,17 @@ export default function ParentPortalPage({ presenter, logout }) {
               </span>
               <span className="ps-hide-mobile">{parentName}</span>
             </div>
+
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<LogOut size={14} />}
+              onClick={() => (logout ? logout() : navigate("/login"))}
+              aria-label="Logout"
+              title="Logout"
+            >
+              <span className="ps-hide-mobile">Logout</span>
+            </Button>
           </div>
         </header>
 
@@ -786,6 +942,11 @@ export default function ParentPortalPage({ presenter, logout }) {
               </div>
 
               <div className="ps-parent-app-grid">
+                {isStudentMode && applications.length === 0 && (
+                  <div className="ps-card" style={{ padding: 28, textAlign: "center", color: "var(--text-secondary)" }}>
+                    {syncing ? "Loading your student dashboard…" : "No linked student application was found for this account."}
+                  </div>
+                )}
                 {applications.map((app) => {
                   const meta = STATUS_META[app.status] || { label: app.status, tone: "neutral" };
                   const docReqs = getDocumentRequirementsForApp(app);
@@ -801,6 +962,7 @@ export default function ParentPortalPage({ presenter, logout }) {
                   const studentPhotoSrc = app.studentPhotoUrl || uploadedPhotoDoc?.dataUrl || "";
                   const receipts = getReceiptsForApp(app);
                   const progressSteps = computeProgressSteps(app);
+                  const completion = computeProfileCompletion(app);
 
                   return (
                     <article key={app.id} className="ps-card" style={{ display: "flex", flexDirection: "column", gap: 14, padding: 18, minWidth: 0, overflow: "hidden" }}>
@@ -960,30 +1122,107 @@ export default function ParentPortalPage({ presenter, logout }) {
                         </div>
                       </div>
 
+                      {/* Profile Completion Widget */}
+                      <div
+                        style={{
+                          padding: "12px 14px",
+                          borderRadius: 10,
+                          background: completion.percent === 100 ? "var(--success-bg)" : "var(--primary-soft)",
+                          border: `1px solid ${completion.percent === 100 ? "var(--success-border, #BBF7D0)" : "var(--primary-light)"}`,
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                          <strong style={{ fontSize: 13.5, color: completion.percent === 100 ? "var(--success)" : "var(--heading)" }}>
+                            Profile Completion
+                          </strong>
+                          <strong style={{ fontSize: 15, color: completion.percent === 100 ? "var(--success)" : "var(--primary)" }}>
+                            {completion.percent}%
+                          </strong>
+                        </div>
+                        <div style={{ width: "100%", height: 8, background: "rgba(255,255,255,0.8)", borderRadius: 999, overflow: "hidden", border: "1px solid var(--border)" }}>
+                          <div
+                            style={{
+                              width: `${completion.percent}%`,
+                              height: "100%",
+                              background: completion.percent === 100 ? "var(--success)" : "var(--primary)",
+                              borderRadius: 999,
+                              transition: "width 0.25s ease",
+                            }}
+                          />
+                        </div>
+                        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", fontSize: 12.5 }}>
+                          <StatusBadge tone={completion.profileCompleted ? "success" : "amber"}>
+                            Profile Details: {completion.profileCompleted ? "Completed" : "Pending"}
+                          </StatusBadge>
+                          <StatusBadge tone={completion.documentsCompleted ? "success" : completion.hasRejectedDocs ? "red" : "amber"}>
+                            Documents: {completion.documentsCompleted ? "Completed" : completion.hasRejectedDocs ? "Action Needed" : "Pending"}
+                          </StatusBadge>
+                        </div>
+                      </div>
+
                       {/* Direct Actions */}
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        {!completion.profileCompleted && (
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            icon={<Edit3 size={13} />}
+                            onClick={() => {
+                              setSelectedAppId(app.id);
+                              setActiveTab("edit-profile");
+                            }}
+                          >
+                            Edit Profile
+                          </Button>
+                        )}
+                        {completion.profileCompleted && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={<Edit3 size={13} />}
+                            onClick={() => {
+                              setSelectedAppId(app.id);
+                              setActiveTab("edit-profile");
+                            }}
+                          >
+                            Edit Profile
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant={completion.profileCompleted && !completion.documentsCompleted ? "primary" : "soft"}
+                          disabled={!completion.profileCompleted}
+                          title={!completion.profileCompleted ? "Complete Edit Profile first" : undefined}
+                          icon={isConfirmedAndVerified ? <FileCheck2 size={13} /> : <Upload size={13} />}
+                          onClick={() => {
+                            if (!completion.profileCompleted) return;
+                            setSelectedAppId(app.id);
+                            setActiveTab("documents");
+                          }}
+                        >
+                          {isConfirmedAndVerified ? "View Documents" : "Upload Documents"}
+                        </Button>
                         <Button
                           size="sm"
                           variant="secondary"
+                          disabled={!(completion.profileCompleted && completion.documentsCompleted)}
+                          title={
+                            !(completion.profileCompleted && completion.documentsCompleted)
+                              ? "Complete Edit Profile and Documents (100%) to view Application Form"
+                              : undefined
+                          }
                           icon={<Eye size={13} />}
                           onClick={() => {
+                            if (!(completion.profileCompleted && completion.documentsCompleted)) return;
                             setSelectedAppId(app.id);
                             setCorrectionDraft(null);
                             setActiveTab("form");
                           }}
                         >
                           View Application
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="soft"
-                          icon={isConfirmedAndVerified ? <FileCheck2 size={13} /> : <Upload size={13} />}
-                          onClick={() => {
-                            setSelectedAppId(app.id);
-                            setActiveTab("documents");
-                          }}
-                        >
-                          {isConfirmedAndVerified ? "View Documents" : "Upload Documents"}
                         </Button>
                         {app.status === "RETURNED" && (
                           <Button
@@ -1014,6 +1253,17 @@ export default function ParentPortalPage({ presenter, logout }) {
                 })}
               </div>
             </>
+          )}
+
+          {/* EDIT PROFILE */}
+          {activeTab === "edit-profile" && selectedApp && (
+            <StudentEditProfileForm
+              key={`${selectedApp.id}-${selectedApp.profileCompleted ? "1" : "0"}`}
+              application={selectedApp}
+              settings={getSettingsForApp(selectedApp)}
+              onSave={(patch) => handleSaveProfile(selectedApp, patch)}
+              onCancel={() => setActiveTab("applications")}
+            />
           )}
 
           {/* APPLICATION FORM */}
@@ -1123,25 +1373,62 @@ export default function ParentPortalPage({ presenter, logout }) {
           )}
 
           {/* DOCUMENTS */}
-          {activeTab === "documents" && selectedApp && (
+          {activeTab === "documents" && selectedApp && (() => {
+            const docList = getDocumentRequirementsForApp(selectedApp);
+            const hasAnyRejected = docList.some((d) => String(d.status).toLowerCase() === "rejected");
+            const completion = computeProfileCompletion(selectedApp);
+            return (
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-                <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: "var(--heading)" }}>
-                  Documents
-                </h1>
-                <select
-                  className="ps-select"
-                  style={{ width: "auto", minWidth: 240 }}
-                  value={selectedApp.id}
-                  onChange={(e) => setSelectedAppId(e.target.value)}
-                >
-                  {applications.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.applicantName} ({a.applicationNo} · {a.className})
-                    </option>
-                  ))}
-                </select>
+                <div>
+                  <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: "var(--heading)" }}>
+                    Documents
+                  </h1>
+                  <p style={{ margin: "3px 0 0", fontSize: 13.5, color: "var(--text-secondary)" }}>
+                    Profile Completion: <strong>{completion.percent}%</strong> ·{" "}
+                    {hasAnyRejected
+                      ? "Please re-upload ONLY the rejected documents highlighted below."
+                      : completion.percent === 100
+                      ? "All required details and documents are complete and submitted for verification."
+                      : "Upload all required documents to reach 100% profile completion."}
+                  </p>
+                </div>
+                {applications.length > 1 && (
+                  <select
+                    className="ps-select"
+                    style={{ width: "auto", minWidth: 240 }}
+                    value={selectedApp.id}
+                    onChange={(e) => setSelectedAppId(e.target.value)}
+                  >
+                    {applications.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.applicantName} ({a.applicationNo} · {a.className})
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
+
+              {hasAnyRejected && (
+                <div
+                  style={{
+                    background: "var(--danger-bg)",
+                    border: "1px solid var(--danger-border)",
+                    borderRadius: 10,
+                    padding: "12px 15px",
+                    fontSize: 13.5,
+                    color: "#7F1D1D",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 10,
+                  }}
+                >
+                  <AlertTriangle size={18} style={{ color: "var(--danger)", flexShrink: 0 }} />
+                  <span>
+                    <strong>Document Verification Update:</strong> Some documents were rejected by the school. You can upload <strong>only the rejected documents</strong> again below.
+                  </span>
+                </div>
+              )}
 
               <section className="ps-card" style={{ padding: 0, overflow: "hidden" }}>
                 <div style={{ overflowX: "auto" }}>
@@ -1156,27 +1443,31 @@ export default function ParentPortalPage({ presenter, logout }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {getDocumentRequirementsForApp(selectedApp).map((doc) => {
+                      {docList.map((doc) => {
                         const lowerStatus = String(doc.status).toLowerCase();
+                        const isRejected = lowerStatus === "rejected";
+                        const isVerified = lowerStatus === "verified";
+                        // When any document has been rejected, allow re-upload ONLY for rejected docs.
+                        const canUpload = isRejected || (!hasAnyRejected && !isVerified);
                         const tone =
-                          lowerStatus === "verified"
+                          isVerified
                             ? "success"
-                            : lowerStatus === "rejected"
+                            : isRejected
                             ? "red"
                             : lowerStatus === "under review"
                             ? "amber"
                             : "neutral";
                         const acceptStr = doc.formats.map((f) => `.${f.toLowerCase()}`).join(",");
                         return (
-                          <tr key={doc.id} style={{ borderBottom: "1px solid var(--border)" }}>
+                          <tr key={doc.id} style={{ borderBottom: "1px solid var(--border)", background: isRejected ? "#FEF2F2" : "transparent" }}>
                             <td style={{ padding: "12px 14px" }}>
                               <strong style={{ color: "var(--heading)", display: "block" }}>{doc.name}</strong>
                               <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>
                                 Allowed: {doc.formats.join(", ")}
                               </span>
-                              {lowerStatus === "rejected" && doc.rejectionReason && (
-                                <div style={{ marginTop: 4, fontSize: 12.5, color: "var(--danger)", fontWeight: 500 }}>
-                                  Reason: {doc.rejectionReason}
+                              {isRejected && doc.rejectionReason && (
+                                <div style={{ marginTop: 4, fontSize: 12.5, color: "var(--danger)", fontWeight: 600 }}>
+                                  Rejection Reason: {doc.rejectionReason}
                                 </div>
                               )}
                             </td>
@@ -1192,25 +1483,39 @@ export default function ParentPortalPage({ presenter, logout }) {
                               <StatusBadge tone={tone}>{doc.status}</StatusBadge>
                             </td>
                             <td style={{ padding: "12px 14px", textAlign: "right", whiteSpace: "nowrap" }}>
-                              {lowerStatus === "verified" ? (
-                                <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13, color: "var(--success)", fontWeight: 600 }}>
-                                  <CheckCircle2 size={15} /> Verified
-                                </span>
-                              ) : (
-                                <label className="ps-btn ps-btn-secondary ps-btn-sm" style={{ cursor: "pointer" }}>
-                                  <Upload size={13} />
-                                  <span>{lowerStatus === "rejected" ? "Replace" : doc.fileName ? "Re-upload" : "Upload"}</span>
-                                  <input
-                                    type="file"
-                                    accept={acceptStr}
-                                    style={{ display: "none" }}
-                                    onChange={(e) => {
-                                      handleUploadDocument(selectedApp, doc, e.target.files?.[0]);
-                                      e.target.value = "";
-                                    }}
-                                  />
-                                </label>
-                              )}
+                              <div style={{ display: "inline-flex", alignItems: "center", gap: 6, justifyContent: "flex-end" }}>
+                                {(doc.dataUrl || (doc.fileName && doc.fileName !== "—" && doc.fileName !== "Not uploaded")) && (
+                                  <Button
+                                    size="sm"
+                                    variant="soft"
+                                    icon={<Eye size={13} />}
+                                    onClick={() => setDocPreviewModal(doc)}
+                                  >
+                                    View
+                                  </Button>
+                                )}
+                                {isVerified ? (
+                                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13, color: "var(--success)", fontWeight: 600 }}>
+                                    <CheckCircle2 size={15} /> Accepted
+                                  </span>
+                                ) : canUpload ? (
+                                  <label className={`ps-btn ps-btn-sm ${isRejected ? "ps-btn-primary" : "ps-btn-secondary"}`} style={{ cursor: "pointer" }}>
+                                    <Upload size={13} />
+                                    <span>{isRejected ? "Re-upload" : doc.fileName ? "Replace" : "Upload"}</span>
+                                    <input
+                                      type="file"
+                                      accept={acceptStr}
+                                      style={{ display: "none" }}
+                                      onChange={(e) => {
+                                        handleUploadDocument(selectedApp, doc, e.target.files?.[0]);
+                                        e.target.value = "";
+                                      }}
+                                    />
+                                  </label>
+                                ) : (
+                                  <span style={{ fontSize: 12.5, color: "var(--text-muted)" }}>Locked</span>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         );
@@ -1220,7 +1525,8 @@ export default function ParentPortalPage({ presenter, logout }) {
                 </div>
               </section>
             </div>
-          )}
+            );
+          })()}
 
           {/* FEE RECEIPTS */}
           {activeTab === "receipts" && (
@@ -1292,6 +1598,65 @@ export default function ParentPortalPage({ presenter, logout }) {
           )}
         </main>
       </div>
+
+      {/* Document Preview Modal */}
+      {docPreviewModal && (
+        <div className="ps-backdrop" role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && setDocPreviewModal(null)}>
+          <div className="ps-modal" style={{ width: "min(100%, 560px)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 17, color: "var(--heading)" }}>{docPreviewModal.name}</h3>
+                <span style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>{docPreviewModal.fileName || "Uploaded document"}</span>
+              </div>
+              <Button size="sm" variant="ghost" icon={<X size={15} />} onClick={() => setDocPreviewModal(null)} />
+            </div>
+            <div
+              style={{
+                border: "1px solid var(--border)",
+                borderRadius: 10,
+                background: "#F8FAFC",
+                minHeight: 240,
+                maxHeight: 420,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                overflow: "hidden",
+                padding: 12,
+              }}
+            >
+              {docPreviewModal.dataUrl && !(String(docPreviewModal.fileName || "").toLowerCase().endsWith(".pdf") || String(docPreviewModal.dataUrl).startsWith("data:application/pdf")) ? (
+                <img
+                  src={docPreviewModal.dataUrl}
+                  alt={docPreviewModal.name}
+                  style={{ maxWidth: "100%", maxHeight: 390, objectFit: "contain", borderRadius: 6 }}
+                />
+              ) : docPreviewModal.dataUrl ? (
+                <div style={{ textAlign: "center" }}>
+                  <FileText size={42} style={{ color: "var(--primary)", marginBottom: 8 }} />
+                  <div style={{ fontWeight: 600, marginBottom: 10 }}>{docPreviewModal.fileName}</div>
+                  <a
+                    href={docPreviewModal.dataUrl}
+                    download={docPreviewModal.fileName || "document.pdf"}
+                    className="ps-btn ps-btn-primary ps-btn-sm"
+                    style={{ textDecoration: "none" }}
+                  >
+                    Download PDF
+                  </a>
+                </div>
+              ) : (
+                <div style={{ textAlign: "center", color: "var(--text-muted)" }}>
+                  <FileText size={38} style={{ color: "var(--primary-light)", marginBottom: 8 }} />
+                  <div style={{ fontWeight: 500 }}>{docPreviewModal.fileName || "Uploaded file"}</div>
+                  <div style={{ fontSize: 12, marginTop: 4 }}>Demo file preview unavailable</div>
+                </div>
+              )}
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 14 }}>
+              <Button variant="primary" onClick={() => setDocPreviewModal(null)}>Close</Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Printable Fee Receipt Modal */}
       {receiptModal && (

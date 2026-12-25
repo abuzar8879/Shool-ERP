@@ -23,15 +23,15 @@ export const WORKSPACE_NAV_GROUPS = [
     icon: "Users",
     items: [
       {
-        id: "applications",
-        label: "Applications",
-        icon: "ClipboardList",
-        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
-      },
-      {
         id: "enquiries",
         label: "Enquiries & Follow-ups",
         icon: "MessageSquare",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "applications",
+        label: "Applications",
+        icon: "ClipboardList",
         roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
       },
       {

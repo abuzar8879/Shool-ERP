@@ -31,7 +31,11 @@ import {
   resolveApplicableActiveYear,
   resolveViewedYear,
 } from "../utils/academicScope.js";
-import { addDemoApplication } from "../data/demoApplicationStore.js";
+import {
+  getEnquiryLinks,
+  saveEnquiryPrefill,
+  subscribeDemoStoreChange,
+} from "../data/demoApplicationStore.js";
 
 const STATUS_META = {
   NEW: { label: "New", tone: "blue" },
@@ -285,24 +289,42 @@ export default function EnquiriesPage({
     setFollowUpTarget(null);
   }
 
+  // Sync enquiries linked by offline registration completed in a new tab
+  useEffect(() => {
+    const syncLinks = () => {
+      const links = getEnquiryLinks();
+      if (!links || Object.keys(links).length === 0) return;
+      onUpdateEnquiries((prev) => {
+        let changed = false;
+        const next = prev.map((e) => {
+          if (!e.applicationId && links[e.id]) {
+            changed = true;
+            return { ...e, applicationId: links[e.id] };
+          }
+          return e;
+        });
+        return changed ? next : prev;
+      });
+    };
+    syncLinks();
+    return subscribeDemoStoreChange(syncLinks);
+  }, [onUpdateEnquiries]);
+
   function handleConvert(item) {
     if (item.status !== "INTERESTED") {
-      showToast("Only Interested enquiries can be converted to an application.", "error");
+      showToast("Only Interested enquiries can be converted to admission.", "error");
       return;
     }
-    const created = addDemoApplication({
-      applicantName: item.applicantName,
-      className: item.className,
-      guardianName: item.guardianName,
-      mobile: item.phone,
-      email: item.email || "",
-      academicYear: viewedYear.name,
-      status: "REGISTERED",
+    saveEnquiryPrefill({
+      ...item,
+      branchId: item.branchId || branchId,
+      academicYearId: item.academicYearId || viewedYear?.id || "",
     });
-    onUpdateEnquiries((prev) =>
-      prev.map((e) => (e.id === item.id ? { ...e, applicationId: created.id } : e))
+    window.open(
+      `/register-student?from=workspace&enquiryId=${encodeURIComponent(item.id)}`,
+      "_blank"
     );
-    showToast(`Converted ${item.applicantName} to application ${created.applicationNo}.`);
+    showToast(`Opened registration form for ${item.applicantName} in a new tab with enquiry details pre-filled.`);
   }
 
   async function handleReopen(item) {
@@ -614,7 +636,7 @@ export default function EnquiriesPage({
                               </Button>
                               {item.status === "INTERESTED" && (
                                 <Button size="sm" variant="primary" icon={<FilePlus2 size={13} />} onClick={() => handleConvert(item)}>
-                                  Convert
+                                  Convert to Admission
                                 </Button>
                               )}
                               <Button

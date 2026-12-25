@@ -5,6 +5,13 @@ import { BrandLogo } from "./components/BrandLogo.jsx";
 import "./parent.css";
 import { ArrowRight, CircleHelp, GraduationCap, LoaderCircle, ShieldCheck, Sparkles, UserRound } from "lucide-react";
 import { request } from "./utils/api.js";
+import {
+  clearActiveDemoStudentSession,
+  getActiveDemoStudentSession,
+  loginDemoStudentRemote,
+  setActiveDemoStudentSession,
+  syncDemoStoreWithServer,
+} from "./data/demoApplicationStore.js";
 
 const PublicAdmissionPage = lazy(() => import("./StageTwo.jsx").then((m) => ({ default: m.PublicAdmissionPage })));
 const PublicHome = lazy(() => import("./PublicSite.jsx").then((m) => ({ default: m.PublicHome })));
@@ -68,6 +75,14 @@ function AuthScreen({ setupRequired, onSuccess }) {
     setError("");
     setBusy(true);
     try {
+      if (!setupRequired) {
+        const demoStudent = await loginDemoStudentRemote(username, password);
+        if (demoStudent) {
+          setActiveDemoStudentSession(demoStudent);
+          await onSuccess({ ...demoStudent, role: "PARENT_STUDENT", isDemoStudent: true });
+          return;
+        }
+      }
       const account = await request(setupRequired ? "/api/auth/setup" : "/api/auth/login", {
         method: "POST",
         body: JSON.stringify({ username, password }),
@@ -184,6 +199,12 @@ function App() {
   }, [load]);
 
   useEffect(() => {
+    // Sync any browser-local student accounts/applications (e.g., already registered students) with the server store
+    // so login works seamlessly across Incognito windows, tabs, and browsers.
+    syncDemoStoreWithServer();
+  }, []);
+
+  useEffect(() => {
     const selectedSchool = schools.find((s) => s.id === activeSchoolId);
     if (!selectedSchool) {
       const next = schools[0];
@@ -225,9 +246,17 @@ function App() {
     );
   }
   if (location.pathname === "/parent-portal") {
+    const demoSession = getActiveDemoStudentSession();
     return (
       <Suspense fallback={PageLoader}>
-        <ParentPortalPage presenter={{ username: "2627101", role: "PARENT_STUDENT" }} logout={() => navigate("/login")} />
+        <ParentPortalPage
+          presenter={demoSession || { username: "2627101", role: "PARENT_STUDENT" }}
+          demoStudentSession={demoSession}
+          logout={() => {
+            clearActiveDemoStudentSession();
+            navigate("/login");
+          }}
+        />
       </Suspense>
     );
   }
@@ -263,6 +292,10 @@ function App() {
         <AuthScreen
           setupRequired={authState?.setupRequired}
           onSuccess={async (account) => {
+            if (account?.isDemoStudent) {
+              navigate("/parent-portal");
+              return;
+            }
             await load();
             navigate(account.role === "PARENT_STUDENT" ? "/parent" : "/workspace");
           }}
@@ -318,6 +351,7 @@ function App() {
     <Routes>
       <Route path="/workspace" element={<Navigate to="/workspace/dashboard" replace />} />
       <Route path="/workspace/:section" element={workspaceElement} />
+      <Route path="/workspace/:section/:itemId" element={workspaceElement} />
       <Route path="*" element={<Navigate to="/workspace/dashboard" replace />} />
     </Routes>
   );

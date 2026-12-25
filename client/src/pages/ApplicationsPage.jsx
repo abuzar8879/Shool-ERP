@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   Check,
@@ -31,7 +31,13 @@ import {
   ToastNotification,
 } from "../components/ui/index.js";
 import { MOCK_SCHOOL } from "../data/mockDemoData.js";
-import { getDemoApplications } from "../data/demoApplicationStore.js";
+import {
+  getDemoApplications,
+  isAppVisibleToAdmin,
+  subscribeDemoStoreChange,
+  syncDemoStoreWithServer,
+  updateDemoApplication,
+} from "../data/demoApplicationStore.js";
 
 const STATUS_META = {
   REGISTERED: { label: "Registered", tone: "blue" },
@@ -58,13 +64,34 @@ export default function ApplicationsPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const initialStatus = new URLSearchParams(location.search).get("status") || "ALL";
-  const [applications, setApplications] = useState(() =>
+  const readVisibleApps = () =>
     getDemoApplications().map((app) => ({
       ...app,
-      documents: app.documents.map((d) => ({ ...d })),
-      fees: { ...app.fees },
-      history: app.history.map((h) => ({ ...h })),
-    }))
+      documents: (app.documents || []).map((d) => ({ ...d })),
+      fees: { ...(app.fees || {}) },
+      history: (app.history || []).map((h) => ({ ...h })),
+    }));
+
+  const [allDemoApps, setAllDemoApps] = useState(readVisibleApps);
+
+  useEffect(() => {
+    syncDemoStoreWithServer();
+    const onFocus = () => syncDemoStoreWithServer();
+    window.addEventListener("focus", onFocus);
+    const unsub = subscribeDemoStoreChange(() => {
+      setAllDemoApps(readVisibleApps());
+    });
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      unsub();
+    };
+  }, []);
+
+  // Only show applications that reached 100% profile completion (plus legacy seed records).
+  const applications = useMemo(() => allDemoApps.filter(isAppVisibleToAdmin), [allDemoApps]);
+  const pendingProfileCount = useMemo(
+    () => allDemoApps.filter((a) => !isAppVisibleToAdmin(a)).length,
+    [allDemoApps]
   );
 
   // Preserved filters
@@ -92,7 +119,14 @@ export default function ApplicationsPage() {
   const [receiptApp, setReceiptApp] = useState(null);
   const [formPreviewApp, setFormPreviewApp] = useState(null);
   const [formModal, setFormModal] = useState(null); // { mode: 'create' | 'edit', data }
-  const [toast, setToast] = useState("");
+  const [toast, setToast] = useState(() => location.state?.toast || "");
+
+  useEffect(() => {
+    if (location.state?.toast) {
+      setToast(location.state.toast);
+      navigate(location.pathname + location.search, { replace: true, state: null });
+    }
+  }, [location.state?.toast, location.pathname, location.search, navigate]);
 
   const selectedApp = useMemo(
     () => applications.find((a) => a.id === selectedAppId) || null,
@@ -144,30 +178,27 @@ export default function ApplicationsPage() {
   }
 
   function toggleDocumentVerified(appId, docId) {
-    setApplications((prev) =>
-      prev.map((app) => {
-        if (app.id !== appId) return app;
-        const nextDocs = app.documents.map((d) =>
-          d.id === docId ? { ...d, verified: !d.verified, status: !d.verified ? "Verified" : "Under review" } : d
-        );
-        const allVerified = nextDocs.every((d) => d.verified);
-        const nextStatus = app.status === "REGISTERED" && allVerified ? "UNDER_REVIEW" : app.status;
-        return {
-          ...app,
-          status: nextStatus,
-          documents: nextDocs,
-          history: [
-            {
-              date: new Date().toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }),
-              action: "Document Status Updated",
-              by: "School Admin",
-              note: allVerified ? "All documents verified" : "Checklist updated",
-            },
-            ...app.history,
-          ],
-        };
-      })
+    const target = allDemoApps.find((a) => a.id === appId);
+    if (!target) return;
+    const nextDocs = target.documents.map((d) =>
+      d.id === docId ? { ...d, verified: !d.verified, status: !d.verified ? "Verified" : "Under review" } : d
     );
+    const allVerified = nextDocs.every((d) => d.verified);
+    const nextStatus = target.status === "REGISTERED" && allVerified ? "UNDER_REVIEW" : target.status;
+    updateDemoApplication(appId, {
+      status: nextStatus,
+      documents: nextDocs,
+      history: [
+        {
+          date: new Date().toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }),
+          action: "Document Status Updated",
+          by: "School Admin",
+          note: allVerified ? "All documents verified" : "Checklist updated",
+        },
+        ...target.history,
+      ],
+    });
+    setAllDemoApps(readVisibleApps());
     setToast("Document verification status updated.");
   }
 
@@ -181,25 +212,19 @@ export default function ApplicationsPage() {
     e.preventDefault();
     if (!decisionModalApp) return;
     const labelMap = { APPROVED: "Approved by Principal", WAITLISTED: "Moved to Waiting List", REJECTED: "Application Rejected" };
-    setApplications((prev) =>
-      prev.map((app) =>
-        app.id === decisionModalApp.id
-          ? {
-              ...app,
-              status: decisionType,
-              history: [
-                {
-                  date: new Date().toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }),
-                  action: labelMap[decisionType],
-                  by: "Principal",
-                  note: decisionRemarks.trim() || "Decision recorded",
-                },
-                ...app.history,
-              ],
-            }
-          : app
-      )
-    );
+    updateDemoApplication(decisionModalApp.id, {
+      status: decisionType,
+      history: [
+        {
+          date: new Date().toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }),
+          action: labelMap[decisionType],
+          by: "Principal",
+          note: decisionRemarks.trim() || "Decision recorded",
+        },
+        ...decisionModalApp.history,
+      ],
+    });
+    setAllDemoApps(readVisibleApps());
     setToast(`${decisionModalApp.applicantName} marked as ${STATUS_META[decisionType]?.label}.`);
     setDecisionModalApp(null);
   }
@@ -242,7 +267,14 @@ export default function ApplicationsPage() {
       ],
     };
 
-    setApplications((prev) => prev.map((a) => (a.id === feeModalApp.id ? updatedApp : a)));
+    updateDemoApplication(feeModalApp.id, {
+      status: updatedApp.status,
+      sectionName: updatedApp.sectionName,
+      admissionNo: updatedApp.admissionNo,
+      fees: updatedApp.fees,
+      history: updatedApp.history,
+    });
+    setAllDemoApps(readVisibleApps());
     setFeeModalApp(null);
     setReceiptApp(updatedApp);
     setToast(`Receipt ${receiptNo} generated.`);
@@ -290,80 +322,68 @@ export default function ApplicationsPage() {
     e.preventDefault();
     if (!formModal) return;
     if (formModal.mode === "edit") {
-      setApplications((prev) =>
-        prev.map((a) =>
-          a.id === formModal.id
-            ? {
-                ...a,
-                applicantName: formModal.applicantName,
-                className: formModal.className,
-                dob: formModal.dob,
-                gender: formModal.gender,
-                guardianName: formModal.guardianName,
-                motherName: formModal.motherName,
-                mobile: formModal.mobile,
-                email: formModal.email,
-                address: formModal.address,
-              }
-            : a
-        )
-      );
-      setToast("Application details updated.");
-    } else {
-      const nextNum = String(applications.length + 1).padStart(3, "0");
-      const newApp = {
-        id: `app-${Date.now()}`,
-        applicationNo: `APP-2026-${nextNum}`,
+      updateDemoApplication(formModal.id, {
         applicantName: formModal.applicantName,
-        dob: formModal.dob || "2020-01-15",
-        gender: formModal.gender,
         className: formModal.className,
-        sectionName: "",
-        academicYear: "2026-2027",
-        applicationDate: new Date().toISOString().slice(0, 10),
-        status: "REGISTERED",
+        dob: formModal.dob,
+        gender: formModal.gender,
         guardianName: formModal.guardianName,
         motherName: formModal.motherName,
-        relationship: "Father",
         mobile: formModal.mobile,
         email: formModal.email,
         address: formModal.address,
-        previousSchool: "—",
-        documents: [
-          { id: `nd1-${Date.now()}`, name: "Student Photo", type: "JPG", fileName: "student_photo.jpg", verified: false, status: "Under review" },
-          { id: `nd2-${Date.now()}`, name: "Birth Certificate", type: "PDF", fileName: "birth_cert.pdf", verified: false, status: "Under review" },
-          { id: `nd3-${Date.now()}`, name: "Father Photo", type: "JPG", fileName: "father_photo.jpg", verified: false, status: "Under review" },
-          { id: `nd4-${Date.now()}`, name: "Mother Photo", type: "JPG", fileName: "mother_photo.jpg", verified: false, status: "Under review" },
-        ],
-        fees: { formFee: 500, formFeePaid: true, admissionFee: 18500, paidAmount: 0, receiptNo: "" },
-        history: [{ date: "Just now", action: "Application Registered", by: "School Admin", note: "Form fee ₹500 recorded" }],
-      };
-      setApplications((prev) => [newApp, ...prev]);
-      setToast(`${newApp.applicationNo} registered.`);
+      });
+      setAllDemoApps(readVisibleApps());
+      setToast("Application details updated.");
+    } else {
+      navigate("/register-student?from=workspace");
     }
     setFormModal(null);
   }
 
   function renderQuickAction(app) {
-    if (app.status === "REGISTERED") {
+    const hasRejectedDocs = (app.documents || []).some(
+      (d) => String(d.status || "").toLowerCase() === "rejected"
+    );
+    if (app.status === "REGISTERED" || app.status === "UNDER_REVIEW") {
+      if (hasRejectedDocs) {
+        return (
+          <Button
+            size="sm"
+            variant="soft"
+            icon={<FileCheck2 size={14} />}
+            onClick={() => navigate(`/workspace/verify/${encodeURIComponent(app.id)}?mode=view`)}
+          >
+            View Documents
+          </Button>
+        );
+      }
       return (
-        <Button size="sm" variant="soft" icon={<FileCheck2 size={14} />} onClick={() => openDrawer(app, "documents")}>
-          Verify Documents
-        </Button>
-      );
-    }
-    if (app.status === "UNDER_REVIEW") {
-      return (
-        <Button size="sm" variant="primary" icon={<ClipboardCheck size={14} />} onClick={() => openDecisionModal(app, "APPROVED")}>
-          Approve / Reject
+        <Button
+          size="sm"
+          variant="primary"
+          icon={<FileCheck2 size={14} />}
+          onClick={() => navigate(`/workspace/verify/${encodeURIComponent(app.id)}?mode=verify`)}
+        >
+          Verify &amp; Approve
         </Button>
       );
     }
     if (app.status === "APPROVED") {
       return (
-        <Button size="sm" variant="primary" icon={<IndianRupee size={14} />} onClick={() => openFeeModal(app)}>
-          Collect Fee
-        </Button>
+        <>
+          <Button size="sm" variant="primary" icon={<IndianRupee size={14} />} onClick={() => openFeeModal(app)}>
+            Collect Fee
+          </Button>
+          <Button
+            size="sm"
+            variant="soft"
+            icon={<FileCheck2 size={14} />}
+            onClick={() => navigate(`/workspace/verify/${encodeURIComponent(app.id)}?mode=view`)}
+          >
+            View Documents
+          </Button>
+        </>
       );
     }
     if (app.status === "WAITLISTED") {
@@ -375,9 +395,19 @@ export default function ApplicationsPage() {
     }
     if (app.status === "CONFIRMED") {
       return (
-        <Button size="sm" variant="soft" icon={<Printer size={14} />} onClick={() => setReceiptApp(app)}>
-          Print Receipt
-        </Button>
+        <>
+          <Button size="sm" variant="soft" icon={<Printer size={14} />} onClick={() => setReceiptApp(app)}>
+            Print Receipt
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<FileCheck2 size={14} />}
+            onClick={() => navigate(`/workspace/verify/${encodeURIComponent(app.id)}?mode=view`)}
+          >
+            View Documents
+          </Button>
+        </>
       );
     }
     return null;
@@ -401,9 +431,16 @@ export default function ApplicationsPage() {
 
       {/* Page Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", color: "var(--text-primary)" }}>
-          Admission Applications
-        </h1>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", color: "var(--text-primary)" }}>
+            Admission Applications
+          </h1>
+          {pendingProfileCount > 0 && (
+            <StatusBadge tone="amber">
+              {pendingProfileCount} student{pendingProfileCount === 1 ? "" : "s"} completing profile
+            </StatusBadge>
+          )}
+        </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Button variant="secondary" size="sm" icon={<Download size={14} />} onClick={handleExportCsv}>
             Export
@@ -594,11 +631,24 @@ export default function ApplicationsPage() {
                         </div>
                       </td>
                       <td style={{ padding: "12px", whiteSpace: "nowrap" }}>
-                        <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>
+                        {(app.status === "REGISTERED" || app.status === "UNDER_REVIEW") &&
+                        (app.documents || []).some((d) => String(d.status || "").toLowerCase() === "rejected") ? (
+                          <StatusBadge tone="red">Awaiting Re-upload</StatusBadge>
+                        ) : (
+                          <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>
+                        )}
                       </td>
                       <td style={{ padding: "12px", whiteSpace: "nowrap" }}>
                         <div style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
                           {renderQuickAction(app)}
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={<Edit3 size={13} />}
+                            onClick={() => window.open(`/workspace/edit-student/${encodeURIComponent(app.id)}`, "_blank")}
+                          >
+                            Edit Student
+                          </Button>
                           <Button
                             size="sm"
                             variant="ghost"
@@ -606,15 +656,6 @@ export default function ApplicationsPage() {
                             onClick={() => window.open(`/application-form/${encodeURIComponent(app.id)}`, "_blank")}
                             icon={<Eye size={14} />}
                           />
-                          <Button size="sm" variant="ghost" title="Edit Form" onClick={() => openNewOrEditForm("edit", app)} icon={<Edit3 size={14} />} />
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            title="Print Application"
-                            onClick={() => window.open(`/application-form/${encodeURIComponent(app.id)}`, "_blank")}
-                            icon={<FileText size={14} />}
-                          />
-                          <Button size="sm" variant="ghost" title="View Documents" onClick={() => openDrawer(app, "documents")} icon={<FileCheck2 size={14} />} />
                           <Button size="sm" variant="ghost" title="Application History" onClick={() => openDrawer(app, "history")} icon={<History size={14} />} />
                         </div>
                       </td>

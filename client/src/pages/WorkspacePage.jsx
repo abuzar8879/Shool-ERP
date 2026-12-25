@@ -35,8 +35,10 @@ const SchoolBranchesPage = lazy(() => import("./SchoolBranchesPage.jsx"));
 const AcademicYearsPage = lazy(() => import("./AcademicYearsPage.jsx"));
 const EnquiriesPage = lazy(() => import("./EnquiriesPage.jsx"));
 const AdmissionSettingsPage = lazy(() => import("./AdmissionSettingsPage.jsx"));
+const ApplicationFormViewPage = lazy(() => import("./ApplicationFormViewPage.jsx"));
+const AdminEditStudentPage = lazy(() => import("./AdminEditStudentPage.jsx"));
 
-const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "parent-access", "academic-years", "classes", "schools", "settings"]);
+const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings"]);
 
 function Field({ label, hint, children }) {
   return (
@@ -231,10 +233,11 @@ export default function WorkspacePage({
   logout,
 }) {
   const { confirm } = useDialog();
-  const { section: routeSection } = useParams();
+  const { section: routeSection, itemId: routeItemId } = useParams();
   const navigate = useNavigate();
 
   const section = VALID_SECTIONS.has(routeSection) ? routeSection : "dashboard";
+  const activeNavSection = section === "verify" || section === "edit-student" ? "applications" : section;
   const setSection = (nextSection) => {
     const target = VALID_SECTIONS.has(nextSection) ? nextSection : "dashboard";
     navigate(`/workspace/${target}`);
@@ -458,7 +461,7 @@ export default function WorkspacePage({
   return (
     <AppShell
       navGroups={navGroups}
-      activeSection={section}
+      activeSection={activeNavSection}
       onSelectSection={setSection}
       activeSchool={headerSchool}
       schools={schools}
@@ -474,7 +477,7 @@ export default function WorkspacePage({
       onLogout={logout}
     >
       <div key={section}>
-        {!["applications", "dashboard", "schools", "academic-years", "enquiries", "settings"].includes(section) && (
+        {!["applications", "verify", "edit-student", "dashboard", "schools", "academic-years", "enquiries", "settings"].includes(section) && (
           <div className="page-heading" style={{ marginBottom: 22 }}>
             <div>
               <h1>
@@ -526,6 +529,14 @@ export default function WorkspacePage({
         ) : section === "applications" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}>
             <ApplicationsPage />
+          </Suspense>
+        ) : section === "verify" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <ApplicationFormViewPage inWorkspace routeApplicationId={routeItemId || ""} />
+          </Suspense>
+        ) : section === "edit-student" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <AdminEditStudentPage applicationId={routeItemId || ""} />
           </Suspense>
         ) : section === "schools" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}>
