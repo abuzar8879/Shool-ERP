@@ -7,6 +7,10 @@ import { prisma as defaultPrisma } from "./db.js";
 import { registerAdmissionRoutes } from "./routes/admissions.js";
 import { registerOperationRoutes } from "./routes/operations.js";
 import { registerAssessmentRoutes } from "./routes/assessments.js";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
 
 const accountSchema = z.object({
   username: z.string().trim().min(3).max(100),
@@ -269,7 +273,24 @@ export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.
 
   registerAdmissionRoutes(app, prisma);
   registerOperationRoutes(app, prisma);
+
+  //this block for server 
   registerAssessmentRoutes(app, prisma);
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const clientDistDir = path.resolve(__dirname, "../../client/dist");
+
+if (fs.existsSync(path.join(clientDistDir, "index.html"))) {
+  app.use(express.static(clientDistDir));
+  app.get(/^(?!\/api).*/, (req, res, next) => {
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
+    res.sendFile(path.join(clientDistDir, "index.html"));
+  });
+}
+
+// till here   
+
+  
 
   app.use((error, _req, res, _next) => {
     if (res.headersSent) return;
