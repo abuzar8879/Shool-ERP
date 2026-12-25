@@ -791,21 +791,13 @@ export default function StudentRegistrationPage({ fromWorkspace = false, fromPar
         <section className="ps-card" style={{ padding: 0, overflow: "hidden" }}>
           {sectionHeader("s3", 3, "Registration Fee")}
           {openSections.s3 && (
-            <div style={{ padding: 18, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 14, alignItems: "center" }}>
+            <div style={{ padding: 18 }}>
               <div>
                 <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>Registration Form Fee</div>
                 <strong style={{ fontSize: 22, color: "var(--primary)" }}>₹{registrationFee}</strong>
                 <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
                   {registrationFee === 0 ? "No registration fee required for this class" : "Non-refundable Registration Form Fee"}
                 </div>
-              </div>
-              <div>
-                <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>Payment Step</div>
-                <strong>{registrationFee === 0 ? "Direct Registration (₹0)" : "Collected before submission"}</strong>
-              </div>
-              <div>
-                <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>Admission Fee (Separate · After Approval)</div>
-                <strong>₹{(feeConfig.admissionFee || 18500).toLocaleString("en-IN")}</strong>
               </div>
             </div>
           )}
@@ -814,6 +806,9 @@ export default function StudentRegistrationPage({ fromWorkspace = false, fromPar
         <StickyActionBar
           left={<span style={{ fontSize: 13.5, fontWeight: 600 }}>Registration Fee: ₹{registrationFee} · {completedCount}/3 sections complete</span>}
         >
+          <Button variant="secondary" onClick={() => navigate("/login")}>
+            Login
+          </Button>
           <Button variant="primary" icon={<CheckCircle2 size={15} />} onClick={handleSubmitOrProceed}>
             {registrationFee > 0 ? `Proceed to Payment (₹${registrationFee})` : "Register"}
           </Button>

@@ -35,6 +35,12 @@ export const WORKSPACE_NAV_GROUPS = [
         roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
       },
       {
+        id: "add-student",
+        label: "Add Student",
+        icon: "UserPlus",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
         id: "parent-access",
         label: "Parent Accounts",
         icon: "UserCheck",

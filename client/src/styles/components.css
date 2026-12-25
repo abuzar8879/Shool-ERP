@@ -236,7 +236,14 @@
 }
 
 /* Responsive Layout Helpers for AppShell */
-.ps-desktop-sidebar { display: block; }
+.ps-desktop-sidebar {
+  display: block;
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  flex: 0 0 auto;
+  height: 100vh;
+}
 .ps-mobile-menu-btn { display: none; }
 .ps-desktop-toggle-btn { display: inline-flex; }
 

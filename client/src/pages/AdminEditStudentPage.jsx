@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -39,15 +39,16 @@ function getSettingsForApp(app) {
   );
 }
 
-export default function AdminEditStudentPage({ applicationId = "" }) {
+export default function AdminEditStudentPage({ applicationId = "", initialTab = "personal", onOfflineAddComplete }) {
   const navigate = useNavigate();
   const [application, setApplication] = useState(
     () => getDemoApplicationById(applicationId) || MOCK_APPLICATIONS[0]
   );
-  const [activeTab, setActiveTab] = useState("personal"); // "personal" | "documents"
+  const [activeTab, setActiveTab] = useState(initialTab); // "personal" | "documents"
   const [toast, setToast] = useState("");
   const [toastTone, setToastTone] = useState("success");
   const [previewItem, setPreviewItem] = useState(null);
+  const completionCalled = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -145,6 +146,11 @@ export default function AdminEditStudentPage({ applicationId = "" }) {
     if (updated) {
       setApplication(updated);
       showToast(`${doc.name} updated successfully.`);
+      if (onOfflineAddComplete) {
+        const required = nextDocs.filter((item) => item.required !== false);
+        const complete = required.every((item) => Boolean(item.dataUrl) || (Boolean(item.fileName) && !["not uploaded", "not uploaded yet", "—"].includes(String(item.fileName).toLowerCase())));
+        if (complete) completeOfflineAdd(nextDocs);
+      }
     }
   }
 
@@ -297,6 +303,19 @@ export default function AdminEditStudentPage({ applicationId = "" }) {
     });
     return [...map.values()];
   }, [application, settings]);
+
+  function completeOfflineAdd(sourceDocs = documentList) {
+    if (!onOfflineAddComplete || completionCalled.current) return;
+    const required = sourceDocs.filter((item) => item.required);
+    const complete = required.every((item) => Boolean(item.dataUrl) || (Boolean(item.fileName) && !["not uploaded", "not uploaded yet", "—"].includes(String(item.fileName).toLowerCase())));
+    if (!complete) {
+      showToast("Upload every required document before finishing.", "error");
+      return;
+    }
+    completionCalled.current = true;
+    updateDemoApplication(application.id, { documentsCompleted: true, submittedForVerification: true });
+    window.setTimeout(() => onOfflineAddComplete(), 250);
+  }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -543,6 +562,7 @@ export default function AdminEditStudentPage({ applicationId = "" }) {
               </table>
             </div>
           </section>
+          {onOfflineAddComplete && <div style={{ display: "flex", justifyContent: "flex-end" }}><Button onClick={() => completeOfflineAdd()}>Finish adding student</Button></div>}
         </div>
       )}
 

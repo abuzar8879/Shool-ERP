@@ -24,6 +24,7 @@ const SuperAdminPage = lazy(() => import("./pages/SuperAdminPage.jsx"));
 const ForcePasswordChange = lazy(() => import("./pages/SuperAdminPage.jsx").then((m) => ({ default: m.ForcePasswordChange })));
 const ApplicationFormViewPage = lazy(() => import("./pages/ApplicationFormViewPage.jsx"));
 const StudentRegistrationPage = lazy(() => import("./pages/StudentRegistrationPage.jsx"));
+const OfflineAddStudentPage = lazy(() => import("./pages/OfflineAddStudentPage.jsx"));
 
 function Field({ label, hint, children }) {
   return (
@@ -262,9 +263,10 @@ function App() {
   }
   if (location.pathname === "/register-student" || location.pathname.startsWith("/apply/")) {
     const fromParam = new URLSearchParams(location.search).get("from");
+    const offlineAdmin = new URLSearchParams(location.search).get("offline") === "1";
     return (
       <Suspense fallback={PageLoader}>
-        <StudentRegistrationPage fromWorkspace={fromParam === "workspace"} fromParent={fromParam === "parent"} />
+        {offlineAdmin ? <OfflineAddStudentPage /> : <StudentRegistrationPage fromWorkspace={fromParam === "workspace"} fromParent={fromParam === "parent"} />}
       </Suspense>
     );
   }

@@ -345,72 +345,41 @@ export default function ApplicationsPage() {
     const hasRejectedDocs = (app.documents || []).some(
       (d) => String(d.status || "").toLowerCase() === "rejected"
     );
-    if (app.status === "REGISTERED" || app.status === "UNDER_REVIEW") {
-      if (hasRejectedDocs) {
-        return (
+    const canVerify =
+      (app.status === "REGISTERED" || app.status === "UNDER_REVIEW") && !hasRejectedDocs;
+
+    return (
+      <>
+        {canVerify && (
           <Button
             size="sm"
-            variant="soft"
+            variant="primary"
             icon={<FileCheck2 size={14} />}
-            onClick={() => navigate(`/workspace/verify/${encodeURIComponent(app.id)}?mode=view`)}
+            onClick={() => navigate(`/workspace/verify/${encodeURIComponent(app.id)}?mode=verify`)}
           >
-            View Documents
+            Verify &amp; Approve
           </Button>
-        );
-      }
-      return (
+        )}
         <Button
           size="sm"
-          variant="primary"
+          variant="soft"
           icon={<FileCheck2 size={14} />}
-          onClick={() => navigate(`/workspace/verify/${encodeURIComponent(app.id)}?mode=verify`)}
+          onClick={() => navigate(`/workspace/verify/${encodeURIComponent(app.id)}?mode=view`)}
         >
-          Verify &amp; Approve
+          View Documents
         </Button>
-      );
-    }
-    if (app.status === "APPROVED") {
-      return (
-        <>
-          <Button size="sm" variant="primary" icon={<IndianRupee size={14} />} onClick={() => openFeeModal(app)}>
-            Collect Fee
+        {app.status === "WAITLISTED" && (
+          <Button size="sm" variant="soft" icon={<ListChecks size={14} />} onClick={() => openDecisionModal(app, "APPROVED")}>
+            Review Waiting List
           </Button>
-          <Button
-            size="sm"
-            variant="soft"
-            icon={<FileCheck2 size={14} />}
-            onClick={() => navigate(`/workspace/verify/${encodeURIComponent(app.id)}?mode=view`)}
-          >
-            View Documents
-          </Button>
-        </>
-      );
-    }
-    if (app.status === "WAITLISTED") {
-      return (
-        <Button size="sm" variant="soft" icon={<ListChecks size={14} />} onClick={() => openDecisionModal(app, "APPROVED")}>
-          Review Waiting List
-        </Button>
-      );
-    }
-    if (app.status === "CONFIRMED") {
-      return (
-        <>
+        )}
+        {app.status === "CONFIRMED" && (
           <Button size="sm" variant="soft" icon={<Printer size={14} />} onClick={() => setReceiptApp(app)}>
             Print Receipt
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={<FileCheck2 size={14} />}
-            onClick={() => navigate(`/workspace/verify/${encodeURIComponent(app.id)}?mode=view`)}
-          >
-            View Documents
-          </Button>
-        </>
-      );
-    }
-    return null;
+        )}
+      </>
+    );
   }
 
   const tabs = [
@@ -639,24 +608,33 @@ export default function ApplicationsPage() {
                         )}
                       </td>
                       <td style={{ padding: "12px", whiteSpace: "nowrap" }}>
-                        <div style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                          {renderQuickAction(app)}
+                        <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                           <Button
                             size="sm"
                             variant="secondary"
-                            icon={<Edit3 size={13} />}
-                            onClick={() => window.open(`/workspace/edit-student/${encodeURIComponent(app.id)}`, "_blank")}
+                            title="View Application"
+                            icon={<Eye size={13} />}
+                            onClick={() => window.open(`/application-form/${encodeURIComponent(app.id)}`, "_blank")}
                           >
-                            Edit Student
+                            View Application
                           </Button>
                           <Button
                             size="sm"
+                            variant="secondary"
+                            title="Edit Profile"
+                            icon={<Edit3 size={13} />}
+                            onClick={() => window.open(`/workspace/edit-student/${encodeURIComponent(app.id)}`, "_blank")}
+                          >
+                            Edit Profile
+                          </Button>
+                          {renderQuickAction(app)}
+                          <Button
+                            size="sm"
                             variant="ghost"
-                            title="View Application"
-                            onClick={() => window.open(`/application-form/${encodeURIComponent(app.id)}`, "_blank")}
-                            icon={<Eye size={14} />}
+                            title="Application History"
+                            onClick={() => openDrawer(app, "history")}
+                            icon={<History size={14} />}
                           />
-                          <Button size="sm" variant="ghost" title="Application History" onClick={() => openDrawer(app, "history")} icon={<History size={14} />} />
                         </div>
                       </td>
                     </tr>
@@ -821,15 +799,11 @@ export default function ApplicationsPage() {
                   <strong>Balance Due</strong>
                   <strong>{formatINR(Math.max(0, selectedApp.fees.admissionFee - selectedApp.fees.paidAmount))}</strong>
                 </div>
-                {selectedApp.fees.receiptNo ? (
+                {selectedApp.fees.receiptNo && (
                   <Button variant="soft" icon={<Printer size={14} />} onClick={() => setReceiptApp(selectedApp)}>
                     View / Print Receipt ({selectedApp.fees.receiptNo})
                   </Button>
-                ) : selectedApp.status === "APPROVED" ? (
-                  <Button variant="primary" icon={<IndianRupee size={14} />} onClick={() => openFeeModal(selectedApp)}>
-                    Collect Admission Fee
-                  </Button>
-                ) : null}
+                )}
               </div>
             )}
 

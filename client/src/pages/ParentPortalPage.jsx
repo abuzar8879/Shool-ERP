@@ -139,37 +139,11 @@ function getReceiptsForApp(app) {
 }
 
 function computeProgressSteps(app) {
-  const settings = getSettingsForApp(app);
-  const docs = getDocumentRequirementsForApp(app);
-  const requiredDocs = docs.filter((d) => d.required);
-  const allRequiredVerified = requiredDocs.length === 0 || requiredDocs.every((d) => d.verified);
-  const assessmentApplicable = Boolean(
-    app?.assessment?.examEnabled ?? settings?.entranceExamEnabled
-  ) || Boolean(
-    app?.assessment?.interviewEnabled ?? settings?.interviewEnabled
-  );
-  const feeApplicable = Number(app?.fees?.admissionFee ?? settings?.admissionFee ?? 0) > 0;
-  const status = String(app?.status || "REGISTERED").toUpperCase();
-  const isConfirmed = status === "CONFIRMED";
-  const isApproved = status === "APPROVED" || isConfirmed;
-  const isFeePaid = Number(app?.fees?.paidAmount || 0) > 0 || isConfirmed;
-
+  const completion = computeProfileCompletion(app);
   const steps = [
     { key: "reg", label: "Registration", done: true },
-    { key: "docs", label: "Documents", done: allRequiredVerified || isConfirmed },
+    { key: "docs", label: "Documents", done: Boolean(completion.documentsCompleted) || String(app?.status || "").toUpperCase() === "CONFIRMED" },
   ];
-  if (assessmentApplicable) {
-    steps.push({
-      key: "assess",
-      label: "Assessment",
-      done: isApproved || (app?.assessment?.decision === "Approved"),
-    });
-  }
-  steps.push({ key: "approve", label: "Approval", done: isApproved });
-  if (feeApplicable) {
-    steps.push({ key: "fee", label: "Fee Payment", done: isFeePaid });
-  }
-  steps.push({ key: "confirm", label: "Confirmed", done: isConfirmed });
 
   let assignedCurrent = false;
   return steps.map((step) => {
@@ -491,7 +465,7 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
     {
       id: "main",
       label: "MAIN",
-      items: [{ id: "applications", label: isStudentMode ? "Student Dashboard" : "My Applications", Icon: LayoutDashboard }],
+      items: [{ id: "applications", label: isStudentMode ? "Dashboard" : "My Applications", Icon: LayoutDashboard }],
     },
     {
       id: "admissions",
@@ -635,36 +609,6 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
             </div>
           ))}
 
-          {/* Divider + Register Another Child */}
-          <div style={{ marginTop: 8, paddingTop: 10, borderTop: "1px solid var(--sidebar-border)" }}>
-            <button
-              type="button"
-              onClick={() => {
-                setMobileOpen(false);
-                navigate("/register-student?from=parent");
-              }}
-              title={isCollapsed ? "Register Another Child" : undefined}
-              style={{
-                width: "100%",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: isCollapsed ? "center" : "flex-start",
-                gap: 9,
-                padding: isCollapsed ? "10px" : "9px 11px",
-                borderRadius: 9,
-                border: "1px solid rgba(255,255,255,0.22)",
-                background: "rgba(255,255,255,0.08)",
-                color: "#ffffff",
-                fontSize: 13.5,
-                fontWeight: 600,
-                cursor: "pointer",
-                textAlign: "left",
-              }}
-            >
-              <UserPlus size={17} style={{ flexShrink: 0 }} />
-              {!isCollapsed && <span>Register Another Child</span>}
-            </button>
-          </div>
         </nav>
 
         {/* Bottom Parent Profile & Logout */}
@@ -1163,40 +1107,27 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
                         </div>
                       </div>
 
-                      {/* Direct Actions */}
-                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                        {!completion.profileCompleted && (
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            icon={<Edit3 size={13} />}
-                            onClick={() => {
-                              setSelectedAppId(app.id);
-                              setActiveTab("edit-profile");
-                            }}
-                          >
-                            Edit Profile
-                          </Button>
-                        )}
-                        {completion.profileCompleted && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            icon={<Edit3 size={13} />}
-                            onClick={() => {
-                              setSelectedAppId(app.id);
-                              setActiveTab("edit-profile");
-                            }}
-                          >
-                            Edit Profile
-                          </Button>
-                        )}
+                      {/* Direct Actions (Stacked Vertically for Mobile & Desktop) */}
+                      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                        <Button
+                          size="sm"
+                          variant={completion.profileCompleted ? "secondary" : "primary"}
+                          icon={<Edit3 size={14} />}
+                          style={{ width: "100%", justifyContent: "flex-start" }}
+                          onClick={() => {
+                            setSelectedAppId(app.id);
+                            setActiveTab("edit-profile");
+                          }}
+                        >
+                          Edit Profile
+                        </Button>
                         <Button
                           size="sm"
                           variant={completion.profileCompleted && !completion.documentsCompleted ? "primary" : "soft"}
                           disabled={!completion.profileCompleted}
                           title={!completion.profileCompleted ? "Complete Edit Profile first" : undefined}
-                          icon={isConfirmedAndVerified ? <FileCheck2 size={13} /> : <Upload size={13} />}
+                          icon={isConfirmedAndVerified ? <FileCheck2 size={14} /> : <Upload size={14} />}
+                          style={{ width: "100%", justifyContent: "flex-start" }}
                           onClick={() => {
                             if (!completion.profileCompleted) return;
                             setSelectedAppId(app.id);
@@ -1214,7 +1145,8 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
                               ? "Complete Edit Profile and Documents (100%) to view Application Form"
                               : undefined
                           }
-                          icon={<Eye size={13} />}
+                          icon={<Eye size={14} />}
+                          style={{ width: "100%", justifyContent: "flex-start" }}
                           onClick={() => {
                             if (!(completion.profileCompleted && completion.documentsCompleted)) return;
                             setSelectedAppId(app.id);
@@ -1228,7 +1160,8 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
                           <Button
                             size="sm"
                             variant="primary"
-                            icon={<Edit3 size={13} />}
+                            icon={<Edit3 size={14} />}
+                            style={{ width: "100%", justifyContent: "flex-start" }}
                             onClick={() => openCorrection(app)}
                           >
                             Correct Application
@@ -1237,8 +1170,9 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
                         {receipts.length > 0 && (
                           <Button
                             size="sm"
-                            variant="ghost"
-                            icon={<Receipt size={13} />}
+                            variant="secondary"
+                            icon={<Receipt size={14} />}
+                            style={{ width: "100%", justifyContent: "flex-start" }}
                             onClick={() => {
                               setSelectedAppId(app.id);
                               setActiveTab("receipts");

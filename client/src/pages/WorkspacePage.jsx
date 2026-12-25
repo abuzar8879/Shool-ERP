@@ -37,8 +37,9 @@ const EnquiriesPage = lazy(() => import("./EnquiriesPage.jsx"));
 const AdmissionSettingsPage = lazy(() => import("./AdmissionSettingsPage.jsx"));
 const ApplicationFormViewPage = lazy(() => import("./ApplicationFormViewPage.jsx"));
 const AdminEditStudentPage = lazy(() => import("./AdminEditStudentPage.jsx"));
+const OfflineAddStudentPage = lazy(() => import("./OfflineAddStudentPage.jsx"));
 
-const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings"]);
+const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "add-student", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings"]);
 
 function Field({ label, hint, children }) {
   return (
@@ -477,7 +478,7 @@ export default function WorkspacePage({
       onLogout={logout}
     >
       <div key={section}>
-        {!["applications", "verify", "edit-student", "dashboard", "schools", "academic-years", "enquiries", "settings"].includes(section) && (
+        {!["applications", "add-student", "verify", "edit-student", "dashboard", "schools", "academic-years", "enquiries", "settings"].includes(section) && (
           <div className="page-heading" style={{ marginBottom: 22 }}>
             <div>
               <h1>
@@ -529,6 +530,10 @@ export default function WorkspacePage({
         ) : section === "applications" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}>
             <ApplicationsPage />
+          </Suspense>
+        ) : section === "add-student" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <OfflineAddStudentPage />
           </Suspense>
         ) : section === "verify" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}>
