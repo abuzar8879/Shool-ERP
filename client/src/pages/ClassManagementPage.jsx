@@ -22,8 +22,8 @@ import {
 import {
   MOCK_ACADEMIC_YEARS,
   MOCK_BRANCHES,
-  MOCK_CLASSES,
 } from "../data/mockDemoData.js";
+import { getClassCapacityData, saveClassCapacityData } from "../data/classCapacityStore.js";
 
 function generateRows(count, defaultCap, existing = []) {
   const safeCount = Math.max(1, Math.min(26, Number(count) || 1));
@@ -68,8 +68,11 @@ export default function ClassManagementPage({ years = [], activeYearId = "", bra
   const [formOpen, setFormOpen] = useState(false);
 
   const [existingClasses, setExistingClasses] = useState(() =>
-    MOCK_CLASSES.map((c) => ({ ...c, sections: c.sections.map((s) => ({ ...s })) }))
+    getClassCapacityData()
   );
+  useEffect(() => {
+    saveClassCapacityData(existingClasses);
+  }, [existingClasses]);
 
   // Form fields (2 default sections A & B, 60 seats each = 120 total)
   const [editingClassId, setEditingClassId] = useState(null);

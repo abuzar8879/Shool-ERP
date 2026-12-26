@@ -42,8 +42,10 @@ const AdmissionSettingsPage = lazy(() => import("./AdmissionSettingsPage.jsx"));
 const ApplicationFormViewPage = lazy(() => import("./ApplicationFormViewPage.jsx"));
 const AdminEditStudentPage = lazy(() => import("./AdminEditStudentPage.jsx"));
 const OfflineAddStudentPage = lazy(() => import("./OfflineAddStudentPage.jsx"));
+const SeatAvailabilityPage = lazy(() => import("./SeatAvailabilityPage.jsx"));
+const BulkStudentImportPage = lazy(() => import("./BulkStudentImportPage.jsx"));
 
-const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "add-student", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings"]);
+const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings"]);
 
 function Field({ label, hint, children }) {
   return (
@@ -492,7 +494,7 @@ export default function WorkspacePage({
       onLogout={logout}
     >
       <div key={section}>
-        {!["applications", "assessments", "merit-list", "add-student", "verify", "edit-student", "dashboard", "schools", "academic-years", "enquiries", "settings"].includes(section) && (
+        {!["applications", "assessments", "merit-list", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "dashboard", "schools", "academic-years", "enquiries", "settings"].includes(section) && (
           <div className="page-heading" style={{ marginBottom: 22 }}>
             <div>
               <h1>
@@ -556,6 +558,14 @@ export default function WorkspacePage({
         ) : section === "add-student" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}>
             <OfflineAddStudentPage />
+          </Suspense>
+        ) : section === "seat-statistics" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <SeatAvailabilityPage years={visibleHeaderYears} activeYearId={viewedYear?.id || selectedYearId} activeBranchId={activeBranch?.id || activeBranchId} />
+          </Suspense>
+        ) : section === "bulk-import" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <BulkStudentImportPage years={visibleHeaderYears} activeYearId={viewedYear?.id || selectedYearId} activeBranchId={activeBranch?.id || activeBranchId} />
           </Suspense>
         ) : section === "verify" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}>
