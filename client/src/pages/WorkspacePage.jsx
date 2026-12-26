@@ -30,6 +30,8 @@ import { dateInput, money, request } from "../utils/api.js";
 const StageTwo = lazy(() => import("../StageTwo.jsx"));
 const ClassManagementPage = lazy(() => import("./ClassManagementPage.jsx"));
 const ApplicationsPage = lazy(() => import("./ApplicationsPage.jsx"));
+const AssessmentsPage = lazy(() => import("./AssessmentsPage.jsx"));
+const MeritListPage = lazy(() => import("./MeritListPage.jsx"));
 const DashboardPage = lazy(() => import("./DashboardPage.jsx"));
 const SchoolBranchesPage = lazy(() => import("./SchoolBranchesPage.jsx"));
 const AcademicYearsPage = lazy(() => import("./AcademicYearsPage.jsx"));
@@ -41,7 +43,7 @@ const ApplicationFormViewPage = lazy(() => import("./ApplicationFormViewPage.jsx
 const AdminEditStudentPage = lazy(() => import("./AdminEditStudentPage.jsx"));
 const OfflineAddStudentPage = lazy(() => import("./OfflineAddStudentPage.jsx"));
 
-const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "add-student", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings"]);
+const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "add-student", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings"]);
 
 function Field({ label, hint, children }) {
   return (
@@ -490,7 +492,7 @@ export default function WorkspacePage({
       onLogout={logout}
     >
       <div key={section}>
-        {!["applications", "add-student", "verify", "edit-student", "dashboard", "schools", "academic-years", "enquiries", "settings"].includes(section) && (
+        {!["applications", "assessments", "merit-list", "add-student", "verify", "edit-student", "dashboard", "schools", "academic-years", "enquiries", "settings"].includes(section) && (
           <div className="page-heading" style={{ marginBottom: 22 }}>
             <div>
               <h1>
@@ -542,6 +544,14 @@ export default function WorkspacePage({
         ) : section === "applications" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}>
             <ApplicationsPage />
+          </Suspense>
+        ) : section === "assessments" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <AssessmentsPage />
+          </Suspense>
+        ) : section === "merit-list" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <MeritListPage />
           </Suspense>
         ) : section === "add-student" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}>

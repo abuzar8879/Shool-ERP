@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from "react";
 import {
+  Award,
   BarChart3,
   BookOpen,
   Building2,
   Calendar,
   ChevronDown,
+  ClipboardCheck,
   ClipboardList,
   FilePlus2,
   Layers,
@@ -22,9 +24,11 @@ import {
 import { BrandLogo } from "../BrandLogo.jsx";
 
 const ICON_MAP = {
+  Award,
   BarChart3,
   LayoutDashboard,
   Users,
+  ClipboardCheck,
   ClipboardList,
   FilePlus2,
   MessageSquare,

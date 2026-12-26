@@ -55,6 +55,18 @@ export const WORKSPACE_NAV_GROUPS = [
         roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
       },
       {
+        id: "assessments",
+        label: "Admission Test & Interview",
+        icon: "ClipboardCheck",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "merit-list",
+        label: "Merit List & Selection",
+        icon: "Award",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
         id: "add-student",
         label: "Add Student",
         icon: "UserPlus",

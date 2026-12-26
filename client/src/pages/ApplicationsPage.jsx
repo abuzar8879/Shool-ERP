@@ -4,6 +4,7 @@ import {
   Check,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
   Download,
   Edit3,
   Eye,
@@ -16,6 +17,7 @@ import {
   Printer,
   Search,
   UserCheck,
+  Users,
   X,
   XCircle,
 } from "lucide-react";
@@ -414,13 +416,100 @@ export default function ApplicationsPage() {
           <Button variant="secondary" size="sm" icon={<Download size={14} />} onClick={handleExportCsv}>
             Export
           </Button>
-          <Button variant="secondary" size="sm" icon={<Printer size={14} />} onClick={() => window.print()}>
-            Print
-          </Button>
           <Button variant="primary" size="sm" icon={<Plus size={15} />} onClick={() => navigate("/register-student?from=workspace")}>
             New Application
           </Button>
         </div>
+      </div>
+
+      {/* Summary Cards */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+          gap: 12,
+        }}
+      >
+        {[
+          {
+            id: "ALL",
+            label: "Total Applications",
+            value: counts.ALL,
+            bg: "var(--primary-soft)",
+            color: "var(--primary)",
+            border: "var(--primary)",
+            Icon: Users,
+          },
+          {
+            id: "UNDER_REVIEW",
+            label: "Under Review",
+            value: counts.UNDER_REVIEW,
+            bg: "var(--warning-bg)",
+            color: "var(--warning)",
+            border: "var(--warning)",
+            Icon: Clock,
+          },
+          {
+            id: "APPROVED",
+            label: "Approved",
+            value: counts.APPROVED,
+            bg: "var(--indigo-bg)",
+            color: "var(--indigo)",
+            border: "var(--indigo)",
+            Icon: CheckCircle2,
+          },
+          {
+            id: "CONFIRMED",
+            label: "Confirmed",
+            value: counts.CONFIRMED,
+            bg: "var(--success-bg)",
+            color: "var(--success)",
+            border: "var(--success)",
+            Icon: UserCheck,
+          },
+        ].map(({ id, label, value, bg, color, border, Icon }) => {
+          const isSelected = activeTab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              className="ps-kpi-card clickable"
+              onClick={() => {
+                setActiveTab(id);
+                setStatusFilter("");
+              }}
+              style={{
+                cursor: "pointer",
+                padding: "20px 22px",
+                minHeight: 96,
+                alignItems: "center",
+                borderColor: isSelected ? border : "var(--border)",
+                boxShadow: isSelected ? `0 0 0 2px ${bg}, var(--shadow-md)` : "var(--shadow-sm)",
+                background: isSelected ? "#F8FBFF" : "#ffffff",
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 14, color: "var(--text-secondary)", fontWeight: 500 }}>
+                  {label}
+                </div>
+                <div
+                  style={{
+                    fontSize: 32,
+                    fontWeight: 700,
+                    marginTop: 4,
+                    color: "var(--heading)",
+                    lineHeight: 1.15,
+                  }}
+                >
+                  {value}
+                </div>
+              </div>
+              <div className="ps-kpi-icon" style={{ background: bg, color, width: 46, height: 46 }}>
+                <Icon size={22} />
+              </div>
+            </button>
+          );
+        })}
       </div>
 
       {/* Main Card */}
