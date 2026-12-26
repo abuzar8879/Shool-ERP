@@ -304,3 +304,35 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Sleek dark-blended sidebar scrollbar */
+.ps-sidebar-nav {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.ps-sidebar-nav::-webkit-scrollbar {
+  width: 5px;
+}
+
+.ps-sidebar-nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ps-sidebar-nav::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+
+.ps-sidebar-nav:hover {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(184, 202, 226, 0.35) transparent;
+}
+
+.ps-sidebar-nav:hover::-webkit-scrollbar-thumb {
+  background: rgba(184, 202, 226, 0.35);
+}
+
+.ps-sidebar-nav:hover::-webkit-scrollbar-thumb:hover {
+  background: rgba(184, 202, 226, 0.55);
+}

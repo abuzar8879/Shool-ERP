@@ -136,7 +136,7 @@ export function Sidebar({
         </div>
 
         {/* Navigation Groups */}
-        <nav aria-label="Workspace navigation" style={{ flex: 1, padding: "12px 10px", overflowY: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
+        <nav aria-label="Workspace navigation" className="ps-sidebar-nav" style={{ flex: 1, padding: "12px 10px", overflowY: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
           {groups.map((group, groupIndex) => {
             const isOpen = group.collapsible ? openGroups[group.id] !== false : true;
             return (
