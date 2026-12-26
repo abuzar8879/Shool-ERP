@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { AlertCircle, Check, CheckCircle2, Download, FileSpreadsheet, History, Info, Upload, UsersRound } from "lucide-react";
 import * as XLSX from "xlsx";
-import { Button, StatusBadge } from "../components/ui/index.js";
+import { Button, FormField, Select, StatusBadge } from "../components/ui/index.js";
 import { getClassCapacityData } from "../data/classCapacityStore.js";
 import { MOCK_SCHOOL } from "../data/mockDemoData.js";
 import { addDemoApplication, getDemoApplications, getDemoStudentAccounts, registerDemoStudentAccount } from "../data/demoApplicationStore.js";
@@ -12,15 +12,14 @@ const MANDATORY_FIELDS = ["Student First Name", "Student Last Name", "Date of Bi
 const OPTIONAL_FIELDS = ["Student Middle Name", "Student Mobile", "Student Email", "Relationship", "Parent/Guardian Email", "Home Address", "Previous School", "Section"];
 const TEMPLATE_HEADERS = [...MANDATORY_FIELDS, ...OPTIONAL_FIELDS];
 
-const cardStyle = { background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12, padding: 18, boxShadow: "var(--shadow-sm, 0 1px 3px rgba(15,23,42,.04))" };
-const inputStyle = { width: "100%", height: 40, padding: "0 11px", border: "1px solid var(--border)", borderRadius: 8, background: "var(--surface)", color: "var(--text-primary)" };
+const cardStyle = { background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12, padding: "20px 22px", boxShadow: "var(--shadow-sm, 0 1px 3px rgba(15,23,42,.04))" };
 
 function SectionCard({ number, title, description, children, action }) {
   return <section style={cardStyle}>
-    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 14, flexWrap: "wrap", marginBottom: 14 }}>
-      <div style={{ display: "flex", alignItems: "flex-start", gap: 11 }}>
-        <span style={{ width: 29, height: 29, flex: "0 0 29px", display: "grid", placeItems: "center", borderRadius: 9, background: "var(--primary-soft)", color: "var(--primary)", fontSize: 12, fontWeight: 800 }}>{number}</span>
-        <div><h2 style={{ margin: "1px 0 4px", color: "var(--heading)", fontSize: 16 }}>{title}</h2><p style={{ margin: 0, color: "var(--text-secondary)", fontSize: 12, lineHeight: 1.5 }}>{description}</p></div>
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 16 }}>
+      <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+        <span style={{ width: 32, height: 32, flex: "0 0 32px", display: "grid", placeItems: "center", borderRadius: 9, background: "var(--primary-soft)", color: "var(--primary)", fontSize: 12.5, fontWeight: 700 }}>{number}</span>
+        <div><h2 style={{ margin: "0 0 3px", color: "var(--heading)", fontSize: 16, fontWeight: 700 }}>{title}</h2><p style={{ margin: 0, color: "var(--text-secondary)", fontSize: 13, lineHeight: 1.45 }}>{description}</p></div>
       </div>
       {action}
     </div>
@@ -168,7 +167,14 @@ export default function BulkStudentImportPage({ years = [], activeYearId = "", a
   const duplicateRows = records.filter((record) => record.state === "Duplicate");
   const shownRecords = previewFilter === "All" ? records : records.filter((record) => record.state === previewFilter);
 
-  useEffect(() => { setClassId(""); setRecords([]); setFileName(""); setMessage(""); setError(""); }, [yearId, activeBranchId]);
+  useEffect(() => {
+    const firstId = availableClasses[0]?.id || "";
+    setClassId(firstId);
+    setRecords([]);
+    setFileName("");
+    setMessage("");
+    setError("");
+  }, [yearId, activeBranchId]);
 
   function downloadTemplate() {
     const template = XLSX.utils.aoa_to_sheet([TEMPLATE_HEADERS]);
@@ -327,44 +333,119 @@ export default function BulkStudentImportPage({ years = [], activeYearId = "", a
     { label: "Duplicates", value: duplicateRows.length, color: "#a46b17" },
   ];
 
-  return <div style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 1440, margin: "0 auto" }}>
-    <header className="page-heading" style={{ marginBottom: 0 }}><div><span style={{ color: "var(--primary)", fontSize: 11, fontWeight: 800, letterSpacing: ".08em", textTransform: "uppercase" }}>Admissions · Import</span><h1 style={{ marginTop: 6 }}>Bulk Admission / Student Import</h1><p>Prepare an Excel file, validate student records, preview them, and import valid registrations.</p></div></header>
+  const hasValidation = records.length > 0 || Boolean(error) || Boolean(message);
+  const uploadDisabled = busy || !selectedClass;
 
-    <SectionCard number="01" title="Download Student Import Template" description="Download the predefined workbook and complete the Student Import sheet. The workbook contains no fee or payment columns." action={<Button variant="secondary" onClick={downloadTemplate}><Download size={15} /> Download Excel Template</Button>}>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12 }}>
-        <div style={{ border: "1px solid var(--border)", borderRadius: 9, padding: 12 }}><strong style={{ fontSize: 12, color: "var(--heading)" }}>Mandatory fields</strong><p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.6 }}>{MANDATORY_FIELDS.join(" · ")}</p></div>
-        <div style={{ border: "1px solid var(--border)", borderRadius: 9, padding: 12 }}><strong style={{ fontSize: 12, color: "var(--heading)" }}>Optional fields</strong><p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.6 }}>{OPTIONAL_FIELDS.join(" · ")}</p></div>
-        <div style={{ display: "flex", alignItems: "center", gap: 9, border: "1px solid var(--border)", borderRadius: 9, padding: 12, color: "var(--text-secondary)", fontSize: 12 }}><Info size={17} style={{ color: "var(--primary)", flex: "0 0 auto" }} />Supported format: <strong style={{ color: "var(--heading)" }}>.xlsx</strong>. Keep the header names unchanged.</div>
+  return <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+    <header className="page-heading" style={{ marginBottom: 0 }}>
+      <div>
+        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", color: "var(--heading)" }}>Bulk Admission / Student Import</h1>
+        <p style={{ margin: "4px 0 0", color: "var(--text-secondary)", fontSize: 13.5 }}>Prepare an Excel file, validate student records, preview them, and import valid registrations.</p>
+      </div>
+    </header>
+
+    <SectionCard number="01" title="Download Student Import Template" description="Download the predefined workbook and complete the Student Import sheet. No fee or payment columns are included." action={<Button variant="secondary" icon={<Download size={15} />} onClick={downloadTemplate}>Download Excel Template</Button>}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 12 }}>
+        <div style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 14, background: "var(--surface-secondary)" }}>
+          <strong style={{ display: "block", fontSize: 12.5, color: "var(--heading)", marginBottom: 8 }}>Mandatory fields</strong>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+            {MANDATORY_FIELDS.map((field) => (
+              <span key={field} style={{ fontSize: 12, padding: "3px 8px", borderRadius: 6, background: "#ffffff", border: "1px solid var(--border)", color: "var(--text-primary)" }}>{field}</span>
+            ))}
+          </div>
+        </div>
+        <div style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 14, background: "var(--surface-secondary)" }}>
+          <strong style={{ display: "block", fontSize: 12.5, color: "var(--heading)", marginBottom: 8 }}>Optional fields</strong>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+            {OPTIONAL_FIELDS.map((field) => (
+              <span key={field} style={{ fontSize: 12, padding: "3px 8px", borderRadius: 6, background: "#ffffff", border: "1px solid var(--border)", color: "var(--text-secondary)" }}>{field}</span>
+            ))}
+          </div>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px solid var(--primary-light)", borderRadius: 10, padding: 14, background: "var(--primary-soft)", color: "var(--heading)", fontSize: 13 }}>
+          <Info size={18} style={{ color: "var(--primary)", flexShrink: 0 }} />
+          <span>Supported format: <strong>.xlsx</strong>. Keep the template header names unchanged.</span>
+        </div>
       </div>
     </SectionCard>
 
     <SectionCard number="02" title="Choose Academic Year and Class" description="These selections will be applied to all student rows in the workbook.">
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12, maxWidth: 680 }}>
-        <label><span style={{ display: "block", marginBottom: 6, fontSize: 12, color: "var(--text-secondary)", fontWeight: 600 }}>Academic Year <b style={{ color: "var(--danger)" }}>*</b></span><select style={inputStyle} value={selectedYear?.id || ""} onChange={(event) => setYearId(event.target.value)}>{years.map((year) => <option key={year.id} value={year.id}>{year.name}{year.isActive ? " · Active" : ""}</option>)}</select></label>
-        <label><span style={{ display: "block", marginBottom: 6, fontSize: 12, color: "var(--text-secondary)", fontWeight: 600 }}>Class <b style={{ color: "var(--danger)" }}>*</b></span><select style={inputStyle} value={classId} onChange={(event) => { setClassId(event.target.value); setRecords([]); setFileName(""); setMessage(""); setError(""); }}><option value="">Select class</option>{availableClasses.map((item) => <option key={item.id} value={item.id}>{item.className || item.name}</option>)}</select></label>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14, maxWidth: 640 }}>
+        <FormField label="Academic Year" required>
+          <Select value={selectedYear?.id || ""} onChange={(event) => setYearId(event.target.value)}>
+            {years.map((year) => <option key={year.id} value={year.id}>{year.name}{year.isActive ? " · Active" : ""}</option>)}
+          </Select>
+        </FormField>
+        <FormField label="Class" required>
+          <Select value={classId} onChange={(event) => { setClassId(event.target.value); setRecords([]); setFileName(""); setMessage(""); setError(""); }}>
+            <option value="">Select class</option>
+            {availableClasses.map((item) => <option key={item.id} value={item.id}>{item.className || item.name}</option>)}
+          </Select>
+        </FormField>
       </div>
-      {selectedClass && <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--text-secondary)" }}>Available sections: {(selectedClass.sections || []).map((section) => section.sectionName || section.name).join(", ") || "None configured"}. Section in the workbook is optional.</p>}
+      {selectedClass && <p style={{ margin: "10px 0 0", fontSize: 12.5, color: "var(--text-secondary)" }}>Available sections: <strong style={{ color: "var(--heading)" }}>{(selectedClass.sections || []).map((section) => section.sectionName || section.name).join(", ") || "None configured"}</strong> · Section in the workbook is optional.</p>}
     </SectionCard>
 
-    <SectionCard number="03" title="Upload Completed Excel File" description="Choose an .xlsx workbook that uses the provided template." action={<label className="ps-btn ps-btn-primary" style={{ cursor: busy || !selectedClass ? "not-allowed" : "pointer", opacity: busy || !selectedClass ? .6 : 1 }}><Upload size={15} /> {busy ? "Processing…" : "Choose Excel File"}<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={busy || !selectedClass} hidden onChange={(event) => { handleFile(event.target.files?.[0]); event.target.value = ""; }} /></label>}>
-      <div style={{ border: "1px dashed var(--border-strong, var(--border))", borderRadius: 10, padding: "16px 18px", background: "var(--surface-secondary, #f8fafc)" }}><div style={{ display: "flex", alignItems: "center", gap: 10, color: "var(--text-secondary)", fontSize: 13 }}><FileSpreadsheet size={19} style={{ color: "var(--primary)" }} />{fileName ? <><strong style={{ color: "var(--heading)" }}>{fileName}</strong><span>· {records.length} records checked</span></> : "Select academic year and class, then upload the completed template."}</div></div>
+    <SectionCard
+      number="03"
+      title="Upload Completed Excel File"
+      description="Choose an .xlsx workbook that uses the provided template."
+      action={
+        <label
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 8,
+            height: 38,
+            padding: "0 16px",
+            borderRadius: 8,
+            border: "1px solid transparent",
+            background: "var(--primary)",
+            color: "#ffffff",
+            fontSize: 13.5,
+            fontWeight: 600,
+            whiteSpace: "nowrap",
+            cursor: uploadDisabled ? "not-allowed" : "pointer",
+            opacity: uploadDisabled ? 0.55 : 1,
+            transition: "background-color 0.14s ease",
+          }}
+        >
+          <Upload size={15} />
+          <span>{busy ? "Processing…" : "Choose Excel File"}</span>
+          <input
+            type="file"
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            disabled={uploadDisabled}
+            hidden
+            onChange={(event) => { handleFile(event.target.files?.[0]); event.target.value = ""; }}
+          />
+        </label>
+      }
+    >
+      <div style={{ border: "1px dashed var(--border)", borderRadius: 10, padding: "16px 18px", background: "var(--surface-secondary)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, color: "var(--text-secondary)", fontSize: 13.5 }}>
+          <FileSpreadsheet size={19} style={{ color: "var(--primary)", flexShrink: 0 }} />
+          {fileName ? <><strong style={{ color: "var(--heading)" }}>{fileName}</strong><span>· {records.length} records checked</span></> : "Select academic year and class above, then upload the completed template."}
+        </div>
+      </div>
     </SectionCard>
 
-    {(records.length > 0 || error || message) && <SectionCard number="04" title="Validation Summary" description="Each spreadsheet row is checked for required fields, valid values, class sections, and duplicates.">
+    {hasValidation && <SectionCard number="04" title="Validation Summary" description="Each spreadsheet row is checked for required fields, valid values, class sections, and duplicates.">
       {error && <div role="alert" style={{ display: "flex", alignItems: "flex-start", gap: 8, border: "1px solid #f3c7c3", background: "#fff4f2", color: "#963d35", padding: 12, borderRadius: 8, marginBottom: 12 }}><AlertCircle size={17} />{error}</div>}
       {message && <div role="status" style={{ display: "flex", alignItems: "flex-start", gap: 8, border: "1px solid #bce1c9", background: "#effaf2", color: "#206641", padding: 12, borderRadius: 8, marginBottom: 12 }}><CheckCircle2 size={17} />{message}</div>}
       {records.length > 0 && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10 }}>{stats.map((item) => <div key={item.label} style={{ border: "1px solid var(--border)", borderRadius: 9, padding: 13 }}><span style={{ fontSize: 12, color: "var(--text-secondary)" }}>{item.label} records</span><strong style={{ display: "block", marginTop: 5, fontSize: 23, color: item.color }}>{item.value}</strong></div>)}</div>}
     </SectionCard>}
 
-    <SectionCard number="05" title="Preview and Import Students" description="Review each row before importing. Invalid and duplicate records will be skipped; only valid rows are imported." action={<Button onClick={importValidRows} disabled={!validRows.length || busy}><Check size={15} /> Import {validRows.length} Valid Student{validRows.length === 1 ? "" : "s"}</Button>}>
+    <SectionCard number={hasValidation ? "05" : "04"} title="Preview and Import Students" description="Review each row before importing. Invalid and duplicate records will be skipped; only valid rows are imported." action={<Button variant="primary" icon={<Check size={15} />} onClick={importValidRows} disabled={!validRows.length || busy}>Import {validRows.length} Valid Student{validRows.length === 1 ? "" : "s"}</Button>}>
       {records.length > 0 ? <>
-        <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginBottom: 12 }}>{["All", "Valid", "Invalid", "Duplicate"].map((filter) => <button key={filter} type="button" onClick={() => setPreviewFilter(filter)} style={{ border: `1px solid ${previewFilter === filter ? "var(--primary)" : "var(--border)"}`, background: previewFilter === filter ? "var(--primary-soft)" : "var(--surface)", color: previewFilter === filter ? "var(--primary)" : "var(--text-secondary)", borderRadius: 7, padding: "7px 11px", fontSize: 12, fontWeight: 650 }}>{filter} ({filter === "All" ? records.length : records.filter((record) => record.state === filter).length})</button>)}</div>
-        <div style={{ overflowX: "auto", border: "1px solid var(--border)", borderRadius: 9 }}><table style={{ width: "100%", minWidth: 900, borderCollapse: "collapse", fontSize: 12 }}><thead><tr style={{ background: "var(--surface-secondary, #f8fafc)" }}>{["Excel Row", "Student", "Date of Birth", "Gender", "Guardian", "Guardian Mobile", "Section", "Result", "Validation details"].map((label) => <th key={label} style={{ padding: "10px 9px", borderBottom: "1px solid var(--border)", textAlign: "left", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>{label}</th>)}</tr></thead><tbody>{shownRecords.map((record) => <tr key={record.rowNumber}><td style={{ padding: 9, borderBottom: "1px solid var(--border)" }}>{record.rowNumber}</td><td style={{ padding: 9, borderBottom: "1px solid var(--border)", fontWeight: 650, color: "var(--heading)" }}>{[record.student.firstName, record.student.middleName, record.student.lastName].filter(Boolean).join(" ") || "—"}</td><td style={{ padding: 9, borderBottom: "1px solid var(--border)" }}>{record.student.dob || "—"}</td><td style={{ padding: 9, borderBottom: "1px solid var(--border)" }}>{record.student.gender || "—"}</td><td style={{ padding: 9, borderBottom: "1px solid var(--border)" }}>{record.student.guardianName || "—"}</td><td style={{ padding: 9, borderBottom: "1px solid var(--border)" }}>{record.student.guardianMobile || "—"}</td><td style={{ padding: 9, borderBottom: "1px solid var(--border)" }}>{record.student.section || "—"}</td><td style={{ padding: 9, borderBottom: "1px solid var(--border)" }}><span style={{ display: "inline-block", padding: "4px 8px", borderRadius: 20, background: record.state === "Valid" ? "#e9f7ee" : record.state === "Invalid" ? "#fff0ed" : "#fff6e5", color: record.state === "Valid" ? "#216b43" : record.state === "Invalid" ? "#a34438" : "#8a6215", fontWeight: 700 }}>{record.state}</span></td><td style={{ padding: 9, borderBottom: "1px solid var(--border)", color: record.errors.length ? "var(--danger)" : "var(--text-secondary)" }}>{record.errors.join(" ") || "Ready to import"}</td></tr>)}</tbody></table></div>
-      </> : <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px dashed var(--border)", borderRadius: 9, padding: 18, color: "var(--text-secondary)", fontSize: 12 }}><UsersRound size={18} style={{ color: "var(--primary)" }} />Upload a workbook to validate and preview student rows here.</div>}
+        <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginBottom: 12 }}>{["All", "Valid", "Invalid", "Duplicate"].map((filter) => <button key={filter} type="button" onClick={() => setPreviewFilter(filter)} style={{ border: `1px solid ${previewFilter === filter ? "var(--primary)" : "var(--border)"}`, background: previewFilter === filter ? "var(--primary-soft)" : "var(--surface)", color: previewFilter === filter ? "var(--primary)" : "var(--text-secondary)", borderRadius: 7, padding: "7px 11px", fontSize: 12, fontWeight: 650, cursor: "pointer" }}>{filter} ({filter === "All" ? records.length : records.filter((record) => record.state === filter).length})</button>)}</div>
+        <div style={{ overflowX: "auto", border: "1px solid var(--border)", borderRadius: 9 }}><table style={{ width: "100%", minWidth: 900, borderCollapse: "collapse", fontSize: 12.5 }}><thead><tr style={{ background: "var(--table-header)" }}>{["Excel Row", "Student", "Date of Birth", "Gender", "Guardian", "Guardian Mobile", "Section", "Result", "Validation details"].map((label) => <th key={label} style={{ padding: "11px 10px", borderBottom: "1px solid var(--border)", textAlign: "left", color: "var(--heading)", fontWeight: 700, whiteSpace: "nowrap" }}>{label}</th>)}</tr></thead><tbody>{shownRecords.map((record) => <tr key={record.rowNumber}><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{record.rowNumber}</td><td style={{ padding: 10, borderBottom: "1px solid var(--border)", fontWeight: 600, color: "var(--heading)" }}>{[record.student.firstName, record.student.middleName, record.student.lastName].filter(Boolean).join(" ") || "—"}</td><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{record.student.dob || "—"}</td><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{record.student.gender || "—"}</td><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{record.student.guardianName || "—"}</td><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{record.student.guardianMobile || "—"}</td><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{record.student.section || "—"}</td><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}><span style={{ display: "inline-block", padding: "3px 9px", borderRadius: 20, background: record.state === "Valid" ? "#e9f7ee" : record.state === "Invalid" ? "#fff0ed" : "#fff6e5", color: record.state === "Valid" ? "#216b43" : record.state === "Invalid" ? "#a34438" : "#8a6215", fontWeight: 700, fontSize: 12 }}>{record.state}</span></td><td style={{ padding: 10, borderBottom: "1px solid var(--border)", color: record.errors.length ? "var(--danger)" : "var(--text-secondary)" }}>{record.errors.join(" ") || "Ready to import"}</td></tr>)}</tbody></table></div>
+      </> : <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px dashed var(--border)", borderRadius: 10, padding: "16px 18px", background: "var(--surface-secondary)", color: "var(--text-secondary)", fontSize: 13.5 }}><UsersRound size={18} style={{ color: "var(--primary)", flexShrink: 0 }} />Upload a workbook to validate and preview student rows here.</div>}
     </SectionCard>
 
-    <SectionCard number="06" title="Previous Import History" description="Review past bulk imports and download a row-level validation report.">
-      {history.length ? <div style={{ overflowX: "auto", border: "1px solid var(--border)", borderRadius: 9 }}><table style={{ width: "100%", minWidth: 760, borderCollapse: "collapse", fontSize: 12 }}><thead><tr style={{ background: "var(--surface-secondary, #f8fafc)" }}>{["Imported On", "Workbook", "Academic Year", "Class", "Imported", "Invalid", "Duplicates", "Report"].map((label) => <th key={label} style={{ padding: 10, textAlign: "left", borderBottom: "1px solid var(--border)", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>{label}</th>)}</tr></thead><tbody>{history.map((entry) => <tr key={entry.id}><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{new Date(entry.date).toLocaleString("en-IN")}</td><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{entry.fileName}</td><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{entry.academicYear}</td><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{entry.className}</td><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}><StatusBadge tone="success">{entry.imported}</StatusBadge></td><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{entry.invalid}</td><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{entry.duplicates}</td><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}><Button size="sm" variant="secondary" onClick={() => downloadImportReport(entry)}><Download size={13} /> Download</Button></td></tr>)}</tbody></table></div> : <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px dashed var(--border)", borderRadius: 9, padding: 18, color: "var(--text-secondary)", fontSize: 12 }}><History size={18} style={{ color: "var(--primary)" }} />No imports have been run yet.</div>}
+    <SectionCard number={hasValidation ? "06" : "05"} title="Previous Import History" description="Review past bulk imports and download a row-level validation report.">
+      {history.length ? <div style={{ overflowX: "auto", border: "1px solid var(--border)", borderRadius: 9 }}><table style={{ width: "100%", minWidth: 760, borderCollapse: "collapse", fontSize: 12.5 }}><thead><tr style={{ background: "var(--table-header)" }}>{["Imported On", "Workbook", "Academic Year", "Class", "Imported", "Invalid", "Duplicates", "Report"].map((label) => <th key={label} style={{ padding: 11, textAlign: "left", borderBottom: "1px solid var(--border)", color: "var(--heading)", fontWeight: 700, whiteSpace: "nowrap" }}>{label}</th>)}</tr></thead><tbody>{history.map((entry) => <tr key={entry.id}><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{new Date(entry.date).toLocaleString("en-IN")}</td><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{entry.fileName}</td><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{entry.academicYear}</td><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{entry.className}</td><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}><StatusBadge tone="success">{entry.imported}</StatusBadge></td><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{entry.invalid}</td><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}>{entry.duplicates}</td><td style={{ padding: 10, borderBottom: "1px solid var(--border)" }}><Button size="sm" variant="secondary" icon={<Download size={13} />} onClick={() => downloadImportReport(entry)}>Download</Button></td></tr>)}</tbody></table></div> : <div style={{ display: "flex", alignItems: "center", gap: 10, border: "1px dashed var(--border)", borderRadius: 10, padding: "16px 18px", background: "var(--surface-secondary)", color: "var(--text-secondary)", fontSize: 13.5 }}><History size={18} style={{ color: "var(--primary)", flexShrink: 0 }} />No imports have been run yet.</div>}
     </SectionCard>
   </div>;
 }
