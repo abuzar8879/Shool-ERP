@@ -61,6 +61,18 @@ export const WORKSPACE_NAV_GROUPS = [
         roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
       },
       {
+        id: "seat-statistics",
+        label: "Seat Availability & Statistics",
+        icon: "BarChart3",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "bulk-import",
+        label: "Bulk Admission / Student Import",
+        icon: "FileSpreadsheet",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
         id: "parent-access",
         label: "Parent Accounts",
         icon: "UserCheck",
