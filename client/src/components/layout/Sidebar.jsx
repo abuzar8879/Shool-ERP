@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ClipboardCheck,
   ClipboardList,
+  CircleDollarSign,
   FilePlus2,
   FileSpreadsheet,
   Layers,
@@ -20,6 +21,7 @@ import {
   UserPlus,
   UserRound,
   Users,
+  WalletCards,
   X,
 } from "lucide-react";
 import { BrandLogo } from "../BrandLogo.jsx";
@@ -29,8 +31,10 @@ const ICON_MAP = {
   BarChart3,
   LayoutDashboard,
   Users,
+  WalletCards,
   ClipboardCheck,
   ClipboardList,
+  CircleDollarSign,
   FilePlus2,
   FileSpreadsheet,
   MessageSquare,
@@ -60,9 +64,9 @@ export function Sidebar({
   const [openGroups, setOpenGroups] = useState(() => {
     try {
       const saved = localStorage.getItem(OPEN_GROUPS_STORAGE_KEY);
-      return saved ? { enquiries: true, ...JSON.parse(saved) } : { enquiries: true, admissions: true, academics: true, administration: true };
+      return saved ? { enquiries: true, "fee-management": true, ...JSON.parse(saved) } : { enquiries: true, admissions: true, academics: true, "fee-management": true, administration: true };
     } catch {
-      return { enquiries: true, admissions: true, academics: true, administration: true };
+      return { enquiries: true, admissions: true, academics: true, "fee-management": true, administration: true };
     }
   });
 

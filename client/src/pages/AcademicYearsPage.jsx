@@ -7,6 +7,7 @@ import {
   Plus,
   RotateCcw,
   Save,
+  Upload,
   X,
 } from "lucide-react";
 import {
@@ -68,12 +69,14 @@ function suggestNextAcademicYear(years = [], defaultBranchId = "ALL") {
 export default function AcademicYearsPage({
   academicYears = [],
   onUpdateAcademicYears,
+  onImportExistingYears,
   branches = [],
   activeBranchId = "",
 }) {
   const { confirm } = useDialog();
   const [toast, setToast] = useState("");
   const [toastTone, setToastTone] = useState("success");
+  const [importingExisting, setImportingExisting] = useState(false);
 
   const activeBranches = useMemo(
     () => branches.filter((b) => b.status === "ACTIVE"),
@@ -312,9 +315,18 @@ export default function AcademicYearsPage({
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", color: "var(--heading)" }}>
           Academic Years
         </h1>
-        <Button variant="primary" size="md" icon={<Plus size={15} />} onClick={openCreateForm}>
-          Create Academic Year
-        </Button>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Button variant="secondary" size="md" icon={<Upload size={15} />} disabled={importingExisting} onClick={async () => {
+            setImportingExisting(true);
+            try {
+              const result = await onImportExistingYears?.();
+              setToastTone(result?.conflicts?.length ? "error" : "success");
+              setToast(`${result?.yearsCreated || 0} Academic Year(s) added. Existing records were preserved.${result?.conflicts?.length ? ` ${result.conflicts.length} conflict(s) need review.` : ""}`);
+            } catch (error) { setToastTone("error"); setToast(error.message); }
+            finally { setImportingExisting(false); }
+          }}>{importingExisting ? "Saving…" : "Save existing years"}</Button>
+          <Button variant="primary" size="md" icon={<Plus size={15} />} onClick={openCreateForm}>Create Academic Year</Button>
+        </div>
       </div>
 
       {/* 3. COLLAPSIBLE CREATE / EDIT ACADEMIC YEAR FORM */}

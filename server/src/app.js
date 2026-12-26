@@ -8,6 +8,9 @@ import { registerAdmissionRoutes } from "./routes/admissions.js";
 import { registerOperationRoutes } from "./routes/operations.js";
 import { registerAssessmentRoutes } from "./routes/assessments.js";
 import { registerDemoPortalRoutes } from "./routes/demoPortal.js";
+import { registerFeeHeadRoutes } from "./routes/feeHeads.js";
+import { registerFeeStructureRoutes } from "./routes/feeStructures.js";
+import { registerFeeCollectionRoutes } from "./routes/feeCollections.js";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -73,7 +76,8 @@ function roleAllowed(req, user) {
   return false;
 }
 async function verifySchoolResource(prisma, req, schoolId) {
-  const id = req.params.id || req.path.match(/^\/(?:years|classes|sections|enquiries|follow-ups|applications|documents|payments|receipts|exam-slots|interview-slots|guardians|parent-users)\/([^/]+)/)?.[1] || req.path.match(/^\/schools\/([^/]+)/)?.[1];
+  if (req.path === "/fee-structures/versions") return true;
+  const id = req.params.id || req.path.match(/^\/(?:years|classes|sections|enquiries|follow-ups|applications|documents|payments|receipts|exam-slots|interview-slots|guardians|parent-users|fee-heads|fee-structures)\/([^/]+)/)?.[1] || req.path.match(/^\/schools\/([^/]+)/)?.[1];
   if (!id) return true;
   let row;
   if (/^\/schools\//.test(req.path)) row = await prisma.school.findUnique({ where: { id } });
@@ -90,11 +94,13 @@ async function verifySchoolResource(prisma, req, schoolId) {
   else if (/^\/interview-slots\//.test(req.path)) row = await prisma.interviewSlot.findUnique({ where: { id }, select: { schoolId: true } });
   else if (/^\/guardians\//.test(req.path)) row = await prisma.guardian.findUnique({ where: { id }, select: { schoolId: true } });
   else if (/^\/parent-users\//.test(req.path)) row = await prisma.portalUser.findUnique({ where: { id }, select: { schoolId: true } });
+  else if (/^\/fee-heads\//.test(req.path)) row = await prisma.feeHead.findUnique({ where: { id }, select: { schoolId: true } });
+  else if (/^\/fee-structures\//.test(req.path)) row = await prisma.feeStructure.findUnique({ where: { id }, select: { schoolId: true } });
   if (!row) return id ? false : true;
   return (row.id === id && /^\/schools\//.test(req.path)) || (row.schoolId || row.enquiry?.schoolId || row.application?.schoolId) === schoolId;
 }
 
-export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.SESSION_SECRET || "local-demo-change-this-secret" } = {}) {
+export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.SESSION_SECRET || "local-demo-change-this-secret", sessionStore } = {}) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
@@ -102,6 +108,7 @@ export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.
   app.use(session({
     name: "powerstudent.session",
     secret: sessionSecret,
+    ...(sessionStore ? { store: sessionStore } : {}),
     resave: false,
     saveUninitialized: false,
     cookie: {
@@ -170,7 +177,83 @@ export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.
   app.get("/api/schools", async (_req, res, next) => {
     try { res.json(await prisma.school.findMany({ orderBy: { createdAt: "asc" }, select: { id: true, name: true, slug: true, logoPath: true, isActive: true, createdAt: true, portalUsers: { where: { role: "SCHOOL_ADMIN", isActive: true }, select: { id: true, username: true } } } })); } catch (error) { next(error); }
   });
-  app.get("/api/my-school", async (req, res, next) => { try { const school = await prisma.school.findUnique({ where: { id: req.auth.schoolId }, include: { years: { where: { isArchived: false }, orderBy: { startsOn: "desc" } }, classes: { where: { isArchived: false }, orderBy: { sortOrder: "asc" }, include: { sections: { where: { isArchived: false }, orderBy: { name: "asc" } } } }, admissionConfigs: { where: { isActive: true }, take: 1, select: { id: true } } } }); if (!school || !school.isActive) return fail(res, 404, "Your school is unavailable."); res.json({ ...school, hasAdmissionConfig: school.admissionConfigs.length > 0 }); } catch (error) { next(error); } });
+  app.get("/api/my-school", async (req, res, next) => { try { const school = await prisma.school.findUnique({ where: { id: req.auth.schoolId }, include: { years: { orderBy: { startsOn: "desc" } }, classes: { where: { isArchived: false }, orderBy: { sortOrder: "asc" }, include: { sections: { where: { isArchived: false }, orderBy: { name: "asc" } } } }, classYearMappings: { where: { isActive: true, academicYear: { isArchived: false }, schoolClass: { isArchived: false } }, include: { academicYear: true, schoolClass: true, sections: { where: { isActive: true }, include: { section: true } } } }, admissionConfigs: { where: { isActive: true }, take: 1, select: { id: true } } } }); if (!school || !school.isActive) return fail(res, 404, "Your school is unavailable."); const classRecords = school.classYearMappings.map((mapping) => ({ id: mapping.classId, mappingId: mapping.id, schoolClassId: mapping.classId, academicYearId: mapping.academicYearId, academicYearName: mapping.academicYear.name, name: mapping.schoolClass.name, className: mapping.schoolClass.name, isArchived: false, sections: mapping.sections.map((item) => ({ id: item.id, sectionId: item.sectionId, name: item.section.name, sectionName: item.section.name, seatLimit: item.seatLimit, enrolledCount: item.legacyEnrolledSnapshot })) })); res.json({ ...school, classRecords, hasAdmissionConfig: school.admissionConfigs.length > 0 }); } catch (error) { next(error); } });
+
+  // Merge values already present in the former browser-backed master screens. This endpoint
+  // only creates missing identities; it never updates or deletes database master records.
+  app.post("/api/master-data/import", async (req, res, next) => {
+    const importSchema = z.object({
+      years: z.array(z.object({ name: z.string().trim().min(1).max(80), startDate: z.string(), endDate: z.string(), isActive: z.boolean().optional(), isArchived: z.boolean().optional() })).max(100).optional().default([]),
+      classes: z.array(z.object({ academicYearName: z.string().trim().min(1).max(80), className: z.string().trim().min(1).max(80), sections: z.array(z.object({ sectionName: z.string().trim().min(1).max(80), seatLimit: z.number().int().min(0).max(10000), enrolledCount: z.number().int().min(0).max(100000).optional().default(0) })).max(100) })).max(500).optional().default([]),
+      feeHeads: z.array(z.object({ name: z.string().trim().min(1).max(120), code: z.string().trim().min(1).max(30), description: z.string().max(10000).nullable().optional(), defaultAmount: z.number().finite().min(0).nullable().optional(), isActive: z.boolean().optional() })).max(500).optional().default([]),
+    });
+    const data = parse(importSchema, req.body, res); if (!data) return;
+    if (req.auth.role !== "SCHOOL_ADMIN" || !req.auth.schoolId) return fail(res, 403, "A school administrator is required to import school master data.");
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        const schoolId = req.auth.schoolId;
+        const summary = { yearsCreated: 0, classesCreated: 0, sectionsCreated: 0, mappingsCreated: 0, feeHeadsCreated: 0, conflicts: [], preserved: [] };
+        const yearByName = new Map();
+        for (const item of data.years) {
+          const startsOn = new Date(item.startDate); const endsOn = new Date(item.endDate);
+          if (!Number.isFinite(startsOn.getTime()) || !Number.isFinite(endsOn.getTime()) || startsOn >= endsOn) { summary.conflicts.push(`Academic Year ${item.name}: invalid dates; skipped.`); continue; }
+          let row = await tx.academicYear.findFirst({ where: { schoolId, name: { equals: item.name } } });
+          if (!row) {
+            const activeExists = item.isActive ? await tx.academicYear.findFirst({ where: { schoolId, isActive: true, isArchived: false } }) : null;
+            if (activeExists) summary.conflicts.push(`Academic Year ${item.name}: ${activeExists.name} is already active; imported year was saved inactive.`);
+            row = await tx.academicYear.create({ data: { schoolId, name: item.name, startsOn, endsOn, isActive: Boolean(item.isActive && !activeExists), isArchived: Boolean(item.isArchived) } });
+            summary.yearsCreated += 1;
+          } else if (row.startsOn.toISOString().slice(0, 10) !== startsOn.toISOString().slice(0, 10) || row.endsOn.toISOString().slice(0, 10) !== endsOn.toISOString().slice(0, 10) || row.isArchived !== Boolean(item.isArchived)) {
+            summary.conflicts.push(`Academic Year ${item.name}: a database record already exists with different dates or archive status; existing record was preserved.`);
+          } else summary.preserved.push(`Academic Year ${item.name} already exists.`);
+          yearByName.set(item.name.trim().toLowerCase(), row);
+        }
+        for (const item of data.classes) {
+          let year = yearByName.get(item.academicYearName.trim().toLowerCase());
+          if (!year) year = await tx.academicYear.findFirst({ where: { schoolId, name: { equals: item.academicYearName } } });
+          if (!year) { summary.conflicts.push(`${item.className}: academic year ${item.academicYearName} was not found; class row skipped.`); continue; }
+          let schoolClass = await tx.schoolClass.findFirst({ where: { schoolId, name: { equals: item.className } } });
+          if (!schoolClass) { schoolClass = await tx.schoolClass.create({ data: { schoolId, name: item.className } }); summary.classesCreated += 1; }
+          else summary.preserved.push(`Class ${item.className} already exists.`);
+          let mapping = await tx.academicYearClass.findFirst({ where: { academicYearId: year.id, classId: schoolClass.id } });
+          if (!mapping) { mapping = await tx.academicYearClass.create({ data: { schoolId, academicYearId: year.id, classId: schoolClass.id, isActive: !year.isArchived } }); summary.mappingsCreated += 1; }
+          for (const sectionItem of item.sections) {
+            let section = await tx.section.findFirst({ where: { schoolId, classId: schoolClass.id, name: { equals: sectionItem.sectionName } } });
+            if (!section) { section = await tx.section.create({ data: { schoolId, classId: schoolClass.id, name: sectionItem.sectionName, seatLimit: 0 } }); summary.sectionsCreated += 1; }
+            let sectionMapping = await tx.academicYearClassSection.findFirst({ where: { academicYearClassId: mapping.id, sectionId: section.id } });
+            if (!sectionMapping) { await tx.academicYearClassSection.create({ data: { academicYearClassId: mapping.id, sectionId: section.id, seatLimit: sectionItem.seatLimit, legacyEnrolledSnapshot: sectionItem.enrolledCount, isActive: true } }); }
+            else if (sectionMapping.seatLimit !== sectionItem.seatLimit || sectionMapping.legacyEnrolledSnapshot !== sectionItem.enrolledCount) summary.conflicts.push(`${item.academicYearName} / ${item.className} / ${sectionItem.sectionName}: an existing section mapping differs; its capacity and enrollment snapshot were preserved.`);
+          }
+        }
+        for (const item of data.feeHeads) {
+          const existing = await tx.feeHead.findFirst({ where: { schoolId, OR: [{ code: { equals: item.code } }, { name: { equals: item.name } }] } });
+          if (existing) {
+            const sameIdentity = existing.code.toLowerCase() === item.code.toLowerCase() && existing.name.toLowerCase() === item.name.toLowerCase();
+            const sameValues = sameIdentity && (existing.description || null) === (item.description || null) && (existing.defaultAmount == null ? null : Number(existing.defaultAmount)) === (item.defaultAmount ?? null) && existing.isActive === (item.isActive ?? true);
+            if (sameValues) summary.preserved.push(`Fee Head ${item.name} (${item.code}) already exists.`);
+            else summary.conflicts.push(`Fee Head ${item.name} (${item.code}) conflicts with an existing code or name; the existing record was preserved.`);
+            continue;
+          }
+          await tx.feeHead.create({ data: { schoolId, name: item.name, code: item.code, description: item.description || null, defaultAmount: item.defaultAmount ?? null, isActive: item.isActive ?? true, createdById: req.auth.id } });
+          summary.feeHeadsCreated += 1;
+        }
+        return summary;
+      });
+      res.json(result);
+    } catch (error) { next(error); }
+  });
+  app.get("/api/master-data/export", async (req, res, next) => {
+    try {
+      const schoolId = req.auth.schoolId;
+      if (!schoolId) return fail(res, 403, "A school account is required to export school master data.");
+      const [years, classYearMappings, feeHeads] = await Promise.all([
+        prisma.academicYear.findMany({ where: { schoolId }, orderBy: { startsOn: "asc" } }),
+        prisma.academicYearClass.findMany({ where: { schoolId }, include: { academicYear: true, schoolClass: true, sections: { include: { section: true } } } }),
+        prisma.feeHead.findMany({ where: { schoolId }, orderBy: { name: "asc" }, select: { name: true, code: true, description: true, defaultAmount: true, isActive: true } }),
+      ]);
+      res.json({ exportedAt: new Date().toISOString(), years: years.map((row) => ({ name: row.name, startDate: row.startsOn.toISOString().slice(0, 10), endDate: row.endsOn.toISOString().slice(0, 10), isActive: row.isActive, isArchived: row.isArchived })), classes: classYearMappings.map((row) => ({ academicYearName: row.academicYear.name, className: row.schoolClass.name, sections: row.sections.map((section) => ({ sectionName: section.section.name, seatLimit: section.seatLimit, enrolledCount: section.legacyEnrolledSnapshot })) })), feeHeads: feeHeads.map((row) => ({ ...row, defaultAmount: row.defaultAmount == null ? null : Number(row.defaultAmount) })) });
+    } catch (error) { next(error); }
+  });
   app.post("/api/schools", async (req, res, next) => {
     const data = parse(schoolSchema, req.body, res); if (!data) return;
     try {
@@ -221,6 +304,9 @@ export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.
   app.patch("/api/years/:id/archive", async (req, res, next) => {
     try { res.json(await prisma.academicYear.update({ where: { id: req.params.id }, data: { isArchived: true, isActive: false } })); } catch (error) { next(error); }
   });
+  app.patch("/api/years/:id/restore", async (req, res, next) => {
+    try { res.json(await prisma.academicYear.update({ where: { id: req.params.id }, data: { isArchived: false } })); } catch (error) { next(error); }
+  });
 
   app.post("/api/schools/:schoolId/classes", async (req, res, next) => {
     const data = parse(classSchema, req.body, res); if (!data) return;
@@ -240,6 +326,42 @@ export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.
       const schoolClass = await prisma.schoolClass.findUnique({ where: { id: req.params.classId } });
       if (!schoolClass) return fail(res, 404, "Class not found.");
       res.status(201).json(await prisma.section.create({ data: { schoolId: schoolClass.schoolId, classId: schoolClass.id, ...data } }));
+    } catch (error) { next(error); }
+  });
+  app.put("/api/academic-year-classes/:id", async (req, res, next) => {
+    const data = parse(z.object({ className: z.string().trim().min(1).max(80), sections: z.array(z.object({ name: z.string().trim().min(1).max(80), seatLimit: z.number().int().min(1).max(10000), enrolledCount: z.number().int().min(0).max(100000).optional().default(0) })).min(1).max(100) }), req.body, res); if (!data) return;
+    if (new Set(data.sections.map((item) => item.name.toLowerCase())).size !== data.sections.length) return fail(res, 400, "Section names must be unique within a class.");
+    try {
+      const mapping = await prisma.academicYearClass.findFirst({ where: { id: req.params.id, schoolId: req.auth.schoolId }, include: { schoolClass: true, sections: { include: { section: true } } } });
+      if (!mapping) return fail(res, 404, "Class and Academic Year mapping not found.");
+      const saved = await prisma.$transaction(async (tx) => {
+        if (mapping.schoolClass.name !== data.className) {
+          const duplicate = await tx.schoolClass.findFirst({ where: { schoolId: req.auth.schoolId, name: { equals: data.className }, id: { not: mapping.classId } } });
+          if (duplicate) throw Object.assign(new Error(`Class ${data.className} already exists.`), { status: 409 });
+          await tx.schoolClass.update({ where: { id: mapping.classId }, data: { name: data.className } });
+        }
+        const keptIds = [];
+        for (const item of data.sections) {
+          let section = await tx.section.findFirst({ where: { schoolId: req.auth.schoolId, classId: mapping.classId, name: { equals: item.name } } });
+          if (!section) section = await tx.section.create({ data: { schoolId: req.auth.schoolId, classId: mapping.classId, name: item.name, seatLimit: 0 } });
+          const existing = await tx.academicYearClassSection.findFirst({ where: { academicYearClassId: mapping.id, sectionId: section.id } });
+          const relation = existing
+            ? await tx.academicYearClassSection.update({ where: { id: existing.id }, data: { seatLimit: item.seatLimit, isActive: true } })
+            : await tx.academicYearClassSection.create({ data: { academicYearClassId: mapping.id, sectionId: section.id, seatLimit: item.seatLimit, legacyEnrolledSnapshot: item.enrolledCount, isActive: true } });
+          keptIds.push(relation.id);
+        }
+        for (const old of mapping.sections) {
+          if (keptIds.includes(old.id) || !old.isActive) continue;
+          const [applications, enrolments] = await Promise.all([
+            tx.application.count({ where: { schoolId: req.auth.schoolId, academicYearId: mapping.academicYearId, classId: mapping.classId, sectionId: old.sectionId } }),
+            tx.enrolment.count({ where: { schoolId: req.auth.schoolId, academicYearId: mapping.academicYearId, classId: mapping.classId, sectionId: old.sectionId } }),
+          ]);
+          if (applications || enrolments) throw Object.assign(new Error(`Section ${old.section.name} is linked to admission or enrollment records and cannot be removed.`), { status: 409 });
+          await tx.academicYearClassSection.update({ where: { id: old.id }, data: { isActive: false } });
+        }
+        return tx.academicYearClass.findUnique({ where: { id: mapping.id }, include: { academicYear: true, schoolClass: true, sections: { where: { isActive: true }, include: { section: true } } } });
+      });
+      res.json({ id: saved.classId, mappingId: saved.id, schoolClassId: saved.classId, academicYearId: saved.academicYearId, academicYearName: saved.academicYear.name, className: saved.schoolClass.name, name: saved.schoolClass.name, sections: saved.sections.map((item) => ({ id: item.id, sectionId: item.sectionId, name: item.section.name, sectionName: item.section.name, seatLimit: item.seatLimit, enrolledCount: item.legacyEnrolledSnapshot })) });
     } catch (error) { next(error); }
   });
   app.patch("/api/sections/:id", async (req, res, next) => {
@@ -281,6 +403,9 @@ export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.
   registerAdmissionRoutes(app, prisma);
   registerOperationRoutes(app, prisma);
   registerDemoPortalRoutes(app);
+  registerFeeHeadRoutes(app, prisma);
+  registerFeeStructureRoutes(app, prisma);
+  registerFeeCollectionRoutes(app, prisma);
 
   //this block for server 
   registerAssessmentRoutes(app, prisma);

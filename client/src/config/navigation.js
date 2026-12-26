@@ -113,6 +113,32 @@ export const WORKSPACE_NAV_GROUPS = [
     ],
   },
   {
+    id: "fee-management",
+    label: "FEE MANAGEMENT",
+    collapsible: true,
+    icon: "CircleDollarSign",
+    items: [
+      {
+        id: "fee-heads",
+        label: "Fee Head Master",
+        icon: "CircleDollarSign",
+        roles: ["SCHOOL_ADMIN"],
+      },
+      {
+        id: "fee-structures",
+        label: "Fee Structure Configuration",
+        icon: "CircleDollarSign",
+        roles: ["SCHOOL_ADMIN"],
+      },
+      {
+        id: "fee-collection",
+        label: "Student Fee Collection",
+        icon: "WalletCards",
+        roles: ["SCHOOL_ADMIN"],
+      },
+    ],
+  },
+  {
     id: "administration",
     label: "ADMINISTRATION",
     collapsible: true,

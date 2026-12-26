@@ -339,6 +339,7 @@ function App() {
           activeYearId={activeYearId}
           setActiveYearId={setActiveYearId}
           classes={classes}
+          classYearRecords={activeSchool?.classRecords || []}
           activeClass={activeClass}
           activeClassId={activeClassId}
           setActiveClassId={setActiveClassId}

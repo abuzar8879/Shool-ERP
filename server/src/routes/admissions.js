@@ -18,13 +18,24 @@ const applicationInput = z.object({
   guardian: guardianInput, customFieldValues: z.record(z.string(), z.string().max(2000)).default({}),
 });
 const registrationInput = applicationInput.extend({ guardian: guardianInput.optional(), requestKey: z.string().trim().min(20).max(100), demoPaymentConfirmed: z.boolean().optional().default(false) });
+const localApplicationImportInput = z.object({
+  localId: z.string().trim().min(1).max(160), reference: z.string().trim().min(1).max(80).optional(),
+  academicYearName: z.string().trim().min(1).max(80), className: z.string().trim().min(1).max(80), sectionName: z.string().trim().max(80).optional().default(""),
+  applicantName: z.string().trim().min(2).max(160), applicantData: z.record(z.string(), z.string().max(2000)).default({}),
+  guardian: guardianInput, customFieldValues: z.record(z.string(), z.string().max(2000)).default({}),
+});
 const applicationPatch = z.object({
   applicantName: z.string().trim().min(2).max(160).optional(), applicantData: z.record(z.string(), z.string().max(2000)).optional(),
   customFieldValues: z.record(z.string(), z.string().max(2000)).optional(), guardian: guardianInput.optional(), sectionId: z.string().min(1).nullable().optional(),
 }).refine((value) => Object.keys(value).length > 0, { message: "Provide at least one field to update." });
 const parentCorrectionPatch = z.object({ applicantName: z.string().trim().min(2).max(160).optional(), applicantData: z.record(z.string(), z.string().max(2000)).optional(), customFieldValues: z.record(z.string(), z.string().max(2000)).optional() }).refine((value) => Object.keys(value).length > 0, { message: "Provide at least one correction." });
 const parentAccessInput = z.discriminatedUnion("mode", [z.object({ mode: z.literal("create") }), z.object({ mode: z.literal("link"), parentUserId: z.string().min(1) })]);
-const decisionInput = z.object({ decision: z.enum(["APPROVED", "REJECTED", "RETURNED"]), remarks: z.string().trim().min(2).max(1500) });
+const feeAssignmentInput = z.object({
+  paymentType: z.enum(["FULL", "INSTALLMENT"]),
+  installmentFrequency: z.enum(["MONTHLY", "QUARTERLY"]).nullable().optional(),
+  installments: z.array(z.object({ amount: z.number().positive().max(100000000), dueDate: z.string().date() })).max(36).default([]),
+});
+const decisionInput = z.object({ decision: z.enum(["APPROVED", "REJECTED", "RETURNED"]), remarks: z.string().trim().min(2).max(1500), feeAssignment: feeAssignmentInput.optional() });
 const inquirySources = ["Ex-student", "Family/Friend", "Social Media", "Banner", "Word of Mouth"];
 const inquiryBoards = ["Playgroup", "SSC", "CBSE", "ICSE", "IGCSE"];
 const enquiryStatuses = ["NEW", "FOLLOW_UP_PENDING", "INTERESTED", "NOT_INTERESTED"];
@@ -77,10 +88,10 @@ async function schoolScope(prisma, schoolId, academicYearId, classId) {
 async function getRules(prisma, schoolId, academicYearId, classId) {
   return jsonRules(await prisma.admissionConfig.findFirst({ where: { schoolId, academicYearId, classId, isActive: true }, orderBy: { version: "desc" } }));
 }
-async function createApplication(prisma, input, rules, { status = "DRAFT", enquiryId = null, registrationRequestKey = null, existingGuardianId = null } = {}) {
+async function createApplication(prisma, input, rules, { status = "DRAFT", enquiryId = null, registrationRequestKey = null, existingGuardianId = null, providedReference = null } = {}) {
   const row = await prisma.application.create({ data: {
     schoolId: input.schoolId, academicYearId: input.academicYearId, classId: input.classId, sectionId: input.sectionId || null,
-    status, reference: status === "REGISTERED" ? reference() : null, registrationRequestKey, applicantName: input.applicantName,
+    status, reference: status === "REGISTERED" ? (providedReference || reference()) : null, registrationRequestKey, applicantName: input.applicantName,
     applicantData: input.applicantData, guardianData: input.guardian, customFieldValues: input.customFieldValues,
     rulesSnapshot: rules, registeredAt: status === "REGISTERED" ? new Date() : null,
     ...(enquiryId ? { enquiry: { connect: { id: enquiryId } } } : {}),
@@ -101,6 +112,58 @@ async function recordFormFee(tx, schoolId, applicationId, amount, requestKey) {
 }
 
 export function registerAdmissionRoutes(app, prisma) {
+  app.post("/api/local-application-imports", async (req, res, next) => {
+    const data = parse(localApplicationImportInput, req.body, res); if (!data) return;
+    if (!req.auth.schoolId) return fail(res, 403, "A school admin account is required to import local applications.");
+    try {
+      const schoolId = req.auth.schoolId;
+      const requestKey = `LOCAL-${createHash("sha256").update(`${schoolId}:${data.localId}`).digest("hex")}`;
+      const prior = await prisma.application.findUnique({ where: { registrationRequestKey: requestKey } });
+      if (prior) return res.json({ id: prior.id, reference: prior.reference, alreadyImported: true });
+      const [year, schoolClass] = await Promise.all([
+        prisma.academicYear.findFirst({ where: { schoolId, name: { equals: data.academicYearName }, isArchived: false } }),
+        prisma.schoolClass.findFirst({ where: { schoolId, name: { equals: data.className }, isArchived: false } }),
+      ]);
+      if (!year || !schoolClass) return fail(res, 409, `Cannot import ${data.reference || data.localId}: Academic Year or Class “${data.academicYearName} / ${data.className}” is not configured for your school.`);
+      let sectionId = null;
+      if (data.sectionName) {
+        const section = await prisma.section.findFirst({ where: { schoolId, classId: schoolClass.id, name: { equals: data.sectionName }, isArchived: false } });
+        if (section) sectionId = section.id;
+      }
+      if (data.reference) {
+        const byReference = await prisma.application.findFirst({ where: { schoolId, reference: data.reference } });
+        if (byReference) {
+          if (byReference.applicantName !== data.applicantName) return fail(res, 409, `Application number ${data.reference} already belongs to another student in this school.`);
+          return res.json({ id: byReference.id, reference: byReference.reference, alreadyImported: true });
+        }
+      }
+      const rules = await getRules(prisma, schoolId, year.id, schoolClass.id);
+      const fieldErrors = requiredFieldErrors(rules.requiredFields, data.customFieldValues);
+      if (fieldErrors.length) return fail(res, 409, `Cannot import ${data.reference || data.localId}: required application fields are missing.`, fieldErrors);
+      const saved = await prisma.$transaction(async (tx) => createApplication(tx, {
+        schoolId, academicYearId: year.id, classId: schoolClass.id, sectionId,
+        applicantName: data.applicantName, applicantData: data.applicantData, guardian: data.guardian,
+        customFieldValues: data.customFieldValues,
+      }, rules, { status: "REGISTERED", registrationRequestKey: requestKey, providedReference: data.reference }));
+      res.status(201).json({ id: saved.id, reference: saved.reference, alreadyImported: false });
+    } catch (error) { if (error.code === "P2002") return fail(res, 409, "This local application was imported by another request. Refresh the Applications list."); next(error); }
+  });
+  app.get("/api/applications/:id/fee-assignment-options", async (req, res, next) => {
+    try {
+      const item = await prisma.application.findFirst({ where: { id: req.params.id, schoolId: req.auth.schoolId }, include: { schoolClass: true, academicYear: true } });
+      if (!item) return fail(res, 404, "Application not found in your school.");
+      if (!item.academicYear || item.academicYear.schoolId !== item.schoolId || !item.schoolClass || item.schoolClass.schoolId !== item.schoolId) return fail(res, 409, "The application's Academic Year and Class do not belong to its school.");
+      const structure = await prisma.feeStructure.findFirst({
+        where: { schoolId: item.schoolId, academicYearId: item.academicYearId, classId: item.classId, isActive: true },
+        orderBy: { versionNumber: "desc" }, include: { details: { include: { feeHead: true } } },
+      });
+      if (!structure || !structure.details.length) return fail(res, 409, `No active Fee Structure is configured for ${item.schoolClass.name} · ${item.academicYear.name}. Configure one before approving this admission.`);
+      const lines = structure.details.map(({ feeHead, amount }) => ({ feeHeadId: feeHead.id, name: feeHead.name, code: feeHead.code, amount: Number(amount) }));
+      const totalAmount = Math.round(lines.reduce((sum, line) => sum + Math.round(line.amount * 100), 0));
+      const assignment = await prisma.studentFeeAssignment.findUnique({ where: { applicationId: item.id }, include: { installments: { orderBy: { installmentNumber: "asc" } } } });
+      res.json({ application: { id: item.id, reference: item.reference, applicantName: item.applicantName, academicYear: item.academicYear.name, className: item.schoolClass.name }, feeStructureId: structure.id, lines, totalAmount: totalAmount / 100, existingAssignment: assignment });
+    } catch (error) { next(error); }
+  });
   app.get("/api/public/inquiry-options", async (_req, res, next) => {
     try {
       const schools = await prisma.school.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, include: { years: { where: { isArchived: false }, orderBy: [{ isActive: "desc" }, { startsOn: "desc" }] }, classes: { where: { isArchived: false }, orderBy: { sortOrder: "asc" } } } });
@@ -234,12 +297,13 @@ export function registerAdmissionRoutes(app, prisma) {
 
   app.get("/api/applications", async (req, res, next) => {
     const { schoolId, yearId, classId, status, q } = req.query;
-    if (typeof schoolId !== "string" || typeof yearId !== "string") return fail(res, 400, "schoolId and yearId are required.");
+    const scopedSchoolId = req.auth.schoolId || schoolId;
+    if (typeof scopedSchoolId !== "string" || (yearId && typeof yearId !== "string")) return fail(res, 400, "A school and a valid Academic Year are required.");
     if (typeof status === "string" && status && !applicationStatuses.includes(status)) return fail(res, 400, "Choose a valid application status.");
     try {
-      const where = { schoolId, academicYearId: yearId, ...(typeof classId === "string" && classId ? { classId } : {}), ...(typeof status === "string" && status ? { status } : {}) };
+      const where = { schoolId: scopedSchoolId, ...(typeof yearId === "string" && yearId ? { academicYearId: yearId } : {}), ...(typeof classId === "string" && classId ? { classId } : {}), ...(typeof status === "string" && status ? { status } : {}) };
       if (typeof q === "string" && q.trim()) where.OR = [{ applicantName: { contains: q.trim() } }, { reference: { contains: q.trim() } }];
-      res.json(await prisma.application.findMany({ where, orderBy: { createdAt: "desc" }, include: { schoolClass: true, section: true, guardians: { include: { guardian: true } }, documents: true, decisions: { orderBy: { createdAt: "desc" }, take: 1 } } }));
+      res.json(await prisma.application.findMany({ where, orderBy: { createdAt: "desc" }, include: { schoolClass: true, academicYear: true, section: true, student: true, guardians: { include: { guardian: true } }, documents: { orderBy: { createdAt: "desc" } }, decisions: { orderBy: { createdAt: "desc" }, take: 1 } } }));
     } catch (error) { next(error); }
   });
   app.post("/api/applications", async (req, res, next) => {
@@ -252,7 +316,7 @@ export function registerAdmissionRoutes(app, prisma) {
     } catch (error) { next(error); }
   });
   app.get("/api/applications/:id", async (req, res, next) => {
-    try { const item = await prisma.application.findUnique({ where: { id: req.params.id }, include: { schoolClass: true, section: true, guardians: { include: { guardian: true } }, documents: true, decisions: { orderBy: { createdAt: "desc" } }, enquiry: true } }); if (!item) return fail(res, 404, "Application not found."); res.json(item); } catch (error) { next(error); }
+    try { const item = await prisma.application.findFirst({ where: { id: req.params.id, schoolId: req.auth.schoolId }, include: { schoolClass: true, academicYear: true, section: true, student: true, guardians: { include: { guardian: true } }, documents: { orderBy: { createdAt: "desc" } }, decisions: { orderBy: { createdAt: "desc" } }, enquiry: true } }); if (!item) return fail(res, 404, "Application not found in your school."); res.json(item); } catch (error) { next(error); }
   });
   app.patch("/api/applications/:id", async (req, res, next) => {
     const data = parse(applicationPatch, req.body, res); if (!data) return;
@@ -338,9 +402,38 @@ export function registerAdmissionRoutes(app, prisma) {
       const result = await prisma.$transaction(async (tx) => {
         const item = await tx.application.findUnique({ where: { id: req.params.id } });
         if (!item) throw Object.assign(new Error("Application not found."), { status: 404 });
+        if (item.schoolId !== req.auth.schoolId) throw Object.assign(new Error("This application is outside your school."), { status: 403 });
         const nextStatus = data.decision === "APPROVED" ? "APPROVED" : data.decision === "REJECTED" ? "REJECTED" : "RETURNED";
         assertTransition(item.status, nextStatus);
+        let feeAssignmentData = null;
         if (data.decision === "APPROVED") {
+          if (!data.feeAssignment) throw Object.assign(new Error("Choose a payment type and confirm the fee assignment before approving."), { status: 400 });
+          const existingAssignment = await tx.studentFeeAssignment.findUnique({ where: { applicationId: item.id } });
+          if (existingAssignment) throw Object.assign(new Error("A fee assignment already exists for this application."), { status: 409 });
+          const [year, schoolClass] = await Promise.all([
+            tx.academicYear.findFirst({ where: { id: item.academicYearId, schoolId: req.auth.schoolId, isArchived: false } }),
+            tx.schoolClass.findFirst({ where: { id: item.classId, schoolId: req.auth.schoolId, isArchived: false } }),
+          ]);
+          if (!year || !schoolClass) throw Object.assign(new Error("The application's Academic Year and Class must belong to your school."), { status: 409 });
+          const structure = await tx.feeStructure.findFirst({
+            where: { schoolId: req.auth.schoolId, academicYearId: item.academicYearId, classId: item.classId, isActive: true },
+            orderBy: { versionNumber: "desc" }, include: { details: { include: { feeHead: true } } },
+          });
+          if (!structure || !structure.details.length) throw Object.assign(new Error("No active Fee Structure is configured for this student's Academic Year and Class."), { status: 409 });
+          const feeSnapshot = structure.details.map(({ feeHead, amount }) => ({ feeHeadId: feeHead.id, name: feeHead.name, code: feeHead.code, amount: Number(amount) }));
+          const totalCents = feeSnapshot.reduce((sum, line) => sum + Math.round(line.amount * 100), 0);
+          const installments = data.feeAssignment.installments || [];
+          if (data.feeAssignment.paymentType === "FULL") {
+            if (installments.length || data.feeAssignment.installmentFrequency) throw Object.assign(new Error("Full Payment must not include an installment schedule."), { status: 400 });
+          } else {
+            if (!data.feeAssignment.installmentFrequency) throw Object.assign(new Error("Select Monthly or Quarterly installments."), { status: 400 });
+            if (installments.length < 2) throw Object.assign(new Error("An installment plan must contain at least two installments."), { status: 400 });
+            const dates = installments.map((row) => row.dueDate);
+            if (dates.some((date, index) => index > 0 && date <= dates[index - 1])) throw Object.assign(new Error("Installment due dates must be in increasing order."), { status: 400 });
+            const installmentCents = installments.reduce((sum, row) => sum + Math.round(row.amount * 100), 0);
+            if (installmentCents !== totalCents) throw Object.assign(new Error("Installment amounts must add up exactly to the assigned fee."), { status: 400 });
+          }
+          feeAssignmentData = { structure, feeSnapshot, totalCents, installments, paymentType: data.feeAssignment.paymentType, installmentFrequency: data.feeAssignment.installmentFrequency || null };
           const rules = item.rulesSnapshot || {};
           if (rules.entranceExamEnabled) {
             const results = await tx.examResult.findMany({ where: { applicationId: item.id }, include: { slot: true } });
@@ -368,8 +461,22 @@ export function registerAdmissionRoutes(app, prisma) {
           throw Object.assign(new Error("A decision was saved for this application before this request completed."), { status: 409 });
         }
         const updated = await tx.application.findUnique({ where: { id: item.id } });
+        let feeAssignment = null;
+        if (feeAssignmentData) {
+          const student = await tx.student.create({ data: {
+            schoolId: item.schoolId, applicationId: item.id,
+            admissionNo: item.reference || `ADM-${item.id.slice(-12).toUpperCase()}`, name: item.applicantName,
+          } });
+          feeAssignment = await tx.studentFeeAssignment.create({ data: {
+            schoolId: item.schoolId, applicationId: item.id, studentId: student.id,
+            feeStructureId: feeAssignmentData.structure.id, academicYearId: item.academicYearId, classId: item.classId,
+            paymentType: feeAssignmentData.paymentType, installmentFrequency: feeAssignmentData.installmentFrequency,
+            totalAmount: feeAssignmentData.totalCents / 100, feeSnapshot: feeAssignmentData.feeSnapshot, createdById: req.auth.id,
+            installments: { create: feeAssignmentData.installments.map((row, index) => ({ installmentNumber: index + 1, amount: row.amount, dueAt: new Date(`${row.dueDate}T00:00:00.000Z`) })) },
+          }, include: { installments: { orderBy: { installmentNumber: "asc" } } } });
+        }
         const decision = await tx.admissionDecision.create({ data: { applicationId: item.id, decision: data.decision, remarks: data.remarks, presenterId: req.auth.id } });
-        return { application: updated, decision };
+        return { application: updated, decision, ...(feeAssignment ? { feeAssignment } : {}) };
       }); res.json(result);
     } catch (error) { if (error.code === "INVALID_STATUS_TRANSITION") return fail(res, 409, error.message); if (error.status) return fail(res, error.status, error.message); next(error); }
   });

@@ -44,8 +44,11 @@ const AdminEditStudentPage = lazy(() => import("./AdminEditStudentPage.jsx"));
 const OfflineAddStudentPage = lazy(() => import("./OfflineAddStudentPage.jsx"));
 const SeatAvailabilityPage = lazy(() => import("./SeatAvailabilityPage.jsx"));
 const BulkStudentImportPage = lazy(() => import("./BulkStudentImportPage.jsx"));
+const FeeHeadPage = lazy(() => import("./FeeHeadPage.jsx"));
+const FeeStructurePage = lazy(() => import("./FeeStructurePage.jsx"));
+const StudentFeeCollectionPage = lazy(() => import("./StudentFeeCollectionPage.jsx"));
 
-const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings"]);
+const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "fee-collection"]);
 
 function Field({ label, hint, children }) {
   return (
@@ -233,6 +236,7 @@ export default function WorkspacePage({
   activeYearId,
   setActiveYearId,
   classes,
+  classYearRecords = [],
   activeClass,
   activeClassId,
   setActiveClassId,
@@ -431,12 +435,16 @@ export default function WorkspacePage({
     const def = MOCK_BRANCHES.find((b) => b.isDefault && b.status === "ACTIVE") || MOCK_BRANCHES.find((b) => b.status === "ACTIVE");
     return def?.id || "";
   });
-  const [academicYears, setAcademicYears] = useState(() => MOCK_ACADEMIC_YEARS.map((y) => ({ ...y })));
+  const [academicYears, setAcademicYears] = useState(() => years.length ? years.map((y) => ({ ...y, startDate: dateInput(y.startsOn || y.startDate), endDate: dateInput(y.endsOn || y.endDate), branchId: "ALL" })) : MOCK_ACADEMIC_YEARS.map((y) => ({ ...y })));
   const [selectedYearId, setSelectedYearId] = useState(() => {
     const def = MOCK_ACADEMIC_YEARS.find((y) => y.isActive && !y.isArchived) || MOCK_ACADEMIC_YEARS.find((y) => !y.isArchived);
     return def?.id || "";
   });
   const [enquiries, setEnquiries] = useState(() => MOCK_ENQUIRIES.map((e) => ({ ...e })));
+
+  useEffect(() => {
+    if (years.length) setAcademicYears(years.map((year) => ({ ...year, startDate: dateInput(year.startsOn || year.startDate), endDate: dateInput(year.endsOn || year.endDate), branchId: "ALL" })));
+  }, [years]);
 
   const activeBranch = branches.find((b) => b.id === activeBranchId && b.status === "ACTIVE")
     || branches.find((b) => b.isDefault && b.status === "ACTIVE")
@@ -457,15 +465,40 @@ export default function WorkspacePage({
 
   // Keep header academic year synced when an academic year is newly activated
   const handleUpdateAcademicYears = (updater) => {
-    setAcademicYears((prev) => {
-      const next = typeof updater === "function" ? updater(prev) : updater;
-      const prevActive = resolveApplicableActiveYear(prev, activeBranch?.id || "");
-      const nextActive = resolveApplicableActiveYear(next, activeBranch?.id || "");
-      if (nextActive && nextActive.id !== prevActive?.id) {
-        setSelectedYearId(nextActive.id);
+    const previous = academicYears;
+    const next = typeof updater === "function" ? updater(previous) : updater;
+    setAcademicYears(next);
+    const prevActive = resolveApplicableActiveYear(previous, activeBranch?.id || "");
+    const nextActive = resolveApplicableActiveYear(next, activeBranch?.id || "");
+    if (nextActive && nextActive.id !== prevActive?.id) setSelectedYearId(nextActive.id);
+    (async () => {
+      for (const year of next) {
+        const before = previous.find((item) => item.id === year.id);
+        const body = { name: year.name, startsOn: year.startDate, endsOn: year.endDate, isActive: Boolean(year.isActive) };
+        if (!before) {
+          await request(`/api/schools/${activeSchoolId}/years`, { method: "POST", body: JSON.stringify(body) });
+          continue;
+        }
+        if (before.isArchived !== year.isArchived && year.isArchived) {
+          await request(`/api/years/${year.id}/archive`, { method: "PATCH", body: "{}" });
+          continue;
+        }
+        if (before.isArchived && !year.isArchived) await request(`/api/years/${year.id}/restore`, { method: "PATCH", body: "{}" });
+        if (before.name !== year.name || before.startDate !== year.startDate || before.endDate !== year.endDate || before.isActive !== year.isActive) {
+          await request(`/api/years/${year.id}`, { method: "PATCH", body: JSON.stringify(body) });
+        }
       }
-      return next;
+      await refresh();
+    })().catch((error) => {
+      setAcademicYears(previous);
+      setNotice({ message: `Academic year was not saved: ${error.message}` });
     });
+  };
+
+  const handleImportExistingYears = async () => {
+    const result = await request("/api/master-data/import", { method: "POST", body: JSON.stringify({ years: academicYears.map((year) => ({ name: year.name, startDate: year.startDate || year.startsOn?.slice(0, 10), endDate: year.endDate || year.endsOn?.slice(0, 10), isActive: Boolean(year.isActive), isArchived: Boolean(year.isArchived) })) }) });
+    await refresh();
+    return result;
   };
 
   const headerSchool = {
@@ -494,7 +527,7 @@ export default function WorkspacePage({
       onLogout={logout}
     >
       <div key={section}>
-        {!["applications", "assessments", "merit-list", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "dashboard", "schools", "academic-years", "enquiries", "settings"].includes(section) && (
+        {!["applications", "assessments", "merit-list", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "dashboard", "schools", "academic-years", "enquiries", "settings", "fee-heads", "fee-structures", "fee-collection"].includes(section) && (
           <div className="page-heading" style={{ marginBottom: 22 }}>
             <div>
               <h1>
@@ -567,6 +600,18 @@ export default function WorkspacePage({
           <Suspense fallback={<LoadingSkeleton rows={5} />}>
             <BulkStudentImportPage years={visibleHeaderYears} activeYearId={viewedYear?.id || selectedYearId} activeBranchId={activeBranch?.id || activeBranchId} />
           </Suspense>
+        ) : section === "fee-heads" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <FeeHeadPage />
+          </Suspense>
+        ) : section === "fee-structures" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <FeeStructurePage years={years} classes={classYearRecords} activeYearId={activeYearId} />
+          </Suspense>
+        ) : section === "fee-collection" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <StudentFeeCollectionPage years={years} classes={classYearRecords} activeYearId={activeYearId} />
+          </Suspense>
         ) : section === "verify" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}>
             <ApplicationFormViewPage inWorkspace routeApplicationId={routeItemId || ""} />
@@ -591,6 +636,7 @@ export default function WorkspacePage({
             <AcademicYearsPage
               academicYears={academicYears}
               onUpdateAcademicYears={handleUpdateAcademicYears}
+              onImportExistingYears={handleImportExistingYears}
               branches={branches}
               activeBranchId={activeBranch?.id || activeBranchId}
             />
@@ -600,7 +646,10 @@ export default function WorkspacePage({
             <ClassManagementPage
               activeSchool={headerSchool}
               years={visibleHeaderYears}
+              allAcademicYears={academicYears}
               activeYearId={viewedYear?.id || selectedYearId}
+              databaseClasses={classYearRecords}
+              onMasterDataImported={refresh}
               branches={branches.filter((b) => b.status === "ACTIVE")}
               activeBranchId={activeBranch?.id || activeBranchId}
             />

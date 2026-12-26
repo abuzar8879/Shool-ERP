@@ -33,8 +33,11 @@ import {
   ToastNotification,
 } from "../components/ui/index.js";
 import { MOCK_SCHOOL } from "../data/mockDemoData.js";
+import { request } from "../utils/api.js";
+import { importLocalApplicationToDatabase } from "../utils/localApplicationMigration.js";
 import {
   getDemoApplications,
+  getLocallySubmittedApplications,
   isAppVisibleToAdmin,
   subscribeDemoStoreChange,
   syncDemoStoreWithServer,
@@ -62,6 +65,40 @@ const getInitials = (name) =>
     .join("")
     .toUpperCase();
 
+function fromDatabaseApplication(row) {
+  const guardian = row.guardianData || {};
+  const details = row.applicantData || {};
+  return {
+    id: row.id,
+    applicationNo: row.reference || row.id,
+    applicantName: row.applicantName,
+    guardianName: guardian.name || "",
+    mobile: guardian.phone || "",
+    email: guardian.email || "",
+    className: row.schoolClass?.name || "",
+    sectionName: row.section?.name || "",
+    academicYear: row.academicYear?.name || "",
+    applicationDate: row.registeredAt ? new Date(row.registeredAt).toISOString().slice(0, 10) : new Date(row.createdAt).toISOString().slice(0, 10),
+    status: row.status,
+    profileCompleted: true,
+    submittedForVerification: true,
+    databaseBacked: true,
+    firstName: details.firstName || row.applicantName,
+    lastName: details.lastName || "",
+    dob: details.dateOfBirth || "",
+    gender: details.gender || "",
+    documents: (row.documents || []).map((doc) => ({
+      id: doc.id, name: doc.typeSnapshot, required: true,
+      fileName: String(doc.filePath || "document").split(/[\\/]/).pop(),
+      dataUrl: `/api/documents/${encodeURIComponent(doc.id)}/file`,
+      status: doc.reviewStatus === "APPROVED" ? "Verified" : doc.reviewStatus === "REJECTED" ? "Rejected" : "Under Review",
+      verified: doc.reviewStatus === "APPROVED", rejectionReason: doc.remarks || "",
+    })),
+    fees: { admissionFee: Number(row.rulesSnapshot?.admissionFee || 0), paidAmount: 0 },
+    history: (row.decisions || []).map((decision) => ({ date: new Date(decision.createdAt).toLocaleDateString("en-IN"), action: decision.decision, by: "School Admin", note: decision.remarks })),
+  };
+}
+
 export default function ApplicationsPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -77,13 +114,40 @@ export default function ApplicationsPage() {
   const [allDemoApps, setAllDemoApps] = useState(readVisibleApps);
 
   useEffect(() => {
-    syncDemoStoreWithServer();
-    const onFocus = () => syncDemoStoreWithServer();
+    let alive = true;
+    const loadDatabaseApplications = async () => {
+      const localBeforeSync = getLocallySubmittedApplications();
+      await syncDemoStoreWithServer();
+      const latestById = new Map(getLocallySubmittedApplications().map((app) => [app.id, app]));
+      for (const app of localBeforeSync) latestById.set(app.id, app);
+      const localApplications = [...latestById.values()].filter((app) => app && !["APPROVED", "CONFIRMED", "REJECTED", "CANCELLED"].includes(String(app.status).toUpperCase()));
+      for (const localApp of localApplications) {
+        try {
+          await importLocalApplicationToDatabase(localApp);
+        } catch (error) {
+          if (alive) setToast(`Could not sync ${localApp.applicationNo || localApp.applicantName}: ${error.message}`);
+        }
+      }
+      const rows = await request("/api/applications");
+      if (!alive || !Array.isArray(rows)) return;
+      const databaseApps = rows.map(fromDatabaseApplication);
+      const databaseIds = new Set(databaseApps.map((app) => app.id));
+      const importedIds = new Set(getLocallySubmittedApplications().map((app) => app.databaseBackedId).filter(Boolean));
+      setAllDemoApps([...databaseApps, ...readVisibleApps().filter((app) => !databaseIds.has(app.id) && !importedIds.has(app.id))]);
+    };
+    loadDatabaseApplications().catch((error) => { if (alive) setToast(`Could not load school applications: ${error.message}`); });
+    const onFocus = () => loadDatabaseApplications().catch((error) => { if (alive) setToast(`Could not refresh school applications: ${error.message}`); });
     window.addEventListener("focus", onFocus);
     const unsub = subscribeDemoStoreChange(() => {
-      setAllDemoApps(readVisibleApps());
+      setAllDemoApps((current) => {
+        const databaseApps = current.filter((app) => app.databaseBacked);
+        const databaseIds = new Set(databaseApps.map((app) => app.id));
+        const importedIds = new Set(getLocallySubmittedApplications().map((app) => app.databaseBackedId).filter(Boolean));
+        return [...databaseApps, ...readVisibleApps().filter((app) => !databaseIds.has(app.id) && !importedIds.has(app.id))];
+      });
     });
     return () => {
+      alive = false;
       window.removeEventListener("focus", onFocus);
       unsub();
     };
@@ -348,7 +412,7 @@ export default function ApplicationsPage() {
       (d) => String(d.status || "").toLowerCase() === "rejected"
     );
     const canVerify =
-      (app.status === "REGISTERED" || app.status === "UNDER_REVIEW") && !hasRejectedDocs;
+      app.databaseBacked && (app.status === "REGISTERED" || app.status === "UNDER_REVIEW") && !hasRejectedDocs;
 
     return (
       <>

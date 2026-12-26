@@ -1,0 +1,40 @@
+CREATE TABLE `StudentFeeAssignment` (
+  `id` VARCHAR(30) NOT NULL,
+  `schoolId` VARCHAR(30) NOT NULL,
+  `applicationId` VARCHAR(30) NOT NULL,
+  `studentId` VARCHAR(30) NOT NULL,
+  `feeStructureId` VARCHAR(30) NOT NULL,
+  `academicYearId` VARCHAR(30) NOT NULL,
+  `classId` VARCHAR(30) NOT NULL,
+  `paymentType` VARCHAR(20) NOT NULL,
+  `installmentFrequency` VARCHAR(20) NULL,
+  `totalAmount` DECIMAL(12, 2) NOT NULL,
+  `feeSnapshot` JSON NOT NULL,
+  `createdById` VARCHAR(30) NOT NULL,
+  `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE INDEX `StudentFeeAssignment_applicationId_key` (`applicationId`),
+  INDEX `StudentFeeAssignment_schoolId_academicYearId_classId_idx` (`schoolId`, `academicYearId`, `classId`),
+  INDEX `StudentFeeAssignment_studentId_idx` (`studentId`),
+  INDEX `StudentFeeAssignment_feeStructureId_idx` (`feeStructureId`),
+  PRIMARY KEY (`id`),
+  CONSTRAINT `StudentFeeAssignment_schoolId_fkey` FOREIGN KEY (`schoolId`) REFERENCES `School` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `StudentFeeAssignment_applicationId_fkey` FOREIGN KEY (`applicationId`) REFERENCES `Application` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `StudentFeeAssignment_studentId_fkey` FOREIGN KEY (`studentId`) REFERENCES `Student` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `StudentFeeAssignment_feeStructureId_fkey` FOREIGN KEY (`feeStructureId`) REFERENCES `FeeStructure` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `StudentFeeAssignment_academicYearId_fkey` FOREIGN KEY (`academicYearId`) REFERENCES `AcademicYear` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `StudentFeeAssignment_classId_fkey` FOREIGN KEY (`classId`) REFERENCES `SchoolClass` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `StudentFeeAssignment_createdById_fkey` FOREIGN KEY (`createdById`) REFERENCES `PresenterUser` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE `StudentFeeInstallment` (
+  `id` VARCHAR(30) NOT NULL,
+  `assignmentId` VARCHAR(30) NOT NULL,
+  `installmentNumber` INTEGER NOT NULL,
+  `amount` DECIMAL(12, 2) NOT NULL,
+  `dueAt` DATE NOT NULL,
+  `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE INDEX `StudentFeeInstallment_assignmentId_installmentNumber_key` (`assignmentId`, `installmentNumber`),
+  INDEX `StudentFeeInstallment_assignmentId_dueAt_idx` (`assignmentId`, `dueAt`),
+  PRIMARY KEY (`id`),
+  CONSTRAINT `StudentFeeInstallment_assignmentId_fkey` FOREIGN KEY (`assignmentId`) REFERENCES `StudentFeeAssignment` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
