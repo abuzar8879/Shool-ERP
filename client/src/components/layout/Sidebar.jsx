@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from "react";
 import {
+  BarChart3,
   BookOpen,
   Building2,
   Calendar,
   ChevronDown,
   ClipboardList,
+  FilePlus2,
   Layers,
   LayoutDashboard,
   LogOut,
@@ -20,9 +22,11 @@ import {
 import { BrandLogo } from "../BrandLogo.jsx";
 
 const ICON_MAP = {
+  BarChart3,
   LayoutDashboard,
   Users,
   ClipboardList,
+  FilePlus2,
   MessageSquare,
   UserCheck,
   UserPlus,
@@ -50,9 +54,9 @@ export function Sidebar({
   const [openGroups, setOpenGroups] = useState(() => {
     try {
       const saved = localStorage.getItem(OPEN_GROUPS_STORAGE_KEY);
-      return saved ? JSON.parse(saved) : { admissions: true, academics: true, administration: true };
+      return saved ? { enquiries: true, ...JSON.parse(saved) } : { enquiries: true, admissions: true, academics: true, administration: true };
     } catch {
-      return { admissions: true, academics: true, administration: true };
+      return { enquiries: true, admissions: true, academics: true, administration: true };
     }
   });
 

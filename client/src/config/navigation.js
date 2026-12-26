@@ -17,17 +17,37 @@ export const WORKSPACE_NAV_GROUPS = [
     ],
   },
   {
+    id: "enquiries",
+    label: "Enquiries & Follow-ups",
+    collapsible: true,
+    icon: "MessageSquare",
+    items: [
+      {
+        id: "enquiries/new",
+        label: "New Enquiry",
+        icon: "FilePlus2",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "enquiries/manage",
+        label: "Manage",
+        icon: "MessageSquare",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "enquiries/reports",
+        label: "Reports",
+        icon: "BarChart3",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+    ],
+  },
+  {
     id: "admissions",
     label: "ADMISSIONS",
     collapsible: true,
     icon: "Users",
     items: [
-      {
-        id: "enquiries",
-        label: "Enquiries & Follow-ups",
-        icon: "MessageSquare",
-        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
-      },
       {
         id: "applications",
         label: "Applications",

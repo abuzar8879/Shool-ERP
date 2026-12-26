@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
 import {
   Activity,
   ArrowRight,
@@ -34,6 +34,8 @@ const DashboardPage = lazy(() => import("./DashboardPage.jsx"));
 const SchoolBranchesPage = lazy(() => import("./SchoolBranchesPage.jsx"));
 const AcademicYearsPage = lazy(() => import("./AcademicYearsPage.jsx"));
 const EnquiriesPage = lazy(() => import("./EnquiriesPage.jsx"));
+const NewEnquiryPage = lazy(() => import("./NewEnquiryPage.jsx"));
+const EnquiryReportsPage = lazy(() => import("./EnquiryReportsPage.jsx"));
 const AdmissionSettingsPage = lazy(() => import("./AdmissionSettingsPage.jsx"));
 const ApplicationFormViewPage = lazy(() => import("./ApplicationFormViewPage.jsx"));
 const AdminEditStudentPage = lazy(() => import("./AdminEditStudentPage.jsx"));
@@ -238,8 +240,18 @@ export default function WorkspacePage({
   const navigate = useNavigate();
 
   const section = VALID_SECTIONS.has(routeSection) ? routeSection : "dashboard";
-  const activeNavSection = section === "verify" || section === "edit-student" ? "applications" : section;
+  const enquirySubpage = section === "enquiries" ? (routeItemId || "") : "";
+  const activeNavSection =
+    section === "verify" || section === "edit-student"
+      ? "applications"
+      : section === "enquiries"
+      ? `enquiries/${enquirySubpage === "new" || enquirySubpage === "reports" ? enquirySubpage : "manage"}`
+      : section;
   const setSection = (nextSection) => {
+    if (String(nextSection || "").startsWith("enquiries/")) {
+      navigate(`/workspace/${nextSection}`);
+      return;
+    }
     const target = VALID_SECTIONS.has(nextSection) ? nextSection : "dashboard";
     navigate(`/workspace/${target}`);
   };
@@ -576,17 +588,45 @@ export default function WorkspacePage({
         ) : section === "parent-access" ? (
           <ParentAccessPanel />
         ) : section === "enquiries" ? (
-          <Suspense fallback={<LoadingSkeleton rows={5} />}>
-            <EnquiriesPage
-              activeSchool={headerSchool}
-              activeBranch={activeBranch}
-              academicYears={academicYears}
-              selectedYear={viewedYear}
-              classes={MOCK_CLASSES}
-              enquiries={enquiries}
-              onUpdateEnquiries={setEnquiries}
-            />
-          </Suspense>
+          !enquirySubpage ? (
+            <Navigate to="/workspace/enquiries/manage" replace />
+          ) : enquirySubpage === "new" ? (
+            <Suspense fallback={<LoadingSkeleton rows={5} />}>
+              <NewEnquiryPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                academicYears={academicYears}
+                selectedYear={viewedYear}
+                classes={MOCK_CLASSES}
+                enquiries={enquiries}
+                onUpdateEnquiries={setEnquiries}
+              />
+            </Suspense>
+          ) : enquirySubpage === "reports" ? (
+            <Suspense fallback={<LoadingSkeleton rows={5} />}>
+              <EnquiryReportsPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                branches={branches}
+                academicYears={academicYears}
+                selectedYear={viewedYear}
+                classes={MOCK_CLASSES}
+                enquiries={enquiries}
+              />
+            </Suspense>
+          ) : (
+            <Suspense fallback={<LoadingSkeleton rows={5} />}>
+              <EnquiriesPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                academicYears={academicYears}
+                selectedYear={viewedYear}
+                classes={MOCK_CLASSES}
+                enquiries={enquiries}
+                onUpdateEnquiries={setEnquiries}
+              />
+            </Suspense>
+          )
         ) : section === "settings" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}>
             <AdmissionSettingsPage

@@ -322,7 +322,7 @@ export default function DashboardPage() {
           Admission Dashboard
         </h1>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <Button variant="secondary" size="md" icon={<Plus size={15} />} onClick={() => navigate("/workspace/enquiries?new=1")}>
+          <Button variant="secondary" size="md" icon={<Plus size={15} />} onClick={() => navigate("/workspace/enquiries/new")}>
             New Enquiry
           </Button>
           <Button variant="primary" size="md" icon={<Plus size={15} />} onClick={() => navigate("/register-student?from=workspace")}>

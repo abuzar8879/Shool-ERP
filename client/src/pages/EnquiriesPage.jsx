@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
+  AlertCircle,
   ArrowRight,
   BellPlus,
   CalendarClock,
+  CheckCircle2,
   ClipboardList,
   Edit3,
   Eye,
@@ -11,9 +13,10 @@ import {
   MapPin,
   Plus,
   RotateCcw,
-  Save,
   Search,
+  Sparkles,
   Trash2,
+  Users,
   UsersRound,
   X,
 } from "lucide-react";
@@ -27,33 +30,24 @@ import {
   ToastNotification,
   useDialog,
 } from "../components/ui/index.js";
+import { EnquiryForm } from "../components/EnquiryForm.jsx";
 import {
   resolveApplicableActiveYear,
   resolveViewedYear,
 } from "../utils/academicScope.js";
 import {
+  getEnquiryNumber,
+  getEnquiryStatusMeta,
+  getTodayIso,
+  isEnquiryConverted,
+  isFollowUpOverdue,
+  isFollowUpToday,
+} from "../utils/enquiryUtils.js";
+import {
   getEnquiryLinks,
   saveEnquiryPrefill,
   subscribeDemoStoreChange,
 } from "../data/demoApplicationStore.js";
-
-const STATUS_META = {
-  NEW: { label: "New", tone: "blue" },
-  FOLLOW_UP_PENDING: { label: "Follow-up pending", tone: "amber" },
-  INTERESTED: { label: "Interested", tone: "indigo" },
-  NOT_INTERESTED: { label: "Not interested", tone: "red" },
-  LINKED: { label: "Application linked", tone: "success" },
-};
-
-const EMPTY_FORM = {
-  applicantName: "",
-  classId: "",
-  guardianName: "",
-  phone: "",
-  email: "",
-  source: "Walk-in",
-  notes: "",
-};
 
 export default function EnquiriesPage({
   activeSchool,
@@ -71,16 +65,16 @@ export default function EnquiriesPage({
   const [toast, setToast] = useState("");
   const [toastTone, setToastTone] = useState("success");
 
+  const [cardFilter, setCardFilter] = useState("ALL"); // ALL | TODAY | OVERDUE | INTERESTED | CONVERTED
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [fromDate, setFromDate] = useState(() => searchParams.get("from") || "");
+  const [toDate, setToDate] = useState(() => searchParams.get("to") || "");
   const [overdueOnly, setOverdueOnly] = useState(false);
 
-  // Collapsible Add/Edit Enquiry form
-  const [formOpen, setFormOpen] = useState(false);
-  const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState(EMPTY_FORM);
-  const [errors, setErrors] = useState({});
+  // Inline Edit Enquiry state
+  const [editingItem, setEditingItem] = useState(null);
 
   // Follow-up modal
   const [followUpTarget, setFollowUpTarget] = useState(null);
@@ -91,7 +85,7 @@ export default function EnquiriesPage({
     notes: "",
   });
 
-  // View enquiry form modal
+  // View enquiry modal (includes history)
   const [viewTarget, setViewTarget] = useState(null);
 
   const showToast = (msg, tone = "success") => {
@@ -109,42 +103,94 @@ export default function EnquiriesPage({
     [academicYears, selectedYear?.id, branchId]
   );
 
-  // Open new enquiry form automatically when navigated from Dashboard (+ New Enquiry -> ?new=1)
+  // Sync URL date filters when arriving from New Enquiry summary cards
   useEffect(() => {
-    if (searchParams.get("new") === "1" && applicableActiveYear) {
-      setEditingId(null);
-      setForm({ ...EMPTY_FORM, classId: classes[0]?.id || "" });
-      setErrors({});
-      setFormOpen(true);
-      setSearchParams({}, { replace: true });
+    const qFrom = searchParams.get("from") || "";
+    const qTo = searchParams.get("to") || "";
+    if (qFrom || qTo) {
+      setFromDate(qFrom);
+      setToDate(qTo);
     }
-  }, [searchParams, applicableActiveYear, classes, setSearchParams]);
+  }, [searchParams]);
 
-  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  // Sync enquiries linked by offline registration completed in a new tab
+  useEffect(() => {
+    const syncLinks = () => {
+      const links = getEnquiryLinks();
+      if (!links || Object.keys(links).length === 0) return;
+      onUpdateEnquiries((prev) => {
+        let changed = false;
+        const next = prev.map((e) => {
+          if (!e.applicationId && links[e.id]) {
+            changed = true;
+            return { ...e, applicationId: links[e.id] };
+          }
+          return e;
+        });
+        return changed ? next : prev;
+      });
+    };
+    syncLinks();
+    return subscribeDemoStoreChange(syncLinks);
+  }, [onUpdateEnquiries]);
 
-  const scopedEnquiries = useMemo(() => {
+  const todayIso = useMemo(() => getTodayIso(), []);
+
+  // All enquiries in active branch + viewed academic year (before card/search filters)
+  const baseScopedEnquiries = useMemo(() => {
     if (!viewedYear) return [];
-    const q = search.trim().toLowerCase();
     return enquiries.filter((item) => {
       if (item.academicYearId !== viewedYear.id) return false;
       if (item.branchId && item.branchId !== "ALL" && item.branchId !== branchId) return false;
-      if (classFilter && item.classId !== classFilter) return false;
-      if (statusFilter && item.status !== statusFilter) return false;
-      if (overdueOnly) {
-        if (!item.followUpDate || item.followUpDate >= todayIso || item.status === "NOT_INTERESTED" || item.applicationId) {
+      return true;
+    });
+  }, [enquiries, viewedYear, branchId]);
+
+  // Dynamic counts for the 5 clickable summary cards
+  const cardCounts = useMemo(() => {
+    const total = baseScopedEnquiries.length;
+    const today = baseScopedEnquiries.filter((e) => isFollowUpToday(e, todayIso)).length;
+    const overdue = baseScopedEnquiries.filter((e) => isFollowUpOverdue(e, todayIso)).length;
+    const interested = baseScopedEnquiries.filter(
+      (e) => !isEnquiryConverted(e) && e.status === "INTERESTED"
+    ).length;
+    const converted = baseScopedEnquiries.filter((e) => isEnquiryConverted(e)).length;
+    return { total, today, overdue, interested, converted };
+  }, [baseScopedEnquiries, todayIso]);
+
+  const scopedEnquiries = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return baseScopedEnquiries.filter((item, idx) => {
+      if (cardFilter === "TODAY" && !isFollowUpToday(item, todayIso)) return false;
+      if (cardFilter === "OVERDUE" && !isFollowUpOverdue(item, todayIso)) return false;
+      if (cardFilter === "INTERESTED" && (isEnquiryConverted(item) || item.status !== "INTERESTED")) return false;
+      if (cardFilter === "CONVERTED" && !isEnquiryConverted(item)) return false;
+
+      if (fromDate && (item.createdAt || "") < fromDate) return false;
+      if (toDate && (item.createdAt || "") > toDate) return false;
+      if (classFilter && item.classId !== classFilter) {
+        const clsObj = classes.find((c) => c.id === classFilter);
+        if (!clsObj || item.className !== (clsObj.className || clsObj.name)) return false;
+      }
+      if (statusFilter) {
+        if (statusFilter === "CONVERTED") {
+          if (!isEnquiryConverted(item)) return false;
+        } else if (isEnquiryConverted(item) || item.status !== statusFilter) {
           return false;
         }
       }
+      if (overdueOnly && !isFollowUpOverdue(item, todayIso)) return false;
       if (!q) return true;
+      const enqNo = getEnquiryNumber(item, idx).toLowerCase();
       return (
         item.applicantName.toLowerCase().includes(q) ||
         item.guardianName.toLowerCase().includes(q) ||
-        item.phone.toLowerCase().includes(q)
+        item.phone.toLowerCase().includes(q) ||
+        enqNo.includes(q)
       );
     });
-  }, [enquiries, viewedYear, branchId, classFilter, statusFilter, overdueOnly, search, todayIso]);
+  }, [baseScopedEnquiries, cardFilter, fromDate, toDate, classFilter, statusFilter, overdueOnly, search, todayIso, classes]);
 
-  // Genuine missing active academic year guard
   if (!applicableActiveYear) {
     return (
       <div className="ps-card" style={{ textAlign: "center", padding: "48px 24px" }}>
@@ -175,88 +221,29 @@ export default function EnquiriesPage({
     );
   }
 
-  function openNewForm() {
-    setEditingId(null);
-    setForm({ ...EMPTY_FORM, classId: classes[0]?.id || "" });
-    setErrors({});
-    setFormOpen(true);
-  }
-
-  function openEditForm(item) {
-    setEditingId(item.id);
-    setForm({
-      applicantName: item.applicantName,
-      classId: item.classId,
-      guardianName: item.guardianName,
-      phone: item.phone,
-      email: item.email || "",
-      source: item.source || "Walk-in",
-      notes: item.notes || "",
-    });
-    setErrors({});
-    setFormOpen(true);
-  }
-
-  function handleSaveEnquiry(e) {
-    e.preventDefault();
-    const errs = {};
-    if (!form.applicantName.trim()) errs.applicantName = "Student name is required.";
-    if (!form.classId) errs.classId = "Class is required.";
-    if (!form.guardianName.trim()) errs.guardianName = "Guardian name is required.";
-    if (!/^\d{10}$/.test(form.phone.trim())) errs.phone = "Enter a valid 10-digit mobile number.";
-    if (Object.keys(errs).length > 0) {
-      setErrors(errs);
-      return;
-    }
-
-    const clsObj = classes.find((c) => c.id === form.classId);
-    const className = clsObj?.className || clsObj?.name || "Class 1";
-
-    if (editingId) {
-      onUpdateEnquiries((prev) =>
-        prev.map((item) =>
-          item.id === editingId
-            ? {
-                ...item,
-                applicantName: form.applicantName.trim(),
-                classId: form.classId,
-                className,
-                guardianName: form.guardianName.trim(),
-                phone: form.phone.trim(),
-                email: form.email.trim(),
-                source: form.source,
-                notes: form.notes.trim(),
-              }
-            : item
-        )
-      );
-      showToast(`Enquiry for ${form.applicantName.trim()} updated.`);
-    } else {
-      const newEnquiry = {
-        id: `enq-${Date.now()}`,
-        applicantName: form.applicantName.trim(),
-        classId: form.classId,
-        className,
-        branchId,
-        academicYearId: viewedYear.id,
-        guardianName: form.guardianName.trim(),
-        phone: form.phone.trim(),
-        email: form.email.trim(),
-        source: form.source,
-        status: "NEW",
-        followUpDate: "",
-        followUpOwner: "",
-        notes: form.notes.trim(),
-        createdAt: todayIso,
-        applicationId: null,
-      };
-      onUpdateEnquiries((prev) => [newEnquiry, ...prev]);
-      showToast(`Enquiry for ${newEnquiry.applicantName} captured.`);
-    }
-
-    setFormOpen(false);
-    setEditingId(null);
-    setErrors({});
+  function handleSaveEdit(payload) {
+    if (!editingItem) return false;
+    onUpdateEnquiries((prev) =>
+      prev.map((item) =>
+        item.id === editingItem.id
+          ? {
+              ...item,
+              ...payload,
+              history: [
+                {
+                  date: todayIso,
+                  action: "Enquiry Updated",
+                  note: "Details updated from Manage Enquiries.",
+                },
+                ...(item.history || []),
+              ],
+            }
+          : item
+      )
+    );
+    showToast(`Enquiry for ${payload.applicantName} updated.`);
+    setEditingItem(null);
+    return true;
   }
 
   function openFollowUpModal(item) {
@@ -279,8 +266,17 @@ export default function EnquiriesPage({
               ...item,
               followUpDate: followUpForm.followUpDate,
               followUpOwner: followUpForm.followUpOwner.trim() || "Admission Staff",
+              lastFollowUpDate: todayIso,
               status: followUpForm.status,
               notes: followUpForm.notes.trim(),
+              history: [
+                {
+                  date: todayIso,
+                  action: `Follow-up (${followUpForm.status.replaceAll("_", " ")})`,
+                  note: followUpForm.notes.trim() || `Next follow-up: ${followUpForm.followUpDate || "—"}`,
+                },
+                ...(item.history || []),
+              ],
             }
           : item
       )
@@ -289,28 +285,11 @@ export default function EnquiriesPage({
     setFollowUpTarget(null);
   }
 
-  // Sync enquiries linked by offline registration completed in a new tab
-  useEffect(() => {
-    const syncLinks = () => {
-      const links = getEnquiryLinks();
-      if (!links || Object.keys(links).length === 0) return;
-      onUpdateEnquiries((prev) => {
-        let changed = false;
-        const next = prev.map((e) => {
-          if (!e.applicationId && links[e.id]) {
-            changed = true;
-            return { ...e, applicationId: links[e.id] };
-          }
-          return e;
-        });
-        return changed ? next : prev;
-      });
-    };
-    syncLinks();
-    return subscribeDemoStoreChange(syncLinks);
-  }, [onUpdateEnquiries]);
-
   function handleConvert(item) {
+    if (isEnquiryConverted(item)) {
+      showToast("This enquiry has already been converted to an application.", "error");
+      return;
+    }
     if (item.status !== "INTERESTED") {
       showToast("Only Interested enquiries can be converted to admission.", "error");
       return;
@@ -339,7 +318,16 @@ export default function EnquiriesPage({
     onUpdateEnquiries((prev) =>
       prev.map((e) =>
         e.id === item.id
-          ? { ...e, status: "FOLLOW_UP_PENDING", notes: `${e.notes ? `${e.notes} · ` : ""}Reopened: ${note.trim()}` }
+          ? {
+              ...e,
+              status: "FOLLOW_UP_PENDING",
+              lastFollowUpDate: todayIso,
+              notes: `${e.notes ? `${e.notes} · ` : ""}Reopened: ${note.trim()}`,
+              history: [
+                { date: todayIso, action: "Enquiry Reopened", note: note.trim() },
+                ...(e.history || []),
+              ],
+            }
           : e
       )
     );
@@ -357,6 +345,65 @@ export default function EnquiriesPage({
     onUpdateEnquiries((prev) => prev.filter((e) => e.id !== item.id));
     showToast(`Enquiry for ${item.applicantName} deleted.`);
   }
+
+  function clearDateFilter() {
+    setFromDate("");
+    setToDate("");
+    setSearchParams({}, { replace: true });
+  }
+
+  const summaryCards = [
+    {
+      id: "ALL",
+      label: "Total Enquiries",
+      value: cardCounts.total,
+      sub: "Show all",
+      bg: "var(--primary-soft)",
+      color: "var(--primary)",
+      borderColor: "var(--primary)",
+      Icon: Users,
+    },
+    {
+      id: "TODAY",
+      label: "Follow-ups Today",
+      value: cardCounts.today,
+      sub: "Due today",
+      bg: "var(--indigo-bg)",
+      color: "var(--indigo)",
+      borderColor: "var(--indigo)",
+      Icon: CalendarClock,
+    },
+    {
+      id: "OVERDUE",
+      label: "Overdue Follow-ups",
+      value: cardCounts.overdue,
+      sub: "Needs action",
+      bg: "var(--danger-bg)",
+      color: "var(--danger)",
+      borderColor: "var(--danger)",
+      Icon: AlertCircle,
+    },
+    {
+      id: "INTERESTED",
+      label: "Interested",
+      value: cardCounts.interested,
+      sub: "Ready to convert",
+      bg: "var(--purple-bg)",
+      color: "var(--purple)",
+      borderColor: "var(--purple)",
+      Icon: Sparkles,
+    },
+    {
+      id: "CONVERTED",
+      label: "Converted",
+      value: cardCounts.converted,
+      sub: "Application linked",
+      bg: "var(--success-bg)",
+      color: "var(--success)",
+      borderColor: "var(--success)",
+      Icon: CheckCircle2,
+    },
+  ];
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
@@ -381,127 +428,76 @@ export default function EnquiriesPage({
           </div>
         </div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <Button
-            variant="secondary"
-            size="md"
-            icon={<ArrowRight size={14} />}
-            onClick={() => window.open(`/apply/${encodeURIComponent(activeSchool?.slug || "greenwood-public")}`, "_blank", "noopener,noreferrer")}
-          >
-            Open Public Form
-          </Button>
-          <Button variant="primary" size="md" icon={<Plus size={15} />} onClick={openNewForm}>
+          <Button variant="primary" size="md" icon={<Plus size={15} />} onClick={() => navigate("/workspace/enquiries/new")}>
             New Enquiry
           </Button>
         </div>
       </div>
 
-      {/* Collapsible New / Edit Enquiry Form */}
-      {formOpen && (
+      {/* 5 Clickable Summary Cards */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+          gap: 12,
+        }}
+      >
+        {summaryCards.map(({ id, label, value, sub, bg, color, borderColor, Icon }) => {
+          const isSelected = cardFilter === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              className="ps-kpi-card clickable"
+              onClick={() => setCardFilter(id)}
+              style={{
+                borderColor: isSelected ? borderColor : "var(--border)",
+                boxShadow: isSelected ? `0 0 0 2px ${bg}, var(--shadow-md)` : "var(--shadow-sm)",
+                background: isSelected ? "#F8FBFF" : "#ffffff",
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 13, color: "var(--text-secondary)", fontWeight: 500 }}>{label}</div>
+                <div style={{ fontSize: 26, fontWeight: 700, margin: "4px 0", color: "var(--heading)" }}>{value}</div>
+                <div style={{ fontSize: 12, color, fontWeight: 600 }}>{sub}</div>
+              </div>
+              <div className="ps-kpi-icon" style={{ background: bg, color, width: 38, height: 38 }}>
+                <Icon size={18} />
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Inline Edit Enquiry Card (shown when editing) */}
+      {editingItem && (
         <section
           className="ps-card"
           style={{ background: "var(--primary-soft)", border: "1px solid var(--primary-light)" }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
             <strong style={{ fontSize: 15.5, color: "var(--heading)" }}>
-              {editingId ? "Edit Enquiry" : "New Admission Enquiry"}
+              Edit Enquiry — {editingItem.applicantName}
             </strong>
             <button
               type="button"
-              onClick={() => setFormOpen(false)}
-              aria-label="Close enquiry form"
+              onClick={() => setEditingItem(null)}
+              aria-label="Close edit form"
               style={{ border: 0, background: "transparent", color: "var(--heading)", cursor: "pointer", display: "grid", placeItems: "center" }}
             >
               <X size={16} />
             </button>
           </div>
-
-          <form onSubmit={handleSaveEnquiry} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
-              <FormField label="Student Name" required error={errors.applicantName}>
-                <Input
-                  value={form.applicantName}
-                  invalid={Boolean(errors.applicantName)}
-                  onChange={(e) => {
-                    setForm((p) => ({ ...p, applicantName: e.target.value }));
-                    if (errors.applicantName) setErrors((p) => ({ ...p, applicantName: "" }));
-                  }}
-                  placeholder="e.g. Aarav Kulkarni"
-                />
-              </FormField>
-
-              <FormField label="Class Applied For" required error={errors.classId}>
-                <Select
-                  value={form.classId}
-                  invalid={Boolean(errors.classId)}
-                  onChange={(e) => setForm((p) => ({ ...p, classId: e.target.value }))}
-                >
-                  <option value="">Select class</option>
-                  {classes.map((c) => (
-                    <option key={c.id} value={c.id}>{c.className || c.name}</option>
-                  ))}
-                </Select>
-              </FormField>
-
-              <FormField label="Guardian Name" required error={errors.guardianName}>
-                <Input
-                  value={form.guardianName}
-                  invalid={Boolean(errors.guardianName)}
-                  onChange={(e) => {
-                    setForm((p) => ({ ...p, guardianName: e.target.value }));
-                    if (errors.guardianName) setErrors((p) => ({ ...p, guardianName: "" }));
-                  }}
-                  placeholder="e.g. Rajesh Kulkarni"
-                />
-              </FormField>
-
-              <FormField label="Mobile Number" required error={errors.phone}>
-                <Input
-                  maxLength={10}
-                  value={form.phone}
-                  invalid={Boolean(errors.phone)}
-                  onChange={(e) => {
-                    setForm((p) => ({ ...p, phone: e.target.value.replace(/\D/g, "").slice(0, 10) }));
-                    if (errors.phone) setErrors((p) => ({ ...p, phone: "" }));
-                  }}
-                  placeholder="10-digit mobile"
-                />
-              </FormField>
-
-              <FormField label="Email Address">
-                <Input
-                  type="email"
-                  value={form.email}
-                  onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
-                  placeholder="parent@example.com"
-                />
-              </FormField>
-
-              <FormField label="Enquiry Source">
-                <Select value={form.source} onChange={(e) => setForm((p) => ({ ...p, source: e.target.value }))}>
-                  <option value="Walk-in">Walk-in</option>
-                  <option value="Phone">Phone</option>
-                  <option value="Website">Website</option>
-                  <option value="Referral">Referral</option>
-                  <option value="Social Media">Social Media</option>
-                </Select>
-              </FormField>
-            </div>
-
-            <FormField label="Notes">
-              <Input
-                value={form.notes}
-                onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
-                placeholder="Optional admission notes or parent questions"
-              />
-            </FormField>
-
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, paddingTop: 10, borderTop: "1px solid var(--primary-light)" }}>
-              <Button variant="ghost" onClick={() => setFormOpen(false)}>Cancel</Button>
-              <Button type="submit" variant="primary" icon={<Save size={15} />}>
-                {editingId ? "Update Enquiry" : "Save Enquiry"}
-              </Button>
-            </div>
-          </form>
+          <EnquiryForm
+            classes={classes}
+            initialValues={editingItem}
+            activeSchoolName={activeSchool?.name || "Greenwood Public School"}
+            activeBranchName={activeBranch?.name || "Main Campus"}
+            activeYearName={viewedYear?.name || ""}
+            isEditing
+            onSave={handleSaveEdit}
+            onCancel={() => setEditingItem(null)}
+          />
         </section>
       )}
 
@@ -513,23 +509,24 @@ export default function EnquiriesPage({
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search student, guardian, or mobile..."
+              placeholder="Search student, guardian, mobile or enquiry no..."
               style={{ paddingLeft: 34 }}
             />
           </div>
 
-          <Select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} style={{ width: 160 }}>
+          <Select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} style={{ width: 155 }}>
             <option value="">All Classes</option>
             {classes.map((c) => (
               <option key={c.id} value={c.id}>{c.className || c.name}</option>
             ))}
           </Select>
 
-          <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={{ width: 185 }}>
+          <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={{ width: 180 }}>
             <option value="">All Statuses</option>
             <option value="NEW">New</option>
             <option value="FOLLOW_UP_PENDING">Follow-up pending</option>
             <option value="INTERESTED">Interested</option>
+            <option value="CONVERTED">Converted</option>
             <option value="NOT_INTERESTED">Not interested</option>
           </Select>
 
@@ -539,6 +536,29 @@ export default function EnquiriesPage({
             onChange={(e) => setOverdueOnly(e.target.checked)}
             label="Overdue follow-ups"
           />
+
+          {(fromDate || toDate) && (
+            <button
+              type="button"
+              onClick={clearDateFilter}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+                padding: "5px 10px",
+                borderRadius: 999,
+                border: "1px solid var(--primary-light)",
+                background: "var(--primary-soft)",
+                color: "var(--primary)",
+                fontSize: 12.5,
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              <span>Date: {fromDate || "…"} → {toDate || "…"}</span>
+              <X size={13} />
+            </button>
+          )}
         </div>
       </section>
 
@@ -561,12 +581,12 @@ export default function EnquiriesPage({
               <UsersRound size={20} />
             </div>
             <h3 style={{ margin: "0 0 6px", fontSize: 17, fontWeight: 700, color: "var(--heading)" }}>
-              No enquiries yet
+              No enquiries match
             </h3>
             <p style={{ margin: "0 auto 16px", maxWidth: 400, fontSize: 14, color: "var(--text-secondary)" }}>
-              No enquiries match {activeBranch?.name} · {viewedYear?.name}. Capture a new enquiry to begin follow-ups.
+              No enquiries match the selected filters for {activeBranch?.name} · {viewedYear?.name}.
             </p>
-            <Button variant="primary" icon={<Plus size={15} />} onClick={openNewForm}>
+            <Button variant="primary" icon={<Plus size={15} />} onClick={() => navigate("/workspace/enquiries/new")}>
               New Enquiry
             </Button>
           </div>
@@ -584,16 +604,17 @@ export default function EnquiriesPage({
                 </tr>
               </thead>
               <tbody>
-                {scopedEnquiries.map((item) => {
-                  const meta = item.applicationId
-                    ? STATUS_META.LINKED
-                    : STATUS_META[item.status] || STATUS_META.NEW;
+                {scopedEnquiries.map((item, idx) => {
+                  const meta = getEnquiryStatusMeta(item);
+                  const overdue = isFollowUpOverdue(item, todayIso);
+                  const dueToday = isFollowUpToday(item, todayIso);
+                  const converted = isEnquiryConverted(item);
                   return (
                     <tr key={item.id} style={{ borderBottom: "1px solid var(--border)" }}>
                       <td style={{ padding: "12px 14px" }}>
                         <strong style={{ display: "block", color: "var(--heading)" }}>{item.applicantName}</strong>
                         <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>
-                          {item.source} · {item.createdAt}
+                          {getEnquiryNumber(item, idx)} · {item.source} · {item.createdAt}
                         </span>
                       </td>
                       <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>{item.className}</td>
@@ -604,7 +625,13 @@ export default function EnquiriesPage({
                       <td style={{ padding: "12px 14px" }}>
                         {item.followUpDate ? (
                           <div>
-                            <div style={{ fontWeight: 600, color: "var(--heading)" }}>{item.followUpDate}</div>
+                            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                              <span style={{ fontWeight: 600, color: overdue ? "var(--danger)" : dueToday ? "var(--indigo)" : "var(--heading)" }}>
+                                {item.followUpDate}
+                              </span>
+                              {overdue && <StatusBadge tone="red">Overdue</StatusBadge>}
+                              {dueToday && <StatusBadge tone="indigo">Today</StatusBadge>}
+                            </div>
                             <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>{item.followUpOwner}</div>
                           </div>
                         ) : (
@@ -619,7 +646,7 @@ export default function EnquiriesPage({
                           <Button size="sm" variant="ghost" icon={<Eye size={13} />} onClick={() => setViewTarget(item)}>
                             View
                           </Button>
-                          {item.status !== "NOT_INTERESTED" && (
+                          {!converted && item.status !== "NOT_INTERESTED" && (
                             <Button
                               size="sm"
                               variant="soft"
@@ -629,9 +656,9 @@ export default function EnquiriesPage({
                               Follow-up
                             </Button>
                           )}
-                          {!item.applicationId && item.status !== "NOT_INTERESTED" && (
+                          {!converted && item.status !== "NOT_INTERESTED" && (
                             <>
-                              <Button size="sm" variant="ghost" icon={<Edit3 size={13} />} onClick={() => openEditForm(item)}>
+                              <Button size="sm" variant="ghost" icon={<Edit3 size={13} />} onClick={() => setEditingItem(item)}>
                                 Edit
                               </Button>
                               {item.status === "INTERESTED" && (
@@ -685,7 +712,7 @@ export default function EnquiriesPage({
                   <option value="NOT_INTERESTED">Not interested</option>
                 </Select>
               </FormField>
-              <FormField label="Follow-up Date">
+              <FormField label="Next Follow-up Date">
                 <Input
                   type="date"
                   value={followUpForm.followUpDate}
@@ -698,7 +725,7 @@ export default function EnquiriesPage({
                   onChange={(e) => setFollowUpForm((p) => ({ ...p, followUpOwner: e.target.value }))}
                 />
               </FormField>
-              <FormField label="Follow-up Note">
+              <FormField label="Remarks / Follow-up Note">
                 <Input
                   value={followUpForm.notes}
                   onChange={(e) => setFollowUpForm((p) => ({ ...p, notes: e.target.value }))}
@@ -713,24 +740,67 @@ export default function EnquiriesPage({
         </div>
       )}
 
-      {/* View Enquiry Modal */}
+      {/* View Enquiry Modal (with History) */}
       {viewTarget && (
         <div className="ps-backdrop" role="dialog" aria-modal="true">
-          <div className="ps-modal">
+          <div className="ps-modal" style={{ maxWidth: 680, width: "92vw", maxHeight: "88vh", overflowY: "auto" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
               <h3 style={{ margin: 0, fontSize: 18, color: "var(--heading)" }}>
                 Enquiry Details — {viewTarget.applicantName}
               </h3>
               <Button size="sm" variant="ghost" onClick={() => setViewTarget(null)} icon={<X size={15} />} />
             </div>
-            <div style={{ display: "grid", gap: 10, fontSize: 14 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10, fontSize: 13.5 }}>
+              <div><strong>Enquiry No:</strong> {getEnquiryNumber(viewTarget)}</div>
               <div><strong>Student:</strong> {viewTarget.applicantName}</div>
               <div><strong>Class:</strong> {viewTarget.className}</div>
               <div><strong>Academic Year:</strong> {viewedYear?.name}</div>
               <div><strong>Branch:</strong> {activeBranch?.name}</div>
-              <div><strong>Guardian:</strong> {viewTarget.guardianName} ({viewTarget.phone})</div>
-              <div><strong>Source:</strong> {viewTarget.source}</div>
-              <div><strong>Notes:</strong> {viewTarget.notes || "—"}</div>
+              <div><strong>Date of Birth:</strong> {viewTarget.dateOfBirth || "—"}</div>
+              <div><strong>Gender:</strong> {viewTarget.gender || "—"}</div>
+              <div><strong>Last School:</strong> {viewTarget.lastSchool || "—"}</div>
+              <div><strong>Last School Board:</strong> {viewTarget.lastSchoolBoard || "—"}</div>
+              <div><strong>Aadhaar Card:</strong> {viewTarget.childHasAadhaar || "—"}</div>
+              <div><strong>Source:</strong> {viewTarget.source || "—"}</div>
+              <div><strong>Email:</strong> {viewTarget.email || "—"}</div>
+              <div style={{ gridColumn: "1 / -1" }}><strong>Residential Address:</strong> {viewTarget.residentialAddress || "—"}</div>
+              <div style={{ gridColumn: "1 / -1", paddingTop: 8, borderTop: "1px solid var(--border)" }}>
+                <strong style={{ color: "var(--heading)" }}>Father’s Information</strong>
+              </div>
+              <div><strong>Name:</strong> {viewTarget.fatherName || (!viewTarget.motherName ? viewTarget.guardianName : "—") || "—"}</div>
+              <div><strong>Contact:</strong> {viewTarget.fatherContact || (!viewTarget.motherContact ? viewTarget.phone : "—") || "—"}</div>
+              <div><strong>Qualification:</strong> {viewTarget.fatherQualification || "—"}</div>
+              <div><strong>Occupation:</strong> {viewTarget.fatherOccupation || "—"}</div>
+              <div style={{ gridColumn: "1 / -1" }}><strong>Office Address:</strong> {viewTarget.fatherOfficeAddress || "—"}</div>
+              <div style={{ gridColumn: "1 / -1", paddingTop: 8, borderTop: "1px solid var(--border)" }}>
+                <strong style={{ color: "var(--heading)" }}>Mother’s Information</strong>
+              </div>
+              <div><strong>Name:</strong> {viewTarget.motherName || "—"}</div>
+              <div><strong>Contact:</strong> {viewTarget.motherContact || "—"}</div>
+              <div><strong>Qualification:</strong> {viewTarget.motherQualification || "—"}</div>
+              <div><strong>Occupation:</strong> {viewTarget.motherOccupation || "—"}</div>
+              <div style={{ gridColumn: "1 / -1" }}><strong>Office Address:</strong> {viewTarget.motherOfficeAddress || "—"}</div>
+              {viewTarget.parentSignature && (
+                <div style={{ gridColumn: "1 / -1", paddingTop: 8, borderTop: "1px solid var(--border)" }}>
+                  <strong>Parent / Guardian Signature:</strong> {viewTarget.parentSignature}
+                </div>
+              )}
+              {viewTarget.notes && (
+                <div style={{ gridColumn: "1 / -1" }}><strong>Remarks:</strong> {viewTarget.notes}</div>
+              )}
+              {Array.isArray(viewTarget.history) && viewTarget.history.length > 0 && (
+                <div style={{ gridColumn: "1 / -1", marginTop: 8, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
+                  <strong style={{ display: "block", marginBottom: 6, color: "var(--heading)" }}>History</strong>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    {viewTarget.history.map((h, i) => (
+                      <div key={i} style={{ fontSize: 12.5, padding: "6px 9px", borderRadius: 7, background: "var(--surface-secondary)", border: "1px solid var(--border)" }}>
+                        <strong>{h.action}</strong> · <span style={{ color: "var(--text-secondary)" }}>{h.date}</span>
+                        {h.note && <div style={{ color: "var(--text-secondary)", marginTop: 2 }}>{h.note}</div>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
             <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}>
               <Button variant="primary" onClick={() => setViewTarget(null)}>Close</Button>
