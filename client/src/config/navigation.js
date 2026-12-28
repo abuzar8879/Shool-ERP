@@ -153,6 +153,26 @@ export const WORKSPACE_NAV_GROUPS = [
         label: "ID Card Generation",
         icon: "IdCard",
         roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+        children: [
+          {
+            id: "students/id-cards/formats",
+            label: "ID Format",
+            icon: "SlidersHorizontal",
+            roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+          },
+          {
+            id: "students/id-cards/designer",
+            label: "Design Editor",
+            icon: "PenTool",
+            roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+          },
+          {
+            id: "students/id-cards",
+            label: "Generate ID Cards",
+            icon: "Printer",
+            roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+          },
+        ],
       },
       {
         id: "students/reports",

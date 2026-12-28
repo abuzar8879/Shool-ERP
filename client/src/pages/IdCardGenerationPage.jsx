@@ -25,156 +25,44 @@ import {
   getEnrolledStudents,
   subscribeStudentStore,
 } from "../data/studentDirectoryStore.js";
+import {
+  getDefaultActiveFormat,
+  useIdCardFormats,
+} from "../data/idCardFormatStore.js";
+import {
+  IdCardCanvasFace,
+  buildIdCardPrintHtml,
+} from "../components/idcard/IdCardRenderer.jsx";
 
 const PAGE_SIZE = 8;
-
-function escapeHtml(v) {
-  return String(v ?? "").replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
-  );
-}
-
-function buildPrintableHtml({ cards, layout, schoolName, branchName, yearName, docTitle }) {
-  const isHorizontal = layout === "HORIZONTAL";
-  const cardW = isHorizontal ? "85.6mm" : "54mm";
-  const cardH = isHorizontal ? "54mm" : "85.6mm";
-  const cols = isHorizontal ? 2 : 3;
-
-  const cardsHtml = cards
-    .map((stu) => {
-      const photoBlock = stu.photoUrl
-        ? `<img class="photo" src="${escapeHtml(stu.photoUrl)}" alt="${escapeHtml(stu.name)}" />`
-        : `<div class="photo placeholder">${escapeHtml(stu.initials)}</div>`;
-
-      return `<div class="cut-wrap">
-        <div class="id-card ${isHorizontal ? "horizontal" : "vertical"}">
-          <div class="card-head">
-            <img class="logo" src="/PS-LOGO-07-09-2020.webp" alt="School Logo" />
-            <div class="school-meta">
-              <div class="school-name">${escapeHtml(schoolName)}</div>
-              <div class="branch-year">${escapeHtml(branchName)} · ${escapeHtml(yearName)}</div>
-            </div>
-          </div>
-          <div class="card-body">
-            ${photoBlock}
-            <div class="info">
-              <div class="stu-name">${escapeHtml(stu.name)}</div>
-              <div class="row"><span>Adm No:</span><strong>${escapeHtml(stu.admissionNo)}</strong></div>
-              <div class="row"><span>Class:</span><strong>${escapeHtml(stu.className)}${stu.section ? ` - ${escapeHtml(stu.section)}` : ""}</strong></div>
-              <div class="row"><span>Roll No:</span><strong>${escapeHtml(stu.rollNo || "—")}</strong></div>
-            </div>
-          </div>
-          <div class="card-foot">STUDENT IDENTITY CARD</div>
-        </div>
-      </div>`;
-    })
-    .join("");
-
-  return `<!doctype html>
-<html>
-<head>
-<meta charset="utf-8" />
-<title>${escapeHtml(docTitle)}</title>
-<style>
-  @page { size: A4 portrait; margin: 10mm; }
-  * { box-sizing: border-box; }
-  body { margin: 0; padding: 0; font-family: Inter, Arial, sans-serif; background: #fff; color: #1e293b; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .sheet {
-    display: grid;
-    grid-template-columns: repeat(${cols}, ${cardW});
-    gap: 6mm;
-    justify-content: center;
-    padding: 4mm 0;
-  }
-  .cut-wrap {
-    padding: 1.5mm;
-    border: 0.35mm dashed #94a3b8;
-    border-radius: 2mm;
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-  .id-card {
-    width: ${cardW};
-    height: ${cardH};
-    border-radius: 2.5mm;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    border: 0.3mm solid #cbd5e1;
-    background: linear-gradient(160deg, #ffffff 0%, #f1f6ff 100%);
-  }
-  .card-head {
-    background: linear-gradient(135deg, #17365d 0%, #2563eb 100%);
-    color: #fff;
-    padding: 2.4mm 3mm;
-    display: flex;
-    align-items: center;
-    gap: 2.2mm;
-  }
-  .logo {
-    width: 7mm;
-    height: 7mm;
-    border-radius: 1.5mm;
-    object-fit: contain;
-    background: #fff;
-    padding: 0.6mm;
-    flex-shrink: 0;
-  }
-  .school-name { font-size: ${isHorizontal ? "9pt" : "7.5pt"}; font-weight: 800; line-height: 1.1; }
-  .branch-year { font-size: ${isHorizontal ? "6.2pt" : "5.6pt"}; opacity: 0.9; margin-top: 0.5mm; }
-  .card-body {
-    flex: 1;
-    padding: ${isHorizontal ? "3mm 3.5mm" : "3.5mm 3mm 2mm"};
-    display: flex;
-    flex-direction: ${isHorizontal ? "row" : "column"};
-    align-items: center;
-    gap: ${isHorizontal ? "3.5mm" : "2.5mm"};
-  }
-  .photo {
-    width: ${isHorizontal ? "21mm" : "24mm"};
-    height: ${isHorizontal ? "26mm" : "29mm"};
-    border-radius: 1.8mm;
-    object-fit: cover;
-    border: 0.45mm solid #2563eb;
-    flex-shrink: 0;
-  }
-  .photo.placeholder {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: #dbeafe;
-    color: #17365d;
-    font-size: 16pt;
-    font-weight: 800;
-  }
-  .info { flex: 1; width: 100%; text-align: ${isHorizontal ? "left" : "center"}; }
-  .stu-name { font-size: ${isHorizontal ? "10pt" : "9pt"}; font-weight: 800; color: #142d4e; margin-bottom: 1.8mm; line-height: 1.15; }
-  .row { font-size: ${isHorizontal ? "7.4pt" : "7pt"}; margin: 0.9mm 0; display: flex; justify-content: ${isHorizontal ? "flex-start" : "center"}; gap: 1.5mm; color: #475569; }
-  .row strong { color: #0f172a; }
-  .card-foot {
-    background: #17365d;
-    color: #fff;
-    text-align: center;
-    font-size: 5.8pt;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    padding: 1.5mm 2mm;
-  }
-</style>
-</head>
-<body>
-  <div class="sheet">${cardsHtml}</div>
-  <script>window.onload = function(){ window.print(); };</script>
-</body>
-</html>`;
-}
 
 export default function IdCardGenerationPage({ activeSchool, activeBranch, activeYear }) {
   const [storeTick, setStoreTick] = useState(0);
   useEffect(() => subscribeStudentStore(() => setStoreTick((t) => t + 1)), []);
 
-  const [layout, setLayout] = useState("HORIZONTAL"); // HORIZONTAL | VERTICAL
+  const allFormats = useIdCardFormats();
+  const activeFormats = useMemo(() => allFormats.filter((f) => f.active), [allFormats]);
+  const [selectedFormatId, setSelectedFormatId] = useState(() => getDefaultActiveFormat()?.id || "");
+  const [previewSide, setPreviewSide] = useState("front");
+
+  const activeFormat = useMemo(
+    () =>
+      activeFormats.find((f) => f.id === selectedFormatId) ||
+      activeFormats.find((f) => f.isDefault) ||
+      activeFormats[0] ||
+      allFormats[0] ||
+      null,
+    [activeFormats, selectedFormatId, allFormats]
+  );
+
+  useEffect(() => {
+    if (activeFormat && activeFormat.id !== selectedFormatId) {
+      setSelectedFormatId(activeFormat.id);
+    }
+    if (activeFormat?.sides === "SINGLE" && previewSide === "back") {
+      setPreviewSide("front");
+    }
+  }, [activeFormat, selectedFormatId, previewSide]);
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState("");
   const [sectionFilter, setSectionFilter] = useState("");
@@ -289,20 +177,34 @@ export default function IdCardGenerationPage({ activeSchool, activeBranch, activ
     setPreviewId(previewList[nextIdx].id);
   }
 
+  const schoolCtx = useMemo(
+    () => ({
+      schoolName,
+      schoolLogoUrl: activeSchool?.logoUrl || activeSchool?.logoPath || "/PS-LOGO-07-09-2020.webp",
+      branchName,
+      yearName,
+      schoolAddress: "14, Paud Road, Kothrud, Pune - 411038",
+      schoolContact: "+91 20 2543 8800",
+    }),
+    [schoolName, activeSchool, branchName, yearName]
+  );
+
   function executeOutput(cards, mode) {
     if (!cards.length) {
       setToast("No students selected for ID card generation.");
       return;
     }
+    if (!activeFormat) {
+      setToast("Please select an active ID card format first.");
+      return;
+    }
     const classPart = (classFilter || "All_Classes").replace(/\s+/g, "_");
     const secPart = sectionFilter || "All";
     const docTitle = `Student_ID_Cards_${classPart}_${secPart}_${yearName}`;
-    const html = buildPrintableHtml({
+    const html = buildIdCardPrintHtml({
+      format: activeFormat,
       cards,
-      layout,
-      schoolName,
-      branchName,
-      yearName,
+      schoolCtx,
       docTitle,
     });
     const win = window.open("", "_blank", "width=960,height=780");
@@ -315,7 +217,7 @@ export default function IdCardGenerationPage({ activeSchool, activeBranch, activ
     setToast(
       mode === "PDF"
         ? `Opened PDF print dialog for ${cards.length} card${cards.length === 1 ? "" : "s"} (${docTitle}.pdf).`
-        : `Opened print sheet for ${cards.length} card${cards.length === 1 ? "" : "s"}.`
+        : `Opened print sheet for ${cards.length} card${cards.length === 1 ? "" : "s"}${activeFormat.sides === "DOUBLE" ? " (duplex aligned)" : ""}.`
     );
   }
 
@@ -336,7 +238,8 @@ export default function IdCardGenerationPage({ activeSchool, activeBranch, activ
 
   const hasFilters = Boolean(search || classFilter || sectionFilter || photoFilter !== "ALL");
 
-  const isHorizontal = layout === "HORIZONTAL";
+  const isHorizontal = activeFormat ? activeFormat.orientation !== "VERTICAL" : true;
+  const isDouble = activeFormat?.sides === "DOUBLE";
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 18, paddingBottom: 16 }}>
@@ -353,10 +256,21 @@ export default function IdCardGenerationPage({ activeSchool, activeBranch, activ
           </p>
         </div>
 
-        <div style={{ minWidth: 180 }}>
-          <Select aria-label="Card layout" value={layout} onChange={(e) => setLayout(e.target.value)}>
-            <option value="HORIZONTAL">Horizontal (Default)</option>
-            <option value="VERTICAL">Vertical</option>
+        <div style={{ minWidth: 240 }}>
+          <Select
+            aria-label="Select ID Format"
+            value={activeFormat?.id || ""}
+            onChange={(e) => setSelectedFormatId(e.target.value)}
+          >
+            {activeFormats.length === 0 ? (
+              <option value="">No active formats</option>
+            ) : (
+              activeFormats.map((fmt) => (
+                <option key={fmt.id} value={fmt.id}>
+                  {fmt.name} ({fmt.orientation === "VERTICAL" ? "Vertical" : "Horizontal"} · {fmt.sides === "DOUBLE" ? "Double" : "Single"}){fmt.isDefault ? " ★" : ""}
+                </option>
+              ))
+            )}
           </Select>
         </div>
       </div>
@@ -539,131 +453,46 @@ export default function IdCardGenerationPage({ activeSchool, activeBranch, activ
 
         {/* Right Panel — Live ID Card Preview (~40%) */}
         <section className="ps-card" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 16 }}>
-          <div style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "var(--heading)" }}>Live ID Card Preview</h2>
-            <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-secondary)" }}>
-              {isHorizontal ? "85.6 × 54 mm" : "54 × 85.6 mm"}
-            </span>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+              {isDouble && (
+                <div style={{ display: "inline-flex", gap: 2, background: "#E2E8F0", padding: 2, borderRadius: 7 }}>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewSide("front")}
+                    style={{ border: 0, borderRadius: 5, padding: "3px 9px", fontSize: 11.5, fontWeight: 600, cursor: "pointer", background: previewSide === "front" ? "#fff" : "transparent", color: previewSide === "front" ? "var(--heading)" : "var(--text-secondary)" }}
+                  >
+                    Front
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewSide("back")}
+                    style={{ border: 0, borderRadius: 5, padding: "3px 9px", fontSize: 11.5, fontWeight: 600, cursor: "pointer", background: previewSide === "back" ? "#fff" : "transparent", color: previewSide === "back" ? "var(--heading)" : "var(--text-secondary)" }}
+                  >
+                    Back
+                  </button>
+                </div>
+              )}
+              <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-secondary)" }}>
+                {activeFormat ? `${activeFormat.widthMm} × ${activeFormat.heightMm} mm` : "85.6 × 54 mm"}
+              </span>
+            </div>
           </div>
 
           {/* Card Frame */}
-          {previewStudent ? (
-            <div
-              style={{
-                width: isHorizontal ? "100%" : 248,
-                maxWidth: isHorizontal ? 388 : 248,
-                aspectRatio: isHorizontal ? "85.6 / 54" : "54 / 85.6",
-                borderRadius: 12,
-                overflow: "hidden",
-                display: "flex",
-                flexDirection: "column",
-                border: "1px solid #CBD5E1",
-                boxShadow: "0 12px 28px rgba(23, 54, 93, 0.14)",
-                background: "linear-gradient(155deg, #FFFFFF 0%, #EFF6FF 100%)",
-              }}
-            >
-              {/* School Header */}
-              <div
-                style={{
-                  background: "linear-gradient(135deg, #17365D 0%, #2563EB 100%)",
-                  color: "#FFFFFF",
-                  padding: isHorizontal ? "10px 14px" : "12px 12px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                }}
-              >
-                <img
-                  src="/PS-LOGO-07-09-2020.webp"
-                  alt="School Logo"
-                  style={{ width: 32, height: 32, borderRadius: 7, background: "#ffffff", objectFit: "contain", padding: 3, flexShrink: 0 }}
-                />
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: isHorizontal ? 13.5 : 12.5, fontWeight: 800, lineHeight: 1.15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                    {schoolName}
-                  </div>
-                  <div style={{ fontSize: 10.5, opacity: 0.9, marginTop: 2 }}>
-                    {branchName} · {yearName}
-                  </div>
-                </div>
-              </div>
-
-              {/* Card Body */}
-              <div
-                style={{
-                  flex: 1,
-                  padding: isHorizontal ? "14px 16px" : "16px 14px 10px",
-                  display: "flex",
-                  flexDirection: isHorizontal ? "row" : "column",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: isHorizontal ? 16 : 12,
-                }}
-              >
-                {previewStudent.photoUrl ? (
-                  <img
-                    src={previewStudent.photoUrl}
-                    alt={previewStudent.name}
-                    style={{
-                      width: isHorizontal ? 82 : 98,
-                      height: isHorizontal ? 100 : 118,
-                      borderRadius: 9,
-                      objectFit: "cover",
-                      border: "2px solid #2563EB",
-                      flexShrink: 0,
-                    }}
-                  />
-                ) : (
-                  <div
-                    style={{
-                      width: isHorizontal ? 82 : 98,
-                      height: isHorizontal ? 100 : 118,
-                      borderRadius: 9,
-                      background: "#DBEAFE",
-                      color: "#17365D",
-                      border: "2px dashed #60A5FA",
-                      display: "flex",
-                      flexDirection: "column",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: 4,
-                      flexShrink: 0,
-                    }}
-                  >
-                    <span style={{ fontSize: 24, fontWeight: 800 }}>{previewStudent.initials}</span>
-                    <span style={{ fontSize: 9, fontWeight: 700, textTransform: "uppercase", color: "#2563EB" }}>No Photo</span>
-                  </div>
-                )}
-
-                <div style={{ flex: 1, width: "100%", textAlign: isHorizontal ? "left" : "center" }}>
-                  <div style={{ fontSize: 16, fontWeight: 800, color: "#142D4E", lineHeight: 1.2, marginBottom: 8 }}>
-                    {previewStudent.name}
-                  </div>
-                  <div style={{ fontSize: 12.5, color: "#475569", display: "grid", gap: 4 }}>
-                    <div>Adm No: <strong style={{ color: "#0F172A" }}>{previewStudent.admissionNo}</strong></div>
-                    <div>Class: <strong style={{ color: "#0F172A" }}>{previewStudent.className}{previewStudent.section ? ` - ${previewStudent.section}` : ""}</strong></div>
-                    <div>Roll No: <strong style={{ color: "#0F172A" }}>{previewStudent.rollNo || "—"}</strong></div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Card Footer */}
-              <div
-                style={{
-                  background: "#17365D",
-                  color: "#FFFFFF",
-                  textAlign: "center",
-                  fontSize: 10,
-                  fontWeight: 700,
-                  letterSpacing: "0.09em",
-                  padding: "6px 10px",
-                }}
-              >
-                STUDENT IDENTITY CARD
-              </div>
+          {previewStudent && activeFormat ? (
+            <div style={{ padding: "8px 0", display: "flex", justifyContent: "center", width: "100%", overflowX: "auto" }}>
+              <IdCardCanvasFace
+                format={activeFormat}
+                side={previewSide}
+                student={previewStudent}
+                schoolCtx={schoolCtx}
+                scalePxPerMm={isHorizontal ? 4.4 : 3.9}
+              />
             </div>
           ) : (
-            <div style={{ padding: 32, color: "var(--text-secondary)", fontSize: 13.5 }}>Select a student to preview ID card.</div>
+            <div style={{ padding: 32, color: "var(--text-secondary)", fontSize: 13.5 }}>Select a student and active format to preview ID card.</div>
           )}
 
           {/* Preview Navigation Controls */}

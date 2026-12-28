@@ -18,6 +18,8 @@ import {
   LayoutDashboard,
   LogOut,
   MessageSquare,
+  PenTool,
+  Printer,
   Settings,
   Shield,
   SlidersHorizontal,
@@ -44,6 +46,8 @@ const ICON_MAP = {
   FileSpreadsheet,
   IdCard,
   MessageSquare,
+  PenTool,
+  Printer,
   Shield,
   UserCheck,
   UserPlus,
@@ -78,13 +82,37 @@ export function Sidebar({
     }
   });
 
-  // Automatically expand a collapsible group when one of its child routes becomes active
+  // Automatically expand a collapsible group (and nested submenu) when one of its child routes becomes active
   useEffect(() => {
     const parentGroup = groups.find(
-      (g) => g.collapsible && g.items.some((item) => item.id === activeSection)
+      (g) =>
+        g.collapsible &&
+        g.items.some(
+          (item) =>
+            item.id === activeSection ||
+            (Array.isArray(item.children) && item.children.some((c) => c.id === activeSection))
+        )
     );
-    if (parentGroup) {
-      setOpenGroups((prev) => (prev[parentGroup.id] === false ? { ...prev, [parentGroup.id]: true } : prev));
+    const parentSub = groups
+      .flatMap((g) => g.items)
+      .find(
+        (item) =>
+          Array.isArray(item.children) && item.children.some((c) => c.id === activeSection)
+      );
+    if (parentGroup || parentSub) {
+      setOpenGroups((prev) => {
+        const next = { ...prev };
+        let changed = false;
+        if (parentGroup && prev[parentGroup.id] === false) {
+          next[parentGroup.id] = true;
+          changed = true;
+        }
+        if (parentSub && prev[parentSub.id] === false) {
+          next[parentSub.id] = true;
+          changed = true;
+        }
+        return changed ? next : prev;
+      });
     }
   }, [activeSection, groups]);
 

@@ -144,3 +144,15 @@
     - `[x]` Reports & Export (`/workspace/students/reports`)
     - `[ ]` SIS Backend Integration (pending Phase 5–6)
   - No backend/DB/API changes, no push/deploy.
+- **2026-12-28**: **SIS — Advanced ID Card Format & Design Editor** implemented (frontend-only, IndexedDB persisted; backend integration pending):
+  - **Sidebar & Routes**: Converted `ID Card Generation` under `Student Information System` into a collapsible submenu (`navigation.js`, `Sidebar.jsx`, `WorkspacePage.jsx`) with 3 items:
+    - `ID Format` (`/workspace/students/id-cards/formats`) — `IdFormatPage.jsx`
+    - `Design Editor` (`/workspace/students/id-cards/designer`) — `IdCardDesignEditorPage.jsx`
+    - `Generate ID Cards` (`/workspace/students/id-cards`) — `IdCardGenerationPage.jsx` (preserved & integrated)
+  - **Shared Store (`client/src/data/idCardFormatStore.js`)**: IndexedDB persistence (`powerstudent_id_cards_db`) for formats, designs, and uploaded images; 3 predefined demo formats (`Standard Student ID`, `Portrait ID`, `Primary ID`); dynamic field binding helper `resolveFieldValue()` pulling real student/school/house data.
+  - **Shared Renderer (`client/src/components/idcard/IdCardRenderer.jsx`)**: Single mm-accurate `IdCardCanvasFace` renderer used across Format thumbnails, Design Editor canvas, Live Preview modal, and Generate ID Cards preview, plus `buildIdCardPrintHtml()` generating A4 multi-card PDF/print sheets with cutting guides and horizontally mirrored duplex back-side alignment.
+  - **ID Format Page**: 4 clickable summary cards (`Total Formats`, `Active Formats`, `Horizontal`, `Vertical`), collapsible `New Format` / `Edit Format` form with auto-dimensions (`85.6 × 54 mm` / `54 × 85.6 mm`), validation (required/duplicate name, positive dimensions, single default, inactive cannot be default), miniature live design thumbnails, default badge, active toggle, and `Edit` / `Design` actions.
+  - **Design Editor Page**: Header format switcher + `Undo` / `Redo` / `Reset` / `Preview` / `Save Design`, 3-panel layout (`20%` Elements / `55%` Canvas / `25%` Properties), drag-and-drop & click-to-add elements (`School Information`, `Student Information`, `Design Elements`), drag/resize/rotate handles, alignment snap guides, keyboard arrow nudging & `Delete`/`Backspace`, lock/unlock, layer ordering, duplicate, zoom/fit, independent Front & Back editing, background color/image upload & fit, Live Student Preview modal, and unsaved-changes guard.
+  - **Generate ID Cards Integration**: Replaced basic layout dropdown with `Select ID Format` dropdown listing active saved formats (auto-selecting active default), added Front/Back preview toggle for double-sided formats, preserved all existing selection/filter/missing-photo/print/PDF features.
+  - **Limitations / Pending Backend Integration**: Stored in browser IndexedDB (per-device demo persistence); server-side template/media storage, multi-user sync, and QR/barcode elements are deferred to backend integration.
+  - **Verification**: `npm run build` passed (`0` errors, `2281 modules transformed`, `8.60s`). No backend/DB/API changes, no push/deploy.

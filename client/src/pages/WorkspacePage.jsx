@@ -41,6 +41,8 @@ const ClassSectionAllocationPage = lazy(() => import("./ClassSectionAllocationPa
 const HouseClubAllocationPage = lazy(() => import("./HouseClubAllocationPage.jsx"));
 const PromotionTransferPage = lazy(() => import("./PromotionTransferPage.jsx"));
 const IdCardGenerationPage = lazy(() => import("./IdCardGenerationPage.jsx"));
+const IdFormatPage = lazy(() => import("./IdFormatPage.jsx"));
+const IdCardDesignEditorPage = lazy(() => import("./IdCardDesignEditorPage.jsx"));
 const StudentReportsPage = lazy(() => import("./StudentReportsPage.jsx"));
 const DashboardPage = lazy(() => import("./DashboardPage.jsx"));
 const SchoolBranchesPage = lazy(() => import("./SchoolBranchesPage.jsx"));
@@ -275,7 +277,13 @@ export default function WorkspacePage({
             : "create-slot"
         }`
       : section === "students"
-      ? studentSubpage && ["allocation", "house-club", "promotion-transfer", "id-cards", "reports"].includes(studentSubpage)
+      ? studentSubpage === "id-cards"
+        ? routeSubId === "formats"
+          ? "students/id-cards/formats"
+          : routeSubId === "designer"
+          ? "students/id-cards/designer"
+          : "students/id-cards"
+        : studentSubpage && ["allocation", "house-club", "promotion-transfer", "reports"].includes(studentSubpage)
         ? `students/${studentSubpage}`
         : "students"
       : section;
@@ -658,13 +666,31 @@ export default function WorkspacePage({
               />
             </Suspense>
           ) : studentSubpage === "id-cards" ? (
-            <Suspense fallback={<LoadingSkeleton rows={5} />}>
-              <IdCardGenerationPage
-                activeSchool={headerSchool}
-                activeBranch={activeBranch}
-                activeYear={viewedYear}
-              />
-            </Suspense>
+            routeSubId === "formats" ? (
+              <Suspense fallback={<LoadingSkeleton rows={5} />}>
+                <IdFormatPage
+                  activeSchool={headerSchool}
+                  activeBranch={activeBranch}
+                  activeYear={viewedYear}
+                />
+              </Suspense>
+            ) : routeSubId === "designer" ? (
+              <Suspense fallback={<LoadingSkeleton rows={5} />}>
+                <IdCardDesignEditorPage
+                  activeSchool={headerSchool}
+                  activeBranch={activeBranch}
+                  activeYear={viewedYear}
+                />
+              </Suspense>
+            ) : (
+              <Suspense fallback={<LoadingSkeleton rows={5} />}>
+                <IdCardGenerationPage
+                  activeSchool={headerSchool}
+                  activeBranch={activeBranch}
+                  activeYear={viewedYear}
+                />
+              </Suspense>
+            )
           ) : studentSubpage === "reports" ? (
             <Suspense fallback={<LoadingSkeleton rows={5} />}>
               <StudentReportsPage
