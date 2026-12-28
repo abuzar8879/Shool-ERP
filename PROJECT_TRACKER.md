@@ -162,7 +162,7 @@
     - `[x]` Daily Attendance (`/workspace/attendance/daily`) — Step 2 completed (frontend-only)
     - `[x]` Period-wise Attendance (`/workspace/attendance/period-wise`) — Step 3 completed (frontend-only)
     - `[x]` RFID Attendance (`/workspace/attendance/rfid`) — completed (frontend-only simulated RFID; backend & physical hardware integration pending)
-    - `[x]` Absentee Notifications (`/workspace/attendance/notifications`) — Step 6 pending
+    - `[x]` Absentee Notifications (`/workspace/attendance/notifications`) — completed (frontend-only simulated notifications; real SMS/WhatsApp/email gateway & backend pending)
     - `[x]` Leave Management (`/workspace/attendance/leave`) — Step 7 pending
     - `[x]` Attendance Reports (`/workspace/attendance/reports`) — Step 8 pending
     - `[x]` Attendance Analysis (`/workspace/attendance/analysis`) — Step 9 pending

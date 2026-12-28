@@ -753,7 +753,11 @@ export default function WorkspacePage({
             </Suspense>
           ) : attendanceSubpage === "notifications" ? (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>
-              <AbsenteeNotificationsPage />
+              <AbsenteeNotificationsPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+              />
             </Suspense>
           ) : attendanceSubpage === "leave" ? (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>
