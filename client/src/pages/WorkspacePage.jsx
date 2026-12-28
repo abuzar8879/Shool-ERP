@@ -31,7 +31,17 @@ const StageTwo = lazy(() => import("../StageTwo.jsx"));
 const ClassManagementPage = lazy(() => import("./ClassManagementPage.jsx"));
 const ApplicationsPage = lazy(() => import("./ApplicationsPage.jsx"));
 const AssessmentsPage = lazy(() => import("./AssessmentsPage.jsx"));
+const AssessmentCreateSlotPage = lazy(() => import("./AssessmentCreateSlotPage.jsx"));
+const AssessmentAssignSlotPage = lazy(() => import("./AssessmentAssignSlotPage.jsx"));
+const AssessmentReportsPage = lazy(() => import("./AssessmentReportsPage.jsx"));
 const MeritListPage = lazy(() => import("./MeritListPage.jsx"));
+const SisPlaceholderPage = lazy(() => import("./SisPlaceholderPage.jsx"));
+const StudentDirectoryPage = lazy(() => import("./StudentDirectoryPage.jsx"));
+const ClassSectionAllocationPage = lazy(() => import("./ClassSectionAllocationPage.jsx"));
+const HouseClubAllocationPage = lazy(() => import("./HouseClubAllocationPage.jsx"));
+const PromotionTransferPage = lazy(() => import("./PromotionTransferPage.jsx"));
+const IdCardGenerationPage = lazy(() => import("./IdCardGenerationPage.jsx"));
+const StudentReportsPage = lazy(() => import("./StudentReportsPage.jsx"));
 const DashboardPage = lazy(() => import("./DashboardPage.jsx"));
 const SchoolBranchesPage = lazy(() => import("./SchoolBranchesPage.jsx"));
 const AcademicYearsPage = lazy(() => import("./AcademicYearsPage.jsx"));
@@ -45,7 +55,7 @@ const OfflineAddStudentPage = lazy(() => import("./OfflineAddStudentPage.jsx"));
 const SeatAvailabilityPage = lazy(() => import("./SeatAvailabilityPage.jsx"));
 const BulkStudentImportPage = lazy(() => import("./BulkStudentImportPage.jsx"));
 
-const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings"]);
+const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings"]);
 
 function Field({ label, hint, children }) {
   return (
@@ -240,19 +250,37 @@ export default function WorkspacePage({
   logout,
 }) {
   const { confirm } = useDialog();
-  const { section: routeSection, itemId: routeItemId } = useParams();
+  const { section: routeSection, itemId: routeItemId, subId: routeSubId } = useParams();
   const navigate = useNavigate();
 
   const section = VALID_SECTIONS.has(routeSection) ? routeSection : "dashboard";
   const enquirySubpage = section === "enquiries" ? (routeItemId || "") : "";
+  const assessmentSubpage = section === "assessments" ? (routeItemId || "") : "";
+  const studentSubpage = section === "students" ? (routeItemId || "") : "";
   const activeNavSection =
     section === "verify" || section === "edit-student"
       ? "applications"
       : section === "enquiries"
       ? `enquiries/${enquirySubpage === "new" || enquirySubpage === "reports" ? enquirySubpage : "manage"}`
+      : section === "assessments"
+      ? `assessments/${
+          assessmentSubpage === "assign-slot" || assessmentSubpage === "reports"
+            ? assessmentSubpage
+            : assessmentSubpage === "marks-entry" || assessmentSubpage === "results"
+            ? "marks-entry"
+            : "create-slot"
+        }`
+      : section === "students"
+      ? studentSubpage && ["allocation", "house-club", "promotion-transfer", "id-cards", "reports"].includes(studentSubpage)
+        ? `students/${studentSubpage}`
+        : "students"
       : section;
   const setSection = (nextSection) => {
-    if (String(nextSection || "").startsWith("enquiries/")) {
+    if (
+      String(nextSection || "").startsWith("enquiries/") ||
+      String(nextSection || "").startsWith("assessments/") ||
+      String(nextSection || "").startsWith("students/")
+    ) {
       navigate(`/workspace/${nextSection}`);
       return;
     }
@@ -494,7 +522,7 @@ export default function WorkspacePage({
       onLogout={logout}
     >
       <div key={section}>
-        {!["applications", "assessments", "merit-list", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "dashboard", "schools", "academic-years", "enquiries", "settings"].includes(section) && (
+        {!["applications", "assessments", "merit-list", "students", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "dashboard", "schools", "academic-years", "enquiries", "settings"].includes(section) && (
           <div className="page-heading" style={{ marginBottom: 22 }}>
             <div>
               <h1>
@@ -548,13 +576,77 @@ export default function WorkspacePage({
             <ApplicationsPage />
           </Suspense>
         ) : section === "assessments" ? (
-          <Suspense fallback={<LoadingSkeleton rows={5} />}>
-            <AssessmentsPage />
-          </Suspense>
+          !assessmentSubpage ? (
+            <Navigate to="/workspace/assessments/create-slot" replace />
+          ) : assessmentSubpage === "assign-slot" ? (
+            <Suspense fallback={<LoadingSkeleton rows={5} />}>
+              <AssessmentAssignSlotPage />
+            </Suspense>
+          ) : assessmentSubpage === "reports" ? (
+            <Suspense fallback={<LoadingSkeleton rows={5} />}>
+              <AssessmentReportsPage />
+            </Suspense>
+          ) : assessmentSubpage === "marks-entry" || assessmentSubpage === "results" ? (
+            <Suspense fallback={<LoadingSkeleton rows={5} />}>
+              <AssessmentsPage routeSlotId={routeSubId || ""} />
+            </Suspense>
+          ) : (
+            <Suspense fallback={<LoadingSkeleton rows={5} />}>
+              <AssessmentCreateSlotPage
+                activeBranchName={activeBranch?.name || "Main Campus"}
+                activeYearName={viewedYear?.name || "2026-2027"}
+              />
+            </Suspense>
+          )
         ) : section === "merit-list" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}>
             <MeritListPage />
           </Suspense>
+        ) : section === "students" ? (
+          !studentSubpage ? (
+            <Suspense fallback={<LoadingSkeleton rows={5} />}>
+              <StudentDirectoryPage activeBranch={activeBranch} activeYear={viewedYear} />
+            </Suspense>
+          ) : studentSubpage === "allocation" ? (
+            <Suspense fallback={<LoadingSkeleton rows={5} />}>
+              <ClassSectionAllocationPage activeBranch={activeBranch} activeYear={viewedYear} />
+            </Suspense>
+          ) : studentSubpage === "house-club" ? (
+            <Suspense fallback={<LoadingSkeleton rows={5} />}>
+              <HouseClubAllocationPage activeBranch={activeBranch} activeYear={viewedYear} />
+            </Suspense>
+          ) : studentSubpage === "promotion-transfer" ? (
+            <Suspense fallback={<LoadingSkeleton rows={5} />}>
+              <PromotionTransferPage
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                branches={branches}
+                academicYears={academicYears}
+              />
+            </Suspense>
+          ) : studentSubpage === "id-cards" ? (
+            <Suspense fallback={<LoadingSkeleton rows={5} />}>
+              <IdCardGenerationPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+              />
+            </Suspense>
+          ) : studentSubpage === "reports" ? (
+            <Suspense fallback={<LoadingSkeleton rows={5} />}>
+              <StudentReportsPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                branches={branches}
+                academicYears={academicYears}
+              />
+            </Suspense>
+          ) : (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <SisPlaceholderPage subpage={studentSubpage} studentId={routeSubId || ""} />
+            </Suspense>
+          )
         ) : section === "add-student" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}>
             <OfflineAddStudentPage />

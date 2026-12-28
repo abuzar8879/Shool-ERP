@@ -305,10 +305,10 @@
   }
 }
 
-/* Sleek dark-blended sidebar scrollbar */
+/* Sleek dark-blended sidebar scrollbar — zero layout shift on hover */
 .ps-sidebar-nav {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
 }
 
 .ps-sidebar-nav::-webkit-scrollbar {
@@ -325,7 +325,6 @@
 }
 
 .ps-sidebar-nav:hover {
-  scrollbar-width: thin;
   scrollbar-color: rgba(184, 202, 226, 0.35) transparent;
 }
 

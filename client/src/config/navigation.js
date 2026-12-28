@@ -43,6 +43,38 @@ export const WORKSPACE_NAV_GROUPS = [
     ],
   },
   {
+    id: "assessments",
+    label: "Admission Test & Interview",
+    collapsible: true,
+    icon: "ClipboardCheck",
+    items: [
+      {
+        id: "assessments/create-slot",
+        label: "Create Slot",
+        icon: "CalendarPlus",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "assessments/assign-slot",
+        label: "Assign Slot to Students",
+        icon: "UserPlus",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "assessments/marks-entry",
+        label: "Attendance & Marks Entry",
+        icon: "ClipboardCheck",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "assessments/reports",
+        label: "Reports",
+        icon: "BarChart3",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+    ],
+  },
+  {
     id: "admissions",
     label: "ADMISSIONS",
     collapsible: true,
@@ -52,12 +84,6 @@ export const WORKSPACE_NAV_GROUPS = [
         id: "applications",
         label: "Applications",
         icon: "ClipboardList",
-        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
-      },
-      {
-        id: "assessments",
-        label: "Admission Test & Interview",
-        icon: "ClipboardCheck",
         roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
       },
       {
@@ -88,6 +114,50 @@ export const WORKSPACE_NAV_GROUPS = [
         id: "parent-access",
         label: "Parent Accounts",
         icon: "UserCheck",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+    ],
+  },
+  {
+    id: "students",
+    label: "Student Information System",
+    collapsible: true,
+    icon: "Users",
+    items: [
+      {
+        id: "students",
+        label: "Student Directory",
+        icon: "Users",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "students/allocation",
+        label: "Class & Section Allocation",
+        icon: "Layers",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "students/house-club",
+        label: "House & Club Allocation",
+        icon: "Shield",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "students/promotion-transfer",
+        label: "Promotion & Transfer",
+        icon: "ArrowRightLeft",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "students/id-cards",
+        label: "ID Card Generation",
+        icon: "IdCard",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "students/reports",
+        label: "Reports & Export",
+        icon: "BarChart3",
         roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
       },
     ],

@@ -1,20 +1,24 @@
 import React, { useEffect, useState } from "react";
 import {
+  ArrowRightLeft,
   Award,
   BarChart3,
   BookOpen,
   Building2,
   Calendar,
+  CalendarPlus,
   ChevronDown,
   ClipboardCheck,
   ClipboardList,
   FilePlus2,
   FileSpreadsheet,
+  IdCard,
   Layers,
   LayoutDashboard,
   LogOut,
   MessageSquare,
   Settings,
+  Shield,
   SlidersHorizontal,
   UserCheck,
   UserPlus,
@@ -25,6 +29,7 @@ import {
 import { BrandLogo } from "../BrandLogo.jsx";
 
 const ICON_MAP = {
+  ArrowRightLeft,
   Award,
   BarChart3,
   LayoutDashboard,
@@ -33,12 +38,15 @@ const ICON_MAP = {
   ClipboardList,
   FilePlus2,
   FileSpreadsheet,
+  IdCard,
   MessageSquare,
+  Shield,
   UserCheck,
   UserPlus,
   BookOpen,
   Building2,
   Calendar,
+  CalendarPlus,
   Layers,
   Settings,
   SlidersHorizontal,
@@ -60,11 +68,21 @@ export function Sidebar({
   const [openGroups, setOpenGroups] = useState(() => {
     try {
       const saved = localStorage.getItem(OPEN_GROUPS_STORAGE_KEY);
-      return saved ? { enquiries: true, ...JSON.parse(saved) } : { enquiries: true, admissions: true, academics: true, administration: true };
+      return saved ? { enquiries: true, assessments: true, students: true, ...JSON.parse(saved) } : { enquiries: true, assessments: true, admissions: true, students: true, academics: true, administration: true };
     } catch {
-      return { enquiries: true, admissions: true, academics: true, administration: true };
+      return { enquiries: true, assessments: true, admissions: true, students: true, academics: true, administration: true };
     }
   });
+
+  // Automatically expand a collapsible group when one of its child routes becomes active
+  useEffect(() => {
+    const parentGroup = groups.find(
+      (g) => g.collapsible && g.items.some((item) => item.id === activeSection)
+    );
+    if (parentGroup) {
+      setOpenGroups((prev) => (prev[parentGroup.id] === false ? { ...prev, [parentGroup.id]: true } : prev));
+    }
+  }, [activeSection, groups]);
 
   useEffect(() => {
     try {
@@ -159,6 +177,7 @@ export function Sidebar({
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "space-between",
+                        gap: 6,
                         padding: "6px 10px 5px",
                         border: 0,
                         background: "transparent",
@@ -168,12 +187,14 @@ export function Sidebar({
                         textTransform: "uppercase",
                         color: "var(--sidebar-muted)",
                         cursor: "pointer",
+                        textAlign: "left",
                       }}
                     >
-                      <span>{group.label}</span>
+                      <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{group.label}</span>
                       <ChevronDown
                         size={13}
                         style={{
+                          flexShrink: 0,
                           transform: isOpen ? "rotate(0deg)" : "rotate(-90deg)",
                           transition: "transform 0.15s ease",
                         }}
@@ -199,7 +220,117 @@ export function Sidebar({
                   <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                     {group.items.map((item) => {
                       const Icon = ICON_MAP[item.icon] || LayoutDashboard;
+                      const hasChildren = Array.isArray(item.children) && item.children.length > 0;
+                      const isChildActive = hasChildren && item.children.some((c) => activeSection === c.id || (activeSection && activeSection.startsWith(`${item.id}/`)));
                       const isActive = activeSection === item.id;
+                      const isSubOpen = hasChildren ? (openGroups[item.id] ?? true) : false;
+
+                      if (hasChildren) {
+                        return (
+                          <div key={item.id} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isCollapsed) {
+                                  handleSelect(item.children[0].id);
+                                } else {
+                                  toggleGroup(item.id);
+                                }
+                              }}
+                              title={isCollapsed ? item.label : undefined}
+                              aria-expanded={isSubOpen}
+                              style={{
+                                width: "100%",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: isCollapsed ? "center" : "space-between",
+                                gap: 8,
+                                padding: isCollapsed ? "10px" : "9px 11px",
+                                border: 0,
+                                borderRadius: 9,
+                                background: isChildActive && isCollapsed ? "var(--sidebar-active)" : "transparent",
+                                color: isChildActive ? "#ffffff" : "#E2ECF8",
+                                fontSize: 14,
+                                fontWeight: isChildActive ? 600 : 500,
+                                cursor: "pointer",
+                                textAlign: "left",
+                                transition: "background-color 0.14s ease, color 0.14s ease",
+                              }}
+                              onMouseEnter={(e) => {
+                                if (!(isChildActive && isCollapsed)) e.currentTarget.style.background = "var(--sidebar-hover)";
+                              }}
+                              onMouseLeave={(e) => {
+                                if (!(isChildActive && isCollapsed)) e.currentTarget.style.background = "transparent";
+                              }}
+                            >
+                              <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                                <Icon size={18} style={{ flexShrink: 0, color: isChildActive ? "#ffffff" : "var(--sidebar-muted)" }} />
+                                {!isCollapsed && (
+                                  <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                    {item.label}
+                                  </span>
+                                )}
+                              </span>
+                              {!isCollapsed && (
+                                <ChevronDown
+                                  size={13}
+                                  style={{
+                                    flexShrink: 0,
+                                    color: "var(--sidebar-muted)",
+                                    transform: isSubOpen ? "rotate(0deg)" : "rotate(-90deg)",
+                                    transition: "transform 0.15s ease",
+                                  }}
+                                />
+                              )}
+                            </button>
+
+                            {!isCollapsed && isSubOpen && (
+                              <div style={{ display: "flex", flexDirection: "column", gap: 2, paddingLeft: 18 }}>
+                                {item.children.map((child) => {
+                                  const ChildIcon = ICON_MAP[child.icon] || LayoutDashboard;
+                                  const childActive = activeSection === child.id;
+                                  return (
+                                    <button
+                                      key={child.id}
+                                      type="button"
+                                      onClick={() => handleSelect(child.id)}
+                                      aria-current={childActive ? "page" : undefined}
+                                      style={{
+                                        width: "100%",
+                                        display: "flex",
+                                        alignItems: "center",
+                                        gap: 9,
+                                        padding: "7px 10px",
+                                        border: 0,
+                                        borderRadius: 8,
+                                        background: childActive ? "var(--sidebar-active)" : "transparent",
+                                        color: childActive ? "#ffffff" : "#D4E2F4",
+                                        fontSize: 13.5,
+                                        fontWeight: childActive ? 600 : 500,
+                                        cursor: "pointer",
+                                        textAlign: "left",
+                                        transition: "background-color 0.14s ease, color 0.14s ease",
+                                      }}
+                                      onMouseEnter={(e) => {
+                                        if (!childActive) e.currentTarget.style.background = "var(--sidebar-hover)";
+                                      }}
+                                      onMouseLeave={(e) => {
+                                        if (!childActive) e.currentTarget.style.background = "transparent";
+                                      }}
+                                    >
+                                      <ChildIcon size={15} style={{ flexShrink: 0, color: childActive ? "#ffffff" : "var(--sidebar-muted)" }} />
+                                      <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                        {child.label}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      }
+
                       return (
                         <button
                           key={item.id}
