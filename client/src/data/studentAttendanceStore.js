@@ -22,6 +22,9 @@ export const ATTENDANCE_STATUS = {
   LATE: "LATE",
 };
 
+// Temporary shared demo threshold until an Attendance Settings module is configured
+export const DEFAULT_ATTENDANCE_THRESHOLD_PCT = 75;
+
 const STORAGE_KEY = "ps_student_attendance_v1";
 const listeners = new Set();
 

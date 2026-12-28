@@ -165,7 +165,7 @@
     - `[x]` Absentee Notifications (`/workspace/attendance/notifications`) — completed (frontend-only simulated notifications; real SMS/WhatsApp/email gateway & backend pending)
     - `[x]` Leave Management (`/workspace/attendance/leave` + Parent Portal `Leave Management`) — completed (frontend-only shared `studentLeaveStore.js` synced with Daily, Period-wise & Absentee Notifications; backend & server-side permission enforcement pending)
     - `[x]` Attendance Reports (`/workspace/attendance/reports`) — completed (6 reports: Daily, Student-wise, Class & Section, Subject & Period, Absentee, Leave with Excel export & print; backend integration pending)
-    - `[x]` Attendance Analysis (`/workspace/attendance/analysis`) — Step 9 pending
+    - `[x]` Attendance Analysis (`/workspace/attendance/analysis`) — completed (Monthly & Yearly Recharts graphs, low-attendance filter, individual student drawer; all Student Attendance frontend pages complete, backend integration pending)
   - Existing Admission Test & Interview attendance functionality and all other modules remain untouched. No push/deploy.
 - **2026-12-28**: **Student Attendance Management — Step 2 (Daily Attendance)** implemented (`/workspace/attendance/daily`, frontend-only):
   - **Shared Store (`client/src/data/studentAttendanceStore.js`)**: Scopes attendance records by `schoolId`, `branchId`, `academicYearId`, `classId`, `sectionId`, `date`, and `studentId` with `localStorage` persistence (`ps_student_attendance_v1`), pub/sub sync, duplicate prevention, and reusable helpers (`getApprovedLeaveStudentIds`, `getAllDailyAttendanceSessions`, `getAbsentStudentsForDate`) prepared for Steps 3–9.

@@ -779,7 +779,12 @@ export default function WorkspacePage({
             </Suspense>
           ) : attendanceSubpage === "analysis" ? (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>
-              <AttendanceAnalysisPage />
+              <AttendanceAnalysisPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={academicYears}
+              />
             </Suspense>
           ) : (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>
