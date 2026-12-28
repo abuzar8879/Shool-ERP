@@ -46,10 +46,37 @@ function writeStore(data) {
   return next;
 }
 
+function isDocUploadedOnServer(d) {
+  if (!d) return false;
+  const s = String(d.status || "").toLowerCase();
+  const fn = String(d.fileName || "").trim().toLowerCase();
+  const hasFile = Boolean(d.dataUrl) || (Boolean(fn) && fn !== "—" && fn !== "not uploaded" && fn !== "not uploaded yet");
+  return hasFile && s !== "not uploaded" && s !== "not submitted";
+}
+
+function mergeDocumentsArray(currentDocs, patchDocs) {
+  if (!Array.isArray(patchDocs)) return currentDocs;
+  if (!Array.isArray(currentDocs) || currentDocs.length === 0) return patchDocs;
+  const byKey = new Map();
+  const docKey = (d) => String(d?.id || d?.name || "").trim().toLowerCase();
+  currentDocs.forEach((d) => byKey.set(docKey(d), d));
+  patchDocs.forEach((incoming) => {
+    const k = docKey(incoming);
+    const existing = byKey.get(k);
+    // Never let a stale "Not uploaded" entry wipe out an already-uploaded document
+    if (existing && isDocUploadedOnServer(existing) && !isDocUploadedOnServer(incoming)) {
+      return;
+    }
+    byKey.set(k, existing ? { ...existing, ...incoming } : incoming);
+  });
+  return Array.from(byKey.values());
+}
+
 function mergeAppObjects(current, patch) {
   return {
     ...current,
     ...patch,
+    documents: patch.documents ? mergeDocumentsArray(current.documents, patch.documents) : current.documents,
     fees: patch.fees ? { ...(current.fees || {}), ...patch.fees } : current.fees,
     parents: patch.parents ? { ...(current.parents || {}), ...patch.parents } : current.parents,
     correspondenceAddress: patch.correspondenceAddress

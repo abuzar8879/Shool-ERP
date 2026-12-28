@@ -58,7 +58,7 @@ async function performLocalApplicationImport(localApp) {
       await request(`/api/documents/${encodeURIComponent(activeDoc.id)}/review`, { method: "PATCH", body: JSON.stringify({ reviewStatus: "REJECTED", remarks: doc.rejectionReason || "Previously rejected during document verification." }) });
     }
   }
-  updateDemoApplication(localApp.id, { databaseBackedId: imported.id, documents: localApp.documents || [] });
+  updateDemoApplication(localApp.id, { databaseBackedId: imported.id });
   return await request(`/api/applications/${encodeURIComponent(imported.id)}`);
 }
 
