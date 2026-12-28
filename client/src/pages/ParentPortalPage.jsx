@@ -32,6 +32,7 @@ import {
 } from "../components/ui/index.js";
 import { ApplicationFormDocument } from "../components/ApplicationFormDocument.jsx";
 import { StudentEditProfileForm } from "../components/StudentEditProfileForm.jsx";
+import { ParentLeaveSection } from "../components/ParentLeaveSection.jsx";
 import { MOCK_SCHOOL } from "../data/mockDemoData.js";
 import {
   DEMO_PARENT_ACCOUNT,
@@ -475,6 +476,7 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
         { id: "documents", label: "Documents", Icon: FileCheck2 },
         { id: "form", label: "Application Form", Icon: FileText },
         { id: "receipts", label: "Fee Receipts", Icon: Receipt },
+        { id: "leave", label: "Leave Management", Icon: Calendar },
       ],
     },
   ];
@@ -1529,6 +1531,15 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
                 )}
               </section>
             </div>
+          )}
+
+          {activeTab === "leave" && (
+            <ParentLeaveSection
+              childrenApps={applications}
+              parentId={DEMO_PARENT_ACCOUNT.id}
+              parentName={parentName}
+              onToast={showToast}
+            />
           )}
         </main>
       </div>

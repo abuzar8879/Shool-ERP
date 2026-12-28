@@ -160,6 +160,31 @@ export function getApprovedLeaveStudentIds({ schoolId, branchId, academicYearId,
 }
 
 /**
+ * Adds or updates an approved leave record in the attendance store so
+ * Daily Attendance, Period-wise Attendance, and Absentee Notifications
+ * immediately reflect approved leave without overwriting locked records.
+ */
+export function syncApprovedLeave(leave) {
+  if (!leave?.id) return;
+  const nextLeaves = state.leaves.filter((l) => l.id !== leave.id);
+  if (String(leave.status || "").toUpperCase() === "APPROVED") {
+    nextLeaves.push({
+      id: leave.id,
+      schoolId: String(leave.schoolId || "default-school"),
+      branchId: String(leave.branchId || "main-campus"),
+      academicYearId: String(leave.academicYearId || "ay-2026-27"),
+      studentId: String(leave.studentId),
+      fromDate: String(leave.fromDate),
+      toDate: String(leave.toDate),
+      status: "APPROVED",
+    });
+  }
+  state = { ...state, leaves: nextLeaves };
+  persist();
+  notify();
+}
+
+/**
  * Helper for Leave Management / future pages to list all saved daily sessions.
  */
 export function getAllDailyAttendanceSessions() {

@@ -163,7 +163,7 @@
     - `[x]` Period-wise Attendance (`/workspace/attendance/period-wise`) — Step 3 completed (frontend-only)
     - `[x]` RFID Attendance (`/workspace/attendance/rfid`) — completed (frontend-only simulated RFID; backend & physical hardware integration pending)
     - `[x]` Absentee Notifications (`/workspace/attendance/notifications`) — completed (frontend-only simulated notifications; real SMS/WhatsApp/email gateway & backend pending)
-    - `[x]` Leave Management (`/workspace/attendance/leave`) — Step 7 pending
+    - `[x]` Leave Management (`/workspace/attendance/leave` + Parent Portal `Leave Management`) — completed (frontend-only shared `studentLeaveStore.js` synced with Daily, Period-wise & Absentee Notifications; backend & server-side permission enforcement pending)
     - `[x]` Attendance Reports (`/workspace/attendance/reports`) — Step 8 pending
     - `[x]` Attendance Analysis (`/workspace/attendance/analysis`) — Step 9 pending
   - Existing Admission Test & Interview attendance functionality and all other modules remain untouched. No push/deploy.
