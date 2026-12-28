@@ -428,6 +428,9 @@ if (fs.existsSync(path.join(clientDistDir, "index.html"))) {
   app.use((error, _req, res, _next) => {
     if (res.headersSent) return;
     if (error.status) return fail(res, error.status, error.message);
+    if (error.code === "P1001" || error.name === "PrismaClientInitializationError") {
+      return fail(res, 503, "The configured database connection is unavailable.");
+    }
     if (error.code === "P2002") return fail(res, 409, "That value is already in use.");
     if (error.code === "P2025") return fail(res, 404, "Record not found.");
     if (error.code === "INVALID_STATUS_TRANSITION") return fail(res, 409, error.message);
