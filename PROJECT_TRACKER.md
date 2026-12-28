@@ -161,8 +161,7 @@
   - Created 8 heading-only dedicated page stubs under `client/src/pages/attendance/`:
     - `[x]` Daily Attendance (`/workspace/attendance/daily`) — Step 2 completed (frontend-only)
     - `[x]` Period-wise Attendance (`/workspace/attendance/period-wise`) — Step 3 completed (frontend-only)
-    - `[x]` Mobile Attendance (`/workspace/attendance/mobile`) — Step 4 pending
-    - `[x]` RFID Attendance (`/workspace/attendance/rfid`) — Step 5 pending
+    - `[x]` RFID Attendance (`/workspace/attendance/rfid`) — pending
     - `[x]` Absentee Notifications (`/workspace/attendance/notifications`) — Step 6 pending
     - `[x]` Leave Management (`/workspace/attendance/leave`) — Step 7 pending
     - `[x]` Attendance Reports (`/workspace/attendance/reports`) — Step 8 pending

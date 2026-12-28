@@ -207,12 +207,6 @@ export const WORKSPACE_NAV_GROUPS = [
         roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
       },
       {
-        id: "attendance/mobile",
-        label: "Mobile Attendance",
-        icon: "Smartphone",
-        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
-      },
-      {
         id: "attendance/rfid",
         label: "RFID Attendance",
         icon: "ScanLine",

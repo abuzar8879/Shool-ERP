@@ -46,7 +46,6 @@ const IdCardDesignEditorPage = lazy(() => import("./IdCardDesignEditorPage.jsx")
 const StudentReportsPage = lazy(() => import("./StudentReportsPage.jsx"));
 const DailyAttendancePage = lazy(() => import("./attendance/DailyAttendancePage.jsx"));
 const PeriodWiseAttendancePage = lazy(() => import("./attendance/PeriodWiseAttendancePage.jsx"));
-const MobileAttendancePage = lazy(() => import("./attendance/MobileAttendancePage.jsx"));
 const RfidAttendancePage = lazy(() => import("./attendance/RfidAttendancePage.jsx"));
 const AbsenteeNotificationsPage = lazy(() => import("./attendance/AbsenteeNotificationsPage.jsx"));
 const LeaveManagementPage = lazy(() => import("./attendance/LeaveManagementPage.jsx"));
@@ -297,7 +296,7 @@ export default function WorkspacePage({
         : "students"
       : section === "attendance"
       ? `attendance/${
-          ["daily", "period-wise", "mobile", "rfid", "notifications", "leave", "reports", "analysis"].includes(attendanceSubpage)
+          ["daily", "period-wise", "rfid", "notifications", "leave", "reports", "analysis"].includes(attendanceSubpage)
             ? attendanceSubpage
             : "daily"
         }`
@@ -743,10 +742,6 @@ export default function WorkspacePage({
                 activeBranch={activeBranch}
                 activeYear={viewedYear}
               />
-            </Suspense>
-          ) : attendanceSubpage === "mobile" ? (
-            <Suspense fallback={<LoadingSkeleton rows={3} />}>
-              <MobileAttendancePage />
             </Suspense>
           ) : attendanceSubpage === "rfid" ? (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>
