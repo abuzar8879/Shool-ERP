@@ -168,8 +168,10 @@ function readJson(storage, key, fallback) {
 function writeJson(storage, key, value) {
   try {
     storage.setItem(key, JSON.stringify(value));
-  } catch {
-    // ignore quota errors
+    return true;
+  } catch (err) {
+    console.warn(`[PowerStudent] Could not persist ${key} to browser storage (quota exceeded?):`, err?.message || err);
+    return false;
   }
 }
 
