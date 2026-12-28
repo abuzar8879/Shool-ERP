@@ -9,7 +9,7 @@ const SIS_PAGES = {
   "house-club": "House & Club Allocation",
   "promotion-transfer": "Promotion & Transfer",
   "id-cards": "ID Card Generation",
-  reports: "Reports & Export",
+  reports: "Reports ",
   profile: "Student 360° Portfolio",
   edit: "Edit Student Profile",
 };

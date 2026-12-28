@@ -140,6 +140,7 @@ export default function StudentReportsPage({
   activeYear,
   branches = [],
   academicYears = [],
+  profileExportMode = false,
 }) {
   const [storeTick, setStoreTick] = useState(0);
   useEffect(() => subscribeStudentStore(() => setStoreTick((t) => t + 1)), []);
@@ -170,6 +171,10 @@ export default function StudentReportsPage({
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
 
+  // Student Profile Export mode: only load rows after user selects an academic year and clicks Search
+  const [hasSearched, setHasSearched] = useState(!profileExportMode);
+  const [appliedYearFilter, setAppliedYearFilter] = useState("");
+
   const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
   const [toast, setToast] = useState("");
@@ -194,6 +199,11 @@ export default function StudentReportsPage({
   const schoolName = activeSchool?.name || "Greenwood Public School";
   const branchName = activeBranch?.name || "Main Campus";
   const yearName = activeYear?.name || "2026-2027";
+  const selectedYearObj = useMemo(
+    () => academicYears.find((y) => y.id === (profileExportMode ? appliedYearFilter || yearFilter : "")) || null,
+    [academicYears, profileExportMode, appliedYearFilter, yearFilter]
+  );
+  const effectiveYearLabel = profileExportMode && selectedYearObj ? selectedYearObj.name : yearName;
 
   const reportMeta = REPORT_TYPES.find((r) => r.id === reportType) || REPORT_TYPES[0];
   const allReportCols = COLUMNS_BY_REPORT[reportType];
@@ -287,6 +297,9 @@ export default function StudentReportsPage({
   }, [sectionOptions, sectionFilter]);
 
   const filteredRows = useMemo(() => {
+    if (profileExportMode && (!hasSearched || !appliedYearFilter)) {
+      return [];
+    }
     const q = search.trim().toLowerCase();
     if (reportType === "PROMOTION_TRANSFER") {
       return historyRows.filter((r) => {
@@ -302,6 +315,13 @@ export default function StudentReportsPage({
     }
 
     return enrichedStudents.filter((r) => {
+      if (profileExportMode && appliedYearFilter) {
+        const matchObj = academicYears.find((y) => y.id === appliedYearFilter);
+        const matchName = matchObj?.name || "";
+        if (r.academicYearId !== appliedYearFilter && (!matchName || r.academicYear !== matchName)) {
+          return false;
+        }
+      }
       if (q) {
         const hay = `${r.name} ${r.admissionNo} ${r.mobile || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -345,6 +365,10 @@ export default function StudentReportsPage({
     yearFilter,
     fromDate,
     toDate,
+    profileExportMode,
+    hasSearched,
+    appliedYearFilter,
+    academicYears,
   ]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
@@ -355,6 +379,16 @@ export default function StudentReportsPage({
   useEffect(() => {
     setPage(1);
   }, [reportType, search, classFilter, sectionFilter, genderFilter, statusFilter, allocStatusFilter, rollStatusFilter, houseFilter, clubFilter, activityFilter, yearFilter, fromDate, toDate, pageSize]);
+
+  function handleProfileSearch() {
+    if (!yearFilter) {
+      setToast("Please select an academic year before searching.");
+      return;
+    }
+    setAppliedYearFilter(yearFilter);
+    setHasSearched(true);
+    setPage(1);
+  }
 
   function resetFilters() {
     setSearch("");
@@ -370,6 +404,10 @@ export default function StudentReportsPage({
     setYearFilter("");
     setFromDate("");
     setToDate("");
+    if (profileExportMode) {
+      setAppliedYearFilter("");
+      setHasSearched(false);
+    }
   }
 
   function toggleColumn(key) {
@@ -421,7 +459,8 @@ export default function StudentReportsPage({
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, reportMeta.label.slice(0, 31));
-    const filename = `${reportMeta.filePrefix}_${yearName.replace(/\s+/g, "-")}.xlsx`;
+    const filePrefix = profileExportMode ? "Student_Profile_Export" : reportMeta.filePrefix;
+    const filename = `${filePrefix}_${effectiveYearLabel.replace(/\s+/g, "-")}.xlsx`;
     XLSX.writeFile(wb, filename);
     setToast(`Exported ${filteredRows.length} record${filteredRows.length === 1 ? "" : "s"} to ${filename}.`);
   }
@@ -440,6 +479,7 @@ export default function StudentReportsPage({
       .join("");
 
     const activeFilterList = [
+      profileExportMode && effectiveYearLabel && `Academic Year: ${effectiveYearLabel}`,
       classFilter && `Class: ${classFilter}`,
       sectionFilter && `Section: ${sectionFilter}`,
       genderFilter && `Gender: ${genderFilter}`,
@@ -475,8 +515,8 @@ export default function StudentReportsPage({
       <div class="head">
         <img src="/PS-LOGO-07-09-2020.webp" alt="Logo" />
         <div>
-          <h1>${escapeHtml(schoolName)} — ${escapeHtml(reportMeta.label)} Report</h1>
-          <div class="meta">${escapeHtml(branchName)} · Academic Year ${escapeHtml(yearName)} · Total Matching Records: ${filteredRows.length} · Generated: ${escapeHtml(new Date().toLocaleString("en-IN"))}</div>
+          <h1>${escapeHtml(schoolName)} — ${escapeHtml(profileExportMode ? "Student Profile Export" : `${reportMeta.label} Report`)}</h1>
+          <div class="meta">${escapeHtml(branchName)} · Academic Year ${escapeHtml(effectiveYearLabel)} · Total Matching Records: ${filteredRows.length} · Generated: ${escapeHtml(new Date().toLocaleString("en-IN"))}</div>
         </div>
       </div>
       ${activeFilterList ? `<div class="filters"><strong>Applied Filters:</strong> ${escapeHtml(activeFilterList)}</div>` : ""}
@@ -501,10 +541,10 @@ export default function StudentReportsPage({
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", color: "var(--heading)" }}>
-            Reports &amp; Export
+            {profileExportMode ? "Student Profile Export" : "Reports"}
           </h1>
           <p style={{ margin: "4px 0 0", fontSize: 13.5, color: "var(--text-secondary)" }}>
-            {branchName} · Academic Year {yearName}
+            {branchName} · {profileExportMode ? (selectedYearObj ? `Academic Year ${selectedYearObj.name}` : "Select an academic year") : `Academic Year ${yearName}`}
           </p>
         </div>
 
@@ -519,6 +559,7 @@ export default function StudentReportsPage({
       </div>
 
       {/* 4 Report Selection Cards */}
+      {!profileExportMode && (
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
         {REPORT_TYPES.map(({ id, label, desc, Icon }) => {
           const active = reportType === id;
@@ -565,10 +606,21 @@ export default function StudentReportsPage({
           );
         })}
       </div>
+      )}
 
       {/* Dynamic Filters Card */}
       <section className="ps-card" style={{ padding: 14 }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10, alignItems: "center" }}>
+          {profileExportMode && (
+            <Select aria-label="Academic Year" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)}>
+              <option value="">Select Academic Year</option>
+              {academicYears.map((y) => (
+                <option key={y.id} value={y.id}>
+                  {y.name}{y.isArchived ? " (Archived)" : y.isActive ? " (Active)" : ""}
+                </option>
+              ))}
+            </Select>
+          )}
           <div style={{ position: "relative" }}>
             <Search size={15} style={{ position: "absolute", left: 11, top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
             <Input
@@ -663,6 +715,12 @@ export default function StudentReportsPage({
             </>
           )}
 
+          {profileExportMode && (
+            <Button variant="primary" size="sm" icon={<Search size={14} />} onClick={handleProfileSearch}>
+              Search
+            </Button>
+          )}
+
           <Button variant="ghost" size="sm" icon={<RotateCcw size={14} />} onClick={resetFilters}>
             Reset Filters
           </Button>
@@ -718,7 +776,9 @@ export default function StudentReportsPage({
               {pageRows.length === 0 ? (
                 <tr>
                   <td colSpan={visibleCols.length} style={{ padding: "38px 16px", textAlign: "center", color: "var(--text-secondary)" }}>
-                    {reportType === "PROMOTION_TRANSFER" && historyRows.length === 0
+                    {profileExportMode && !hasSearched
+                      ? "Select an academic year and click Search to view student records."
+                      : reportType === "PROMOTION_TRANSFER" && historyRows.length === 0
                       ? "No promotion or transfer events recorded yet. Complete a promotion or transfer to see rows here."
                       : "No records match the selected filters."}
                   </td>

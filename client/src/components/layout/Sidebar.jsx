@@ -3,14 +3,19 @@ import {
   ArrowRightLeft,
   Award,
   BarChart3,
+  BellRing,
   BookOpen,
   Building2,
   Calendar,
+  CalendarCheck,
+  CalendarOff,
   CalendarPlus,
   ChevronDown,
   ClipboardCheck,
   ClipboardList,
   CircleDollarSign,
+  Clock,
+  FileBarChart,
   FilePlus2,
   FileSpreadsheet,
   IdCard,
@@ -20,9 +25,12 @@ import {
   MessageSquare,
   PenTool,
   Printer,
+  ScanLine,
   Settings,
   Shield,
   SlidersHorizontal,
+  Smartphone,
+  TrendingUp,
   UserCheck,
   UserPlus,
   UserRound,
@@ -36,24 +44,32 @@ const ICON_MAP = {
   ArrowRightLeft,
   Award,
   BarChart3,
+  BellRing,
   LayoutDashboard,
   Users,
   WalletCards,
   ClipboardCheck,
   ClipboardList,
   CircleDollarSign,
+  Clock,
+  FileBarChart,
   FilePlus2,
   FileSpreadsheet,
   IdCard,
   MessageSquare,
   PenTool,
   Printer,
+  ScanLine,
   Shield,
+  Smartphone,
+  TrendingUp,
   UserCheck,
   UserPlus,
   BookOpen,
   Building2,
   Calendar,
+  CalendarCheck,
+  CalendarOff,
   CalendarPlus,
   Layers,
   Settings,
@@ -76,9 +92,9 @@ export function Sidebar({
   const [openGroups, setOpenGroups] = useState(() => {
     try {
       const saved = localStorage.getItem(OPEN_GROUPS_STORAGE_KEY);
-      return saved ? { enquiries: true, assessments: true, students: true, "fee-management": true, ...JSON.parse(saved) } : { enquiries: true, assessments: true, admissions: true, students: true, academics: true, "fee-management": true, administration: true };
+      return saved ? { enquiries: true, assessments: true, students: true, attendance: true, "fee-management": true, ...JSON.parse(saved) } : { enquiries: true, assessments: true, admissions: true, students: true, attendance: true, academics: true, "fee-management": true, administration: true };
     } catch {
-      return { enquiries: true, assessments: true, admissions: true, students: true, academics: true, "fee-management": true, administration: true };
+      return { enquiries: true, assessments: true, admissions: true, students: true, attendance: true, academics: true, "fee-management": true, administration: true };
     }
   });
 

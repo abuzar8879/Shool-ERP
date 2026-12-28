@@ -156,3 +156,19 @@
   - **Generate ID Cards Integration**: Replaced basic layout dropdown with `Select ID Format` dropdown listing active saved formats (auto-selecting active default), added Front/Back preview toggle for double-sided formats, preserved all existing selection/filter/missing-photo/print/PDF features.
   - **Limitations / Pending Backend Integration**: Stored in browser IndexedDB (per-device demo persistence); server-side template/media storage, multi-user sync, and QR/barcode elements are deferred to backend integration.
   - **Verification**: `npm run build` passed (`0` errors, `2281 modules transformed`, `8.60s`). No backend/DB/API changes, no push/deploy.
+- **2026-12-28**: **Student Attendance Management — Step 1 (Sidebar & Routing)** implemented (no attendance functionality, dummy data, or backend/DB changes yet):
+  - Added independent collapsible sidebar group **`STUDENT ATTENDANCE`** between `Student Information System` and `Academics` (`navigation.js`, `Sidebar.jsx`, `WorkspacePage.jsx`) with 8 unique Lucide icons, active page highlighting, and auto-expansion on child route activation.
+  - Created 8 heading-only dedicated page stubs under `client/src/pages/attendance/`:
+    - `[x]` Daily Attendance (`/workspace/attendance/daily`) — Step 2 completed (frontend-only)
+    - `[x]` Period-wise Attendance (`/workspace/attendance/period-wise`) — Step 3 completed (frontend-only)
+    - `[x]` Mobile Attendance (`/workspace/attendance/mobile`) — Step 4 pending
+    - `[x]` RFID Attendance (`/workspace/attendance/rfid`) — Step 5 pending
+    - `[x]` Absentee Notifications (`/workspace/attendance/notifications`) — Step 6 pending
+    - `[x]` Leave Management (`/workspace/attendance/leave`) — Step 7 pending
+    - `[x]` Attendance Reports (`/workspace/attendance/reports`) — Step 8 pending
+    - `[x]` Attendance Analysis (`/workspace/attendance/analysis`) — Step 9 pending
+  - Existing Admission Test & Interview attendance functionality and all other modules remain untouched. No push/deploy.
+- **2026-12-28**: **Student Attendance Management — Step 2 (Daily Attendance)** implemented (`/workspace/attendance/daily`, frontend-only):
+  - **Shared Store (`client/src/data/studentAttendanceStore.js`)**: Scopes attendance records by `schoolId`, `branchId`, `academicYearId`, `classId`, `sectionId`, `date`, and `studentId` with `localStorage` persistence (`ps_student_attendance_v1`), pub/sub sync, duplicate prevention, and reusable helpers (`getApprovedLeaveStudentIds`, `getAllDailyAttendanceSessions`, `getAbsentStudentsForDate`) prepared for Steps 3–9.
+  - **Page (`client/src/pages/attendance/DailyAttendancePage.jsx`)**: 5 clickable dynamic summary cards (`Total Students`, `Present`, `Absent`, `On Leave`, `Late`), Date/Class/dependent Section filters + `Load Students` button (no students shown by default), search (name/roll/adm no.), status filter, `Mark All Present` (marks only unmarked students; never overwrites individual marks or approved leave), **EXACTLY 4 columns** (`Roll No. | Student Name | Admission No. | Attendance` — no Remarks column), 4 color-coded inline buttons (`Present` Blue, `Absent` Red, `On Leave` Purple, `Late` Orange), sticky bottom bar (`X of Y students marked`, `Unsaved changes`, `Reset`, `Save Attendance` disabled until all students marked), and read-only saved view with `Edit Attendance`.
+  - Reuses `studentDirectoryStore.js` (active enrolled students sorted by roll number, photos with initials fallback) and `classCapacityStore.js`. Resets loaded view when global branch or academic year changes. No backend/DB/Prisma changes, no push/deploy.

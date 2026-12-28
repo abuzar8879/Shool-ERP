@@ -44,6 +44,14 @@ const IdCardGenerationPage = lazy(() => import("./IdCardGenerationPage.jsx"));
 const IdFormatPage = lazy(() => import("./IdFormatPage.jsx"));
 const IdCardDesignEditorPage = lazy(() => import("./IdCardDesignEditorPage.jsx"));
 const StudentReportsPage = lazy(() => import("./StudentReportsPage.jsx"));
+const DailyAttendancePage = lazy(() => import("./attendance/DailyAttendancePage.jsx"));
+const PeriodWiseAttendancePage = lazy(() => import("./attendance/PeriodWiseAttendancePage.jsx"));
+const MobileAttendancePage = lazy(() => import("./attendance/MobileAttendancePage.jsx"));
+const RfidAttendancePage = lazy(() => import("./attendance/RfidAttendancePage.jsx"));
+const AbsenteeNotificationsPage = lazy(() => import("./attendance/AbsenteeNotificationsPage.jsx"));
+const LeaveManagementPage = lazy(() => import("./attendance/LeaveManagementPage.jsx"));
+const AttendanceReportsPage = lazy(() => import("./attendance/AttendanceReportsPage.jsx"));
+const AttendanceAnalysisPage = lazy(() => import("./attendance/AttendanceAnalysisPage.jsx"));
 const DashboardPage = lazy(() => import("./DashboardPage.jsx"));
 const SchoolBranchesPage = lazy(() => import("./SchoolBranchesPage.jsx"));
 const AcademicYearsPage = lazy(() => import("./AcademicYearsPage.jsx"));
@@ -60,7 +68,7 @@ const FeeHeadPage = lazy(() => import("./FeeHeadPage.jsx"));
 const FeeStructurePage = lazy(() => import("./FeeStructurePage.jsx"));
 const StudentFeeCollectionPage = lazy(() => import("./StudentFeeCollectionPage.jsx"));
 
-const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "fee-collection"]);
+const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "fee-collection"]);
 
 function Field({ label, hint, children }) {
   return (
@@ -263,6 +271,7 @@ export default function WorkspacePage({
   const enquirySubpage = section === "enquiries" ? (routeItemId || "") : "";
   const assessmentSubpage = section === "assessments" ? (routeItemId || "") : "";
   const studentSubpage = section === "students" ? (routeItemId || "") : "";
+  const attendanceSubpage = section === "attendance" ? (routeItemId || "") : "";
   const activeNavSection =
     section === "verify" || section === "edit-student"
       ? "applications"
@@ -283,15 +292,22 @@ export default function WorkspacePage({
           : routeSubId === "designer"
           ? "students/id-cards/designer"
           : "students/id-cards"
-        : studentSubpage && ["allocation", "house-club", "promotion-transfer", "reports"].includes(studentSubpage)
+        : studentSubpage && ["allocation", "house-club", "promotion-transfer", "profile-export", "reports"].includes(studentSubpage)
         ? `students/${studentSubpage}`
         : "students"
+      : section === "attendance"
+      ? `attendance/${
+          ["daily", "period-wise", "mobile", "rfid", "notifications", "leave", "reports", "analysis"].includes(attendanceSubpage)
+            ? attendanceSubpage
+            : "daily"
+        }`
       : section;
   const setSection = (nextSection) => {
     if (
       String(nextSection || "").startsWith("enquiries/") ||
       String(nextSection || "").startsWith("assessments/") ||
-      String(nextSection || "").startsWith("students/")
+      String(nextSection || "").startsWith("students/") ||
+      String(nextSection || "").startsWith("attendance/")
     ) {
       navigate(`/workspace/${nextSection}`);
       return;
@@ -563,7 +579,7 @@ export default function WorkspacePage({
       onLogout={logout}
     >
       <div key={section}>
-        {!["applications", "assessments", "merit-list", "students", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "dashboard", "schools", "academic-years", "enquiries", "settings", "fee-heads", "fee-structures", "fee-collection"].includes(section) && (
+        {!["applications", "assessments", "merit-list", "students", "attendance", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "dashboard", "schools", "academic-years", "enquiries", "settings", "fee-heads", "fee-structures", "fee-collection"].includes(section) && (
           <div className="page-heading" style={{ marginBottom: 22 }}>
             <div>
               <h1>
@@ -691,6 +707,17 @@ export default function WorkspacePage({
                 />
               </Suspense>
             )
+          ) : studentSubpage === "profile-export" ? (
+            <Suspense fallback={<LoadingSkeleton rows={5} />}>
+              <StudentReportsPage
+                profileExportMode
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                branches={branches}
+                academicYears={academicYears}
+              />
+            </Suspense>
           ) : studentSubpage === "reports" ? (
             <Suspense fallback={<LoadingSkeleton rows={5} />}>
               <StudentReportsPage
@@ -704,6 +731,50 @@ export default function WorkspacePage({
           ) : (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>
               <SisPlaceholderPage subpage={studentSubpage} studentId={routeSubId || ""} />
+            </Suspense>
+          )
+        ) : section === "attendance" ? (
+          !attendanceSubpage ? (
+            <Navigate to="/workspace/attendance/daily" replace />
+          ) : attendanceSubpage === "period-wise" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <PeriodWiseAttendancePage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+              />
+            </Suspense>
+          ) : attendanceSubpage === "mobile" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <MobileAttendancePage />
+            </Suspense>
+          ) : attendanceSubpage === "rfid" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <RfidAttendancePage />
+            </Suspense>
+          ) : attendanceSubpage === "notifications" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <AbsenteeNotificationsPage />
+            </Suspense>
+          ) : attendanceSubpage === "leave" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <LeaveManagementPage />
+            </Suspense>
+          ) : attendanceSubpage === "reports" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <AttendanceReportsPage />
+            </Suspense>
+          ) : attendanceSubpage === "analysis" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <AttendanceAnalysisPage />
+            </Suspense>
+          ) : (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <DailyAttendancePage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+              />
             </Suspense>
           )
         ) : section === "add-student" ? (
