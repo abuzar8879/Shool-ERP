@@ -16,11 +16,14 @@ import {
 import { MOCK_APPLICATIONS, MOCK_SCHOOL } from "../data/mockDemoData.js";
 import {
   getDemoApplicationById,
+  getLocallySubmittedApplications,
   refreshDemoStoreFromServer,
   updateDemoApplication,
 } from "../data/demoApplicationStore.js";
 import { ApplicationFormDocument } from "../components/ApplicationFormDocument.jsx";
 import { Button, StatusBadge, ToastNotification } from "../components/ui/index.js";
+import { request, money } from "../utils/api.js";
+import { importLocalApplicationToDatabase } from "../utils/localApplicationMigration.js";
 
 function isDocReviewable(doc) {
   const fn = String(doc?.fileName || "").trim().toLowerCase();
@@ -40,6 +43,26 @@ function initialDecisionFor(doc) {
   return "";
 }
 
+function fromDatabaseApplication(row) {
+  const guardian = row.guardianData || {};
+  const details = row.applicantData || {};
+  return {
+    id: row.id, applicationNo: row.reference || row.id, applicantName: row.applicantName,
+    guardianName: guardian.name || "", mobile: guardian.phone || "", email: guardian.email || "",
+    className: row.schoolClass?.name || "", sectionName: row.section?.name || "",
+    academicYear: row.academicYear?.name || "", status: row.status, databaseBacked: true,
+    firstName: details.firstName || row.applicantName, lastName: details.lastName || "",
+    dob: details.dateOfBirth || "", gender: details.gender || "",
+    documents: (row.documents || []).map((doc) => ({
+      id: doc.id, name: doc.typeSnapshot, required: true,
+      fileName: String(doc.filePath || "document").split(/[\\/]/).pop(),
+      dataUrl: `/api/documents/${encodeURIComponent(doc.id)}/file`,
+      status: doc.reviewStatus === "APPROVED" ? "Verified" : doc.reviewStatus === "REJECTED" ? "Rejected" : "Under Review",
+      verified: doc.reviewStatus === "APPROVED", rejectionReason: doc.remarks || "",
+    })),
+  };
+}
+
 export default function ApplicationFormViewPage({ inWorkspace = false, routeApplicationId = "" }) {
   const { applicationId: paramAppId } = useParams();
   const applicationId = routeApplicationId || paramAppId;
@@ -55,10 +78,38 @@ export default function ApplicationFormViewPage({ inWorkspace = false, routeAppl
 
   useEffect(() => {
     let alive = true;
+    request(`/api/applications/${encodeURIComponent(applicationId)}`).then((row) => {
+      if (!alive) return;
+      const latest = fromDatabaseApplication(row);
+      setApplication(latest);
+      setDecisions(Object.fromEntries(latest.documents.map((doc) => [doc.id, initialDecisionFor(doc)])));
+      setReasons(Object.fromEntries(latest.documents.map((doc) => [doc.id, doc.rejectionReason || ""])));
+    }).catch(() => {});
     refreshDemoStoreFromServer().then(() => {
       if (!alive) return;
       const latest = getDemoApplicationById(applicationId);
       if (latest) {
+        if (latest.databaseBackedId) {
+          request(`/api/applications/${encodeURIComponent(latest.databaseBackedId)}`).then((row) => {
+            if (!alive) return;
+            const mapped = fromDatabaseApplication(row);
+            setApplication(mapped);
+            setDecisions(Object.fromEntries(mapped.documents.map((doc) => [doc.id, initialDecisionFor(doc)])));
+            setReasons(Object.fromEntries(mapped.documents.map((doc) => [doc.id, doc.rejectionReason || ""])));
+          }).catch(() => {});
+          return;
+        }
+        const submitted = inWorkspace && getLocallySubmittedApplications().find((item) => item.id === applicationId);
+        if (submitted) {
+          importLocalApplicationToDatabase(submitted).then((row) => {
+            if (!alive) return;
+            const mapped = fromDatabaseApplication(row);
+            setApplication(mapped);
+            setDecisions(Object.fromEntries(mapped.documents.map((doc) => [doc.id, initialDecisionFor(doc)])));
+            setReasons(Object.fromEntries(mapped.documents.map((doc) => [doc.id, doc.rejectionReason || ""])));
+          }).catch((error) => { if (alive) setFeeError(error.message); });
+          return;
+        }
         setApplication(latest);
         const decMap = {};
         const reasonMap = {};
@@ -87,6 +138,44 @@ export default function ApplicationFormViewPage({ inWorkspace = false, routeAppl
   const [toast, setToast] = useState("");
   const [toastTone, setToastTone] = useState("success");
   const [completedBanner, setCompletedBanner] = useState("");
+  const [feeOptions, setFeeOptions] = useState(null);
+  const [feeModalOpen, setFeeModalOpen] = useState(false);
+  const [feeLoading, setFeeLoading] = useState(false);
+  const [feeSaving, setFeeSaving] = useState(false);
+  const [feeError, setFeeError] = useState("");
+  const [paymentType, setPaymentType] = useState("FULL");
+  const [installmentFrequency, setInstallmentFrequency] = useState("");
+  const [installments, setInstallments] = useState([]);
+
+  function feeSetupErrorMessage(message) {
+    return /no active fee structure/i.test(String(message || ""))
+      ? "Fee setup is missing for this class."
+      : message;
+  }
+
+  function makeInstallments(frequency, total) {
+    const count = frequency === "MONTHLY" ? 12 : 4;
+    const baseCents = Math.floor(Math.round(Number(total) * 100) / count);
+    const remainder = Math.round(Number(total) * 100) - baseCents * count;
+    const rows = [];
+    const first = new Date();
+    first.setDate(1);
+    first.setMonth(first.getMonth() + 1);
+    for (let index = 0; index < count; index += 1) {
+      const due = new Date(first);
+      due.setMonth(first.getMonth() + index * (frequency === "MONTHLY" ? 1 : 3));
+      rows.push({ amount: ((baseCents + (index === 0 ? remainder : 0)) / 100).toFixed(2), dueDate: due.toISOString().slice(0, 10) });
+    }
+    return rows;
+  }
+
+  useEffect(() => {
+    if (feeOptions && paymentType === "INSTALLMENT" && installmentFrequency) {
+      setInstallments(makeInstallments(installmentFrequency, feeOptions.totalAmount));
+    } else {
+      setInstallments([]);
+    }
+  }, [feeOptions, paymentType, installmentFrequency]);
 
   // Local verification decisions map: { [docId]: "ACCEPTED" | "REJECTED" | "" }
   const [decisions, setDecisions] = useState(() => {
@@ -137,8 +226,30 @@ export default function ApplicationFormViewPage({ inWorkspace = false, routeAppl
     }
   }
 
-  function setDocDecision(docId, decision) {
+  async function setDocDecision(docId, decision) {
+    if (inWorkspace && application?.databaseBacked) {
+      try {
+        const saved = await request(`/api/documents/${encodeURIComponent(docId)}/review`, {
+          method: "PATCH",
+          body: JSON.stringify({ reviewStatus: decision === "ACCEPTED" ? "APPROVED" : "REJECTED", remarks: decision === "REJECTED" ? String(reasons[docId] || "Document could not be verified.").trim() : null }),
+        });
+        setApplication((current) => ({ ...current, documents: current.documents.map((doc) => doc.id === docId ? { ...doc, status: saved.reviewStatus === "APPROVED" ? "Verified" : "Rejected", verified: saved.reviewStatus === "APPROVED", rejectionReason: saved.remarks || "" } : doc) }));
+      } catch (error) {
+        showToast(error.message, "error");
+        return;
+      }
+    }
     setDecisions((prev) => ({ ...prev, [docId]: decision }));
+    if (!(inWorkspace && application?.databaseBacked)) {
+      const updatedDocuments = documents.map((doc) => doc.id !== docId ? doc : {
+        ...doc,
+        verified: decision === "ACCEPTED",
+        status: decision === "ACCEPTED" ? "Verified" : "Rejected",
+        rejectionReason: decision === "REJECTED" ? String(reasons[docId] || "Document could not be verified.").trim() : "",
+      });
+      const saved = updateDemoApplication(application.id, { documents: updatedDocuments });
+      if (saved) setApplication(saved);
+    }
     if (decision === "ACCEPTED") {
       setReasons((prev) => ({ ...prev, [docId]: "" }));
     }
@@ -149,8 +260,27 @@ export default function ApplicationFormViewPage({ inWorkspace = false, routeAppl
       showToast("Accept all documents before approving the application.", "error");
       return;
     }
+    if (actionType === "APPROVE" && inWorkspace && !application?.databaseBacked) {
+      showToast("This application is still being connected to the school database. Wait for the sync message, then try again.", "error");
+      return;
+    }
     if (actionType === "SUBMIT_REJECTION" && missingRejectionReason) {
       showToast("Please enter a rejection reason for every rejected document.", "error");
+      return;
+    }
+
+    if (actionType === "APPROVE" && inWorkspace) {
+      setFeeError("");
+      setFeeLoading(true);
+      request(`/api/applications/${encodeURIComponent(application.id)}/fee-assignment-options`)
+        .then((options) => {
+          setFeeOptions(options);
+          setPaymentType("FULL");
+          setInstallmentFrequency("");
+          setFeeModalOpen(true);
+        })
+        .catch((error) => setFeeError(feeSetupErrorMessage(error.message)))
+        .finally(() => setFeeLoading(false));
       return;
     }
 
@@ -215,6 +345,45 @@ export default function ApplicationFormViewPage({ inWorkspace = false, routeAppl
         setCompletedBanner(msg);
         showToast(msg);
       }
+    }
+  }
+
+  async function confirmFeeApproval() {
+    if (!feeOptions) return;
+    if (paymentType === "INSTALLMENT" && !installmentFrequency) {
+      setFeeError("Select Monthly or Quarterly installments.");
+      return;
+    }
+    const cents = installments.reduce((sum, row) => sum + Math.round(Number(row.amount || 0) * 100), 0);
+    if (paymentType === "INSTALLMENT" && cents !== Math.round(feeOptions.totalAmount * 100)) {
+      setFeeError("Installment amounts must add up exactly to the total fee.");
+      return;
+    }
+    if (paymentType === "INSTALLMENT" && installments.some((row) => !row.dueDate || Number(row.amount) <= 0)) {
+      setFeeError("Enter a valid amount and due date for every installment.");
+      return;
+    }
+    setFeeSaving(true);
+    setFeeError("");
+    try {
+      await request(`/api/applications/${encodeURIComponent(application.id)}/decision`, {
+        method: "POST",
+        body: JSON.stringify({
+          decision: "APPROVED",
+          remarks: "Documents verified and fee assignment confirmed.",
+          feeAssignment: {
+            paymentType,
+            installmentFrequency: paymentType === "INSTALLMENT" ? installmentFrequency : null,
+            installments: paymentType === "INSTALLMENT" ? installments.map((row) => ({ amount: Number(row.amount), dueDate: row.dueDate })) : [],
+          },
+        }),
+      });
+      setFeeModalOpen(false);
+      navigate("/workspace/applications", { state: { toast: `${application.applicantName} approved and fee assignment saved.` } });
+    } catch (error) {
+      setFeeError(feeSetupErrorMessage(error.message));
+    } finally {
+      setFeeSaving(false);
     }
   }
 
@@ -587,7 +756,7 @@ export default function ApplicationFormViewPage({ inWorkspace = false, routeAppl
               ) : allAccepted ? (
                 <span>
                   <strong style={{ color: "var(--success)" }}>All documents accepted!</strong>{" "}
-                  Click <strong>Approve</strong> to approve this application and proceed to fee collection.
+                  Click <strong>Approve</strong> to assign the applicable fee structure and approve this application.
                 </span>
               ) : (
                 <span>
@@ -610,11 +779,11 @@ export default function ApplicationFormViewPage({ inWorkspace = false, routeAppl
                 <Button
                   variant="primary"
                   icon={<CheckCircle2 size={15} />}
-                  disabled={!allDecided || !allAccepted}
+                  disabled={!allDecided || !allAccepted || feeLoading}
                   onClick={() => handleFinalize("APPROVE")}
                   style={allAccepted ? { background: "var(--success)", borderColor: "var(--success)" } : undefined}
                 >
-                  Approve
+                  {feeLoading ? "Loading fee structure…" : "Approve"}
                 </Button>
               )}
             </div>
@@ -625,6 +794,23 @@ export default function ApplicationFormViewPage({ inWorkspace = false, routeAppl
 
       {viewTab === "form" && (
         <ApplicationFormDocument application={application} school={MOCK_SCHOOL} />
+      )}
+
+      {feeError && !feeModalOpen && <div role="alert" style={{ position: "fixed", right: 20, bottom: 20, zIndex: 50, maxWidth: 420, padding: 14, background: "#fff1f0", color: "#9f2d26", border: "1px solid #fecaca", borderRadius: 10 }}>{feeError}</div>}
+      {feeModalOpen && feeOptions && (
+        <div role="presentation" onMouseDown={(event) => event.target === event.currentTarget && !feeSaving && setFeeModalOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 100, background: "rgba(15,23,42,.48)", display: "grid", placeItems: "center", padding: 16 }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="fee-assignment-title" style={{ width: "min(520px, 100%)", maxHeight: "90vh", overflow: "auto", background: "white", borderRadius: 14, padding: 22, boxShadow: "0 24px 70px rgba(0,0,0,.24)" }}>
+            <h2 id="fee-assignment-title" style={{ margin: "0 0 5px" }}>Select Payment Type</h2>
+            <p style={{ margin: "0 0 16px", color: "#64748b" }}>{feeOptions.application.applicantName} · {feeOptions.application.reference || application.applicationNo} · {feeOptions.application.className} · {feeOptions.application.academicYear}</p>
+            <div style={{ display: "grid", gap: 12, marginBottom: paymentType === "INSTALLMENT" ? 16 : 0 }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 9 }}><input type="radio" name="fee-payment-type" checked={paymentType === "FULL"} onChange={() => { setPaymentType("FULL"); setInstallmentFrequency(""); }} /> Full Payment</label>
+              <label style={{ display: "flex", alignItems: "center", gap: 9 }}><input type="radio" name="fee-payment-type" checked={paymentType === "INSTALLMENT"} onChange={() => setPaymentType("INSTALLMENT")} /> Installment Payment</label>
+            </div>
+            {paymentType === "INSTALLMENT" && <label style={{ display: "grid", gap: 6, maxWidth: 260 }}>Installment frequency <select required value={installmentFrequency} onChange={(event) => setInstallmentFrequency(event.target.value)} style={{ padding: "9px 10px", border: "1px solid #cbd5e1", borderRadius: 8 }}><option value="">Select frequency</option><option value="MONTHLY">Monthly</option><option value="QUARTERLY">Quarterly</option></select></label>}
+            {feeError && <div role="alert" style={{ marginTop: 12, padding: 10, background: "#fff1f0", color: "#9f2d26", borderRadius: 8 }}>{feeError}</div>}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 18 }}><Button variant="secondary" disabled={feeSaving} onClick={() => setFeeModalOpen(false)}>Cancel</Button><Button variant="primary" disabled={feeSaving || (paymentType === "INSTALLMENT" && !installmentFrequency)} onClick={confirmFeeApproval}>{feeSaving ? "Saving…" : "Confirm & Approve"}</Button></div>
+          </section>
+        </div>
       )}
     </div>
   );

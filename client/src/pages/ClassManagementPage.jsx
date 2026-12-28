@@ -7,6 +7,8 @@ import {
   Plus,
   Save,
   Search,
+  Download,
+  Upload,
   X,
 } from "lucide-react";
 import {
@@ -24,6 +26,7 @@ import {
   MOCK_BRANCHES,
 } from "../data/mockDemoData.js";
 import { getClassCapacityData, saveClassCapacityData } from "../data/classCapacityStore.js";
+import { request } from "../utils/api.js";
 
 function generateRows(count, defaultCap, existing = []) {
   const safeCount = Math.max(1, Math.min(26, Number(count) || 1));
@@ -45,7 +48,11 @@ function generateRows(count, defaultCap, existing = []) {
   return rows;
 }
 
-export default function ClassManagementPage({ years = [], activeYearId = "", branches: propBranches = [], activeBranchId = "" }) {
+function toClassEditorRecords(records = [], branchId = "ALL") {
+  return records.map((item) => ({ ...item, id: item.mappingId || item.id, schoolClassId: item.schoolClassId || item.id, branchId }));
+}
+
+export default function ClassManagementPage({ years = [], allAcademicYears = years, activeYearId = "", branches: propBranches = [], activeBranchId = "", databaseClasses = [], onMasterDataImported }) {
   const availableYears = years.length ? years : MOCK_ACADEMIC_YEARS;
   const defaultYearId = useMemo(
     () => activeYearId || availableYears.find((y) => y.isActive)?.id || availableYears[0]?.id || "",
@@ -67,12 +74,14 @@ export default function ClassManagementPage({ years = [], activeYearId = "", bra
   // Collapsible form state (collapsed by default)
   const [formOpen, setFormOpen] = useState(false);
 
-  const [existingClasses, setExistingClasses] = useState(() =>
-    getClassCapacityData()
-  );
+  const [existingClasses, setExistingClasses] = useState(() => databaseClasses.length ? toClassEditorRecords(databaseClasses, activeBranchId || "ALL") : getClassCapacityData());
+  const [syncingMasters, setSyncingMasters] = useState(false);
   useEffect(() => {
-    saveClassCapacityData(existingClasses);
-  }, [existingClasses]);
+    if (databaseClasses.length) setExistingClasses(toClassEditorRecords(databaseClasses, activeBranchId || "ALL"));
+  }, [databaseClasses, activeBranchId]);
+  useEffect(() => {
+    if (!databaseClasses.length) saveClassCapacityData(existingClasses);
+  }, [existingClasses, databaseClasses.length]);
 
   // Form fields (2 default sections A & B, 60 seats each = 120 total)
   const [editingClassId, setEditingClassId] = useState(null);
@@ -110,6 +119,7 @@ export default function ClassManagementPage({ years = [], activeYearId = "", bra
       const dupClass = existingClasses.some(
         (c) =>
           c.id !== editingClassId &&
+          c.academicYearId === yearId &&
           (c.className || "").trim().toLowerCase() === className.trim().toLowerCase()
       );
       if (dupClass) {
@@ -145,6 +155,7 @@ export default function ClassManagementPage({ years = [], activeYearId = "", bra
   const filteredClasses = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return existingClasses.filter((item) => {
+      if (item.academicYearId && item.academicYearId !== yearId) return false;
       if (classFilter && item.className !== classFilter) return false;
       if (q) {
         const yearName = availableYears.find((y) => y.id === item.academicYearId)?.name || "";
@@ -155,12 +166,47 @@ export default function ClassManagementPage({ years = [], activeYearId = "", bra
       }
       return true;
     });
-  }, [existingClasses, classFilter, searchQuery, availableYears, branches]);
+  }, [existingClasses, classFilter, searchQuery, availableYears, branches, yearId]);
 
   function handleSectionCountChange(nextVal) {
     const count = Math.max(1, Math.min(26, Number(nextVal) || 1));
     setSectionCount(count);
     setSections((prev) => generateRows(count, defaultSeats, prev));
+  }
+
+  async function importCurrentMasters() {
+    setSyncingMasters(true);
+    try {
+      const localClasses = databaseClasses.length ? getClassCapacityData() : existingClasses;
+      const classesToMerge = databaseClasses.length ? [...existingClasses, ...localClasses] : localClasses;
+      const yearSources = [...allAcademicYears, ...MOCK_ACADEMIC_YEARS];
+      const payload = {
+        years: allAcademicYears.map((year) => ({ name: year.name, startDate: year.startDate || year.startsOn?.slice(0, 10), endDate: year.endDate || year.endsOn?.slice(0, 10), isActive: Boolean(year.isActive), isArchived: Boolean(year.isArchived) })),
+        classes: classesToMerge.map((item) => ({ academicYearName: yearSources.find((year) => year.id === item.academicYearId)?.name || item.academicYearName, className: item.className || item.name, sections: (item.sections || []).map((section) => ({ sectionName: section.sectionName || section.name, seatLimit: Number(section.seatLimit ?? section.capacity ?? 0), enrolledCount: Number(section.enrolledCount ?? section.enrolled ?? 0) })) })),
+      };
+      if (payload.years.some((year) => !year.startDate || !year.endDate) || payload.classes.some((item) => !item.academicYearName)) throw new Error("The current master data is missing an academic year or date and was not imported.");
+      const summary = await request("/api/master-data/import", { method: "POST", body: JSON.stringify(payload) });
+      const school = await request("/api/my-school");
+      const canonical = toClassEditorRecords(school.classRecords || [], activeBranchId || "ALL");
+      setExistingClasses(canonical);
+      await onMasterDataImported?.(school);
+      const warnings = summary.conflicts?.length ? ` ${summary.conflicts.length} item(s) need review; existing database values were preserved.` : "";
+      setToast(`Master data saved: ${summary.yearsCreated} academic years, ${summary.classesCreated} classes, ${summary.sectionsCreated} sections added.${warnings}`);
+      return school;
+    } catch (error) {
+      setToast(error.message);
+      throw error;
+    } finally { setSyncingMasters(false); }
+  }
+
+  async function downloadMasterBackup() {
+    try {
+      const data = await request("/api/master-data/export");
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a"); link.href = url; link.download = "powerstudent-school-master-data.json"; link.click();
+      URL.revokeObjectURL(url);
+    } catch (error) { setToast(error.message); }
   }
 
   function handleDefaultSeatsChange(nextVal) {
@@ -248,7 +294,7 @@ export default function ClassManagementPage({ years = [], activeYearId = "", bra
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  function handleSave(createNext) {
+  async function handleSave(createNext) {
     setTouched(true);
     if (!validation.isValid) return;
 
@@ -265,13 +311,28 @@ export default function ClassManagementPage({ years = [], activeYearId = "", bra
       })),
     };
 
-    if (editingClassId) {
-      setExistingClasses((prev) => prev.map((c) => (c.id === editingClassId ? savedClass : c)));
-      setToast(`${savedClass.className} updated.`);
-    } else {
-      setExistingClasses((prev) => [...prev, savedClass]);
-      setToast(`${savedClass.className} saved.`);
-    }
+    try {
+      const academicYearName = availableYears.find((year) => year.id === yearId)?.name;
+      if (!academicYearName) throw new Error("Select an Academic Year before saving this class.");
+      let mappingId = editingClassId;
+      let mappedExisting = databaseClasses.some((item) => (item.mappingId || item.id) === editingClassId);
+      if (editingClassId && !mappedExisting) {
+        const legacyClassName = existingClasses.find((item) => item.id === editingClassId)?.className || savedClass.className;
+        const school = await importCurrentMasters();
+        if (!school) throw new Error("Could not save the existing master records.");
+        mappingId = (school?.classRecords || []).find((item) => item.className.toLowerCase() === legacyClassName.toLowerCase() && item.academicYearId === school.years.find((year) => year.name === academicYearName)?.id)?.mappingId;
+        mappedExisting = Boolean(mappingId);
+      }
+      if (mappingId && mappedExisting) {
+        await request(`/api/academic-year-classes/${mappingId}`, { method: "PUT", body: JSON.stringify({ className: savedClass.className, sections: savedClass.sections.map((section) => ({ name: section.sectionName, seatLimit: section.seatLimit, enrolledCount: section.enrolledCount })) }) });
+      } else {
+        await request("/api/master-data/import", { method: "POST", body: JSON.stringify({ classes: [{ academicYearName, className: savedClass.className, sections: savedClass.sections.map((section) => ({ sectionName: section.sectionName, seatLimit: section.seatLimit, enrolledCount: section.enrolledCount })) }] }) });
+      }
+      const school = await request("/api/my-school");
+      setExistingClasses(toClassEditorRecords(school.classRecords || [], activeBranchId || "ALL"));
+      await onMasterDataImported?.(school);
+      setToast(`${savedClass.className} ${editingClassId ? "updated" : "saved"}.`);
+    } catch (error) { setToast(error.message); return; }
 
     if (createNext) {
       // Keep open, clear class name, retain year & branch, reset to 2 default sections
@@ -302,7 +363,7 @@ export default function ClassManagementPage({ years = [], activeYearId = "", bra
     setCopyModalOpen(false);
   }
 
-  function handleBulkSubmit(e) {
+  async function handleBulkSubmit(e) {
     e.preventDefault();
     const names = bulkNamesText
       .split(/\r?\n|,/)
@@ -323,7 +384,12 @@ export default function ClassManagementPage({ years = [], activeYearId = "", bra
       })),
     }));
 
-    setExistingClasses((prev) => [...prev, ...created]);
+    try {
+      await request("/api/master-data/import", { method: "POST", body: JSON.stringify({ classes: created.map((item) => ({ academicYearName: availableYears.find((year) => year.id === item.academicYearId)?.name, className: item.className, sections: item.sections.map((section) => ({ sectionName: section.sectionName, seatLimit: section.seatLimit, enrolledCount: section.enrolledCount })) })) }) });
+      const school = await request("/api/my-school");
+      setExistingClasses(toClassEditorRecords(school.classRecords || [], activeBranchId || "ALL"));
+      await onMasterDataImported?.(school);
+    } catch (error) { setToast(error.message); return; }
     setBulkModalOpen(false);
     setBulkNamesText("");
     setToast(`Added ${created.length} classes.`);
@@ -392,6 +458,12 @@ export default function ClassManagementPage({ years = [], activeYearId = "", bra
           </button>
 
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <Button variant="soft" size="sm" icon={<Upload size={14} />} onClick={() => { importCurrentMasters().catch(() => {}); }} disabled={syncingMasters}>
+              {syncingMasters ? "Saving master data…" : "Save existing master data"}
+            </Button>
+            <Button variant="secondary" size="sm" icon={<Download size={14} />} onClick={downloadMasterBackup}>
+              Export database backup
+            </Button>
             <StatusBadge tone="blue">Total Capacity: {totalCapacity} seats</StatusBadge>
             <Button
               variant="soft"

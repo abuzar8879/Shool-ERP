@@ -286,8 +286,10 @@ function renderApplicationFormHtml({ appRow, schoolObj, yearObj, photoDoc, paren
         const paid = payments.filter((payment) => payment.status === "POSTED" && payment.purpose === "ADMISSION_FEE").reduce((sum, payment) => sum + Number(payment.amount), 0);
         const fee = Number(application.rulesSnapshot?.admissionFee || 0);
         if (paid < fee) throw Object.assign(new Error(`The admission fee is not complete. Remaining amount: ${(fee - paid).toFixed(2)}.`), { status: 400 });
-        const student = await tx.student.create({ data: { schoolId: application.schoolId, applicationId: application.id, admissionNo: ref("ADM"), name: application.applicantName } });
-        for (const guardian of await tx.applicationGuardian.findMany({ where: { applicationId: application.id } })) await tx.studentGuardian.create({ data: { studentId: student.id, guardianId: guardian.guardianId, relationship: guardian.relationship, isPrimary: guardian.isPrimary, contactAllowed: guardian.contactAllowed } });
+        const student = application.student || await tx.student.create({ data: { schoolId: application.schoolId, applicationId: application.id, admissionNo: ref("ADM"), name: application.applicantName } });
+        if (!application.student) {
+          for (const guardian of await tx.applicationGuardian.findMany({ where: { applicationId: application.id } })) await tx.studentGuardian.create({ data: { studentId: student.id, guardianId: guardian.guardianId, relationship: guardian.relationship, isPrimary: guardian.isPrimary, contactAllowed: guardian.contactAllowed } });
+        }
         await tx.enrolment.create({ data: { studentId: student.id, academicYearId: application.academicYearId, sectionId: section.id } });
         const updated = await tx.application.update({ where: { id: application.id }, data: { status: "CONFIRMED", sectionId: section.id }, include: { schoolClass: true, section: true, student: true } });
         return { application: updated, student, duplicate: false };

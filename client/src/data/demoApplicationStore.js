@@ -220,6 +220,10 @@ function readSubmitted() {
   }
 }
 
+export function getLocallySubmittedApplications() {
+  return readSubmitted();
+}
+
 function writeSubmitted(list) {
   try {
     localStorage.setItem(SESSION_KEY, JSON.stringify(list));
