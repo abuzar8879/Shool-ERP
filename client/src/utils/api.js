@@ -8,6 +8,7 @@ export async function request(path, options = {}) {
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(result.error || "Something did not save.");
+    error.status = response.status;
     error.details = result.details || [];
     throw error;
   }

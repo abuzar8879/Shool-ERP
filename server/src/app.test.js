@@ -300,6 +300,16 @@ async function useSchoolAdmin(agent, created) {
 
 const fullFeeApproval = { paymentType: "FULL", installmentFrequency: null, installments: [] };
 
+test("database connection failures are reported as unavailable instead of API failures", async () => {
+  const prisma = {
+    portalUser: {
+      count: async () => { throw Object.assign(new Error("database server is offline"), { name: "PrismaClientInitializationError" }); },
+    },
+  };
+  const response = await supertest(createApp({ prisma })).get("/api/auth/state").expect(503);
+  assert.deepEqual(response.body, { error: "The configured database connection is unavailable." });
+});
+
 test("empty database offers one-time presenter setup and protects staff settings", async () => {
   const agent = supertest.agent(createApp({ prisma: createMemoryPrisma(), sessionSecret: "test-secret" }));
   const initial = await agent.get("/api/auth/state").expect(200);

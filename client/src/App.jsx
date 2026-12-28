@@ -189,7 +189,7 @@ function App() {
         setSchools([]);
       }
     } catch (error) {
-      setLoadError(error.message);
+      setLoadError(error);
     } finally {
       setLoading(false);
     }
@@ -277,12 +277,20 @@ function App() {
 
   if (loading) return PageLoader;
   if (loadError) {
+    const databaseUnavailable = loadError.status === 503;
+    const apiResponded = Number.isInteger(loadError.status);
     return (
       <div className="error-screen">
         <div className="auth-card-icon"><CircleHelp size={20} /></div>
-        <h2>We couldn’t reach the API</h2>
-        <p>{loadError}</p>
-        <p className="muted">Start the API with <code>npm run dev</code> from the project folder, then refresh.</p>
+        <h2>{databaseUnavailable ? "The database is unavailable" : apiResponded ? "The API returned an error" : "We couldn’t reach the API"}</h2>
+        <p>{loadError.message}</p>
+        <p className="muted">
+          {databaseUnavailable
+            ? <>The API is running, but it cannot connect to the configured MySQL server. Start MySQL and run <code>npm.cmd run db:deploy</code> in PowerShell, then refresh.</>
+            : apiResponded
+              ? "Check the API logs for the server error, then try again."
+              : <>Start the API with <code>npm.cmd run dev</code> in PowerShell, then refresh.</>}
+        </p>
         <Button onClick={load}>Try again</Button>
       </div>
     );
