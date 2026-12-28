@@ -745,7 +745,11 @@ export default function WorkspacePage({
             </Suspense>
           ) : attendanceSubpage === "rfid" ? (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>
-              <RfidAttendancePage />
+              <RfidAttendancePage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+              />
             </Suspense>
           ) : attendanceSubpage === "notifications" ? (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>
