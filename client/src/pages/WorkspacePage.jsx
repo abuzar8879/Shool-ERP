@@ -825,7 +825,12 @@ export default function WorkspacePage({
             </Suspense>
           ) : certificateSubpage === "transfer" ? (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>
-              <TransferCertificatePage />
+              <TransferCertificatePage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                user={presenter}
+              />
             </Suspense>
           ) : certificateSubpage === "character" ? (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>

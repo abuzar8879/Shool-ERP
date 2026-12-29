@@ -64,13 +64,14 @@ export function getCertificates(scope = {}, type = "") {
     .sort((a, b) => new Date(b.generatedAt).getTime() - new Date(a.generatedAt).getTime());
 }
 
-export function findExistingCertificate({ type, studentId, branchId }) {
+export function findExistingCertificate({ type, studentId, branchId, transferRecordId = "" }) {
   return (
     state.records.find(
       (r) =>
         r.certificateType === type &&
         String(r.studentId) === String(studentId) &&
-        (!branchId || !r.branchId || r.branchId === branchId)
+        (!branchId || !r.branchId || r.branchId === branchId) &&
+        (!transferRecordId || r.transferRecordId === transferRecordId)
     ) || null
   );
 }
@@ -84,15 +85,19 @@ export function generateCertificate({
   issueDate,
   generatedBy = "School Admin",
   yearName = "",
+  transferRecordId = "",
+  transferDate = "",
+  destinationSchool = "",
   snapshot = {},
 }) {
   const existing = findExistingCertificate({
     type,
     studentId,
     branchId: scope.branchId,
+    transferRecordId,
   });
-  if (existing && type === "LEAVING") {
-    throw new Error(`Leaving Certificate ${existing.certificateNo} already exists for this student.`);
+  if (existing && (type === "LEAVING" || type === "TRANSFER")) {
+    throw new Error(`${type === "TRANSFER" ? "Transfer" : "Leaving"} Certificate ${existing.certificateNo} already exists for this student.`);
   }
 
   const nextSeq = (Number(state.seqByType[type]) || 0) + 1;
@@ -106,8 +111,11 @@ export function generateCertificate({
     academicYearId: String(scope.academicYearId || "ay-2026-27"),
     studentId: String(studentId),
     admissionNo: String(admissionNo || ""),
+    transferRecordId: String(transferRecordId || ""),
     templateId,
     issueDate: issueDate || new Date().toISOString().slice(0, 10),
+    transferDate: String(transferDate || ""),
+    destinationSchool: String(destinationSchool || ""),
     generatedBy,
     generatedAt: new Date().toISOString(),
     snapshot: JSON.parse(JSON.stringify({ ...snapshot, certificateNo: certNo })),
