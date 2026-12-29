@@ -1013,7 +1013,14 @@ export default function WorkspacePage({
               />
             </Suspense>
           ) : academicSubpage === "reports" ? (
-            <Suspense fallback={<LoadingSkeleton rows={2} />}><AcademicReportsPage /></Suspense>
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <AcademicReportsPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+              />
+            </Suspense>
           ) : (
             <Suspense fallback={<LoadingSkeleton rows={2} />}><SubjectManagementPage /></Suspense>
           )
