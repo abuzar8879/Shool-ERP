@@ -39,17 +39,94 @@ export function minutesToTime(mins) {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
+function buildSeedTimetables() {
+  const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+  const now = "2026-04-01T10:00:00.000Z";
+
+  // Conflict-free schedule for Class 1 - Section A
+  const c1aMatrix = {
+    Monday:    [["P1", "sub-eng", "tch-001"], ["P2", "sub-math", "tch-002"], ["P3", "sub-sci", "tch-003"], ["P4", "sub-hin", "tch-004"], ["P5", "sub-comp", "tch-006"]],
+    Tuesday:   [["P1", "sub-math", "tch-002"], ["P2", "sub-eng", "tch-001"], ["P3", "sub-comp", "tch-006"], ["P4", "sub-sci", "tch-003"], ["P5", "sub-hin", "tch-004"]],
+    Wednesday: [["P1", "sub-eng", "tch-001"], ["P2", "sub-sci", "tch-003"], ["P3", "sub-math", "tch-002"], ["P4", "sub-comp", "tch-006"], ["P5", "sub-eng", "tch-001"]],
+    Thursday:  [["P1", "sub-math", "tch-002"], ["P2", "sub-hin", "tch-004"], ["P3", "sub-eng", "tch-001"], ["P4", "sub-math", "tch-002"], ["P5", "sub-sci", "tch-003"]],
+    Friday:    [["P1", "sub-sci", "tch-003"], ["P2", "sub-comp", "tch-006"], ["P3", "sub-hin", "tch-004"], ["P4", "sub-eng", "tch-001"], ["P5", "sub-math", "tch-002"]],
+  };
+
+  // Conflict-free schedule for Class 2 - Section A (zero teacher overlap with Class 1-A!)
+  const c2aMatrix = {
+    Monday:    [["P1", "sub-math", "tch-002"], ["P2", "sub-sci", "tch-003"], ["P3", "sub-sst", "tch-007"], ["P4", "sub-eng", "tch-001"], ["P5", "sub-sst", "tch-007"]],
+    Tuesday:   [["P1", "sub-eng", "tch-001"], ["P2", "sub-math", "tch-002"], ["P3", "sub-sci", "tch-003"], ["P4", "sub-sst", "tch-007"], ["P5", "sub-eng", "tch-001"]],
+    Wednesday: [["P1", "sub-sci", "tch-003"], ["P2", "sub-eng", "tch-001"], ["P3", "sub-sst", "tch-007"], ["P4", "sub-math", "tch-002"], ["P5", "sub-math", "tch-002"]],
+    Thursday:  [["P1", "sub-sst", "tch-007"], ["P2", "sub-math", "tch-002"], ["P3", "sub-sci", "tch-003"], ["P4", "sub-eng", "tch-001"], ["P5", "sub-sst", "tch-007"]],
+    Friday:    [["P1", "sub-eng", "tch-001"], ["P2", "sub-sci", "tch-003"], ["P3", "sub-math", "tch-002"], ["P4", "sub-sci", "tch-003"], ["P5", "sub-sst", "tch-007"]],
+  };
+
+  const toEntries = (prefix, matrix) => {
+    const out = [];
+    days.forEach((day) => {
+      (matrix[day] || []).forEach(([periodId, subjectId, teacherId]) => {
+        out.push({
+          id: `${prefix}-${day.slice(0, 3).toLowerCase()}-${periodId}`,
+          day,
+          periodId,
+          subjectId,
+          teacherId,
+          allocationId: "",
+          locked: false,
+        });
+      });
+    });
+    return out;
+  };
+
+  return [
+    {
+      id: "tt-seed-c1a-v1",
+      version: 1,
+      schoolId: "default-school",
+      branchId: "main-campus",
+      academicYearId: "ay-2026-27",
+      className: "Class 1",
+      sectionName: "A",
+      effectiveFrom: "2026-04-01",
+      status: "Published",
+      entries: toEntries("c1a", c1aMatrix),
+      createdBy: "School Admin",
+      publishedBy: "School Admin",
+      publishedAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "tt-seed-c2a-v1",
+      version: 1,
+      schoolId: "default-school",
+      branchId: "main-campus",
+      academicYearId: "ay-2026-27",
+      className: "Class 2",
+      sectionName: "A",
+      effectiveFrom: "2026-04-01",
+      status: "Published",
+      entries: toEntries("c2a", c2aMatrix),
+      createdBy: "School Admin",
+      publishedBy: "School Admin",
+      publishedAt: now,
+      updatedAt: now,
+    },
+  ];
+}
+
 function readStorage() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { periodConfigs: [], timetables: [] };
+    if (!raw) return { periodConfigs: [], timetables: buildSeedTimetables() };
     const parsed = JSON.parse(raw);
+    const tts = Array.isArray(parsed?.timetables) ? parsed.timetables : [];
     return {
       periodConfigs: Array.isArray(parsed?.periodConfigs) ? parsed.periodConfigs : [],
-      timetables: Array.isArray(parsed?.timetables) ? parsed.timetables : [],
+      timetables: tts.length > 0 ? tts : buildSeedTimetables(),
     };
   } catch {
-    return { periodConfigs: [], timetables: [] };
+    return { periodConfigs: [], timetables: buildSeedTimetables() };
   }
 }
 

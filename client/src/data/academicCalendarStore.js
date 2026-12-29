@@ -56,17 +56,50 @@ function defaultWeeklySettings() {
   };
 }
 
+function buildSeedEvents() {
+  const now = "2026-04-01T08:00:00.000Z";
+  const ev = (id, name, eventType, startDate, endDate, totalDays, workingDayStatus, description = "") => ({
+    id,
+    schoolId: "default-school",
+    branchId: "main-campus",
+    academicYearId: "ay-2026-27",
+    name,
+    eventType,
+    startDate,
+    endDate,
+    totalDays,
+    classNames: [],
+    sectionNames: [],
+    workingDayStatus,
+    description,
+    createdBy: "School Admin",
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  return [
+    ev("cal-seed-ind", "Independence Day", "Public Holiday", "2026-08-15", "2026-08-15", 1, "Non-Working Day", "National holiday"),
+    ev("cal-seed-gan", "Gandhi Jayanti", "Public Holiday", "2026-10-02", "2026-10-02", 1, "Non-Working Day", "National holiday"),
+    ev("cal-seed-diw", "Diwali Vacation", "Vacation", "2026-11-08", "2026-11-12", 5, "Non-Working Day", "Festival break"),
+    ev("cal-seed-ann", "Annual Day Celebration", "School Event", "2026-12-19", "2026-12-19", 1, "Working Day", "Cultural programme"),
+    ev("cal-seed-xmas", "Winter Holiday", "School Holiday", "2026-12-25", "2026-12-25", 1, "Non-Working Day", "Christmas holiday"),
+    ev("cal-seed-ut", "Unit Test II", "Examination", "2027-01-11", "2027-01-13", 3, "Working Day", "Term II unit assessments"),
+    ev("cal-seed-rep", "Republic Day", "Public Holiday", "2027-01-26", "2027-01-26", 1, "Non-Working Day", "National holiday"),
+  ];
+}
+
 function readStorage() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { events: [], weeklyByScope: {} };
+    if (!raw) return { events: buildSeedEvents(), weeklyByScope: {} };
     const parsed = JSON.parse(raw);
+    const evs = Array.isArray(parsed?.events) ? parsed.events : [];
     return {
-      events: Array.isArray(parsed?.events) ? parsed.events : [],
+      events: evs.length > 0 ? evs : buildSeedEvents(),
       weeklyByScope: parsed?.weeklyByScope && typeof parsed.weeklyByScope === "object" ? parsed.weeklyByScope : {},
     };
   } catch {
-    return { events: [], weeklyByScope: {} };
+    return { events: buildSeedEvents(), weeklyByScope: {} };
   }
 }
 

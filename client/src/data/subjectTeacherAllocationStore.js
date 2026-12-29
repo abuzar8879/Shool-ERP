@@ -10,14 +10,55 @@ import { getTeacherById } from "./teacherStore.js";
 const STORAGE_KEY = "ps_subject_teacher_allocations_v1";
 const listeners = new Set();
 
+function buildSeedAllocations() {
+  const now = "2026-04-01T09:00:00.000Z";
+  const base = (id, className, sectionName, subjectId, teacherId, periodsPerWeek) => ({
+    id,
+    schoolId: "default-school",
+    branchId: "main-campus",
+    academicYearId: "ay-2026-27",
+    classId: className,
+    className,
+    sectionId: sectionName,
+    sectionName,
+    subjectId,
+    teacherId,
+    periodsPerWeek,
+    effectiveFrom: "2026-04-01",
+    effectiveTo: "",
+    status: "Active",
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  return [
+    // Class 1 - Section A (total 25 periods/week)
+    base("alloc-seed-c1a-eng", "Class 1", "A", "sub-eng", "tch-001", 6),
+    base("alloc-seed-c1a-mat", "Class 1", "A", "sub-math", "tch-002", 6),
+    base("alloc-seed-c1a-sci", "Class 1", "A", "sub-sci", "tch-003", 5),
+    base("alloc-seed-c1a-hin", "Class 1", "A", "sub-hin", "tch-004", 4),
+    base("alloc-seed-c1a-com", "Class 1", "A", "sub-comp", "tch-006", 4),
+    // Class 1 - Section B (total 20 periods/week)
+    base("alloc-seed-c1b-eng", "Class 1", "B", "sub-eng", "tch-001", 5),
+    base("alloc-seed-c1b-mat", "Class 1", "B", "sub-math", "tch-002", 5),
+    base("alloc-seed-c1b-sci", "Class 1", "B", "sub-sci", "tch-003", 5),
+    base("alloc-seed-c1b-hin", "Class 1", "B", "sub-hin", "tch-004", 5),
+    // Class 2 - Section A (total 20 periods/week)
+    base("alloc-seed-c2a-eng", "Class 2", "A", "sub-eng", "tch-001", 5),
+    base("alloc-seed-c2a-mat", "Class 2", "A", "sub-math", "tch-002", 5),
+    base("alloc-seed-c2a-sci", "Class 2", "A", "sub-sci", "tch-003", 5),
+    base("alloc-seed-c2a-sst", "Class 2", "A", "sub-sst", "tch-007", 5),
+  ];
+}
+
 function readStorage() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
+    if (!raw) return buildSeedAllocations();
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : buildSeedAllocations();
   } catch {
-    return [];
+    return buildSeedAllocations();
   }
 }
 
