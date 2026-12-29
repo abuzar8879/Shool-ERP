@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
+import { ensureLateFeeHead, quoteLateFee } from "../domain/lateFee.js";
 
 function fail(res, status, error) {
   return res.status(status).json({ error });
@@ -14,12 +15,14 @@ function legacyPaidCents(assignment) {
   return successfulLegacyPayments(assignment).reduce((sum, payment) => sum + toCents(payment.amount), 0);
 }
 
-function paymentSummary(assignment) {
+export function paymentSummary(assignment) {
   const totalCents = toCents(assignment.totalAmount);
   const legacyPaid = legacyPaidCents(assignment);
   const receipts = assignment.feeReceipts || [];
-  const receiptPaid = receipts.filter((receipt) => receipt.status === "SUCCESS").reduce((sum, receipt) => sum + toCents(receipt.amount), 0);
-  const pendingCents = receipts.filter((receipt) => receipt.status === "PENDING").reduce((sum, receipt) => sum + toCents(receipt.amount), 0);
+  const receiptPaid = receipts.filter((receipt) => receipt.status === "SUCCESS").reduce((sum, receipt) => sum + Math.max(0, toCents(receipt.amount) - toCents(receipt.lateFeeAmount)), 0);
+  const pendingCents = receipts.filter((receipt) => receipt.status === "PENDING").reduce((sum, receipt) => sum + Math.max(0, toCents(receipt.amount) - toCents(receipt.lateFeeAmount)), 0);
+  const lateFeePaidCents = receipts.filter((receipt) => receipt.status === "SUCCESS").reduce((sum, receipt) => sum + toCents(receipt.lateFeeAmount), 0);
+  const pendingLateFeeCents = receipts.filter((receipt) => receipt.status === "PENDING").reduce((sum, receipt) => sum + toCents(receipt.lateFeeAmount), 0);
   const paidCents = legacyPaid + receiptPaid;
   const balanceCents = Math.max(0, totalCents - paidCents);
   return {
@@ -27,6 +30,9 @@ function paymentSummary(assignment) {
     paidAmount: fromCents(paidCents),
     balance: fromCents(balanceCents),
     pendingAmount: fromCents(pendingCents),
+    lateFeePaid: fromCents(lateFeePaidCents),
+    pendingLateFee: fromCents(pendingLateFeeCents),
+    totalCollectedIncludingLate: fromCents(paidCents + lateFeePaidCents),
     collectibleBalance: fromCents(Math.max(0, balanceCents - pendingCents)),
     paymentStatus: balanceCents === 0 ? "PAID" : pendingCents > 0 ? "PENDING" : paidCents > 0 ? "PARTIALLY_PAID" : "UNPAID",
   };
@@ -62,7 +68,7 @@ function installmentRows(assignment) {
   });
 }
 
-function paymentTypeLabel(assignment) {
+export function paymentTypeLabel(assignment) {
   return assignment.paymentType === "FULL"
     ? "Full Payment"
     : `${assignment.installmentFrequency === "QUARTERLY" ? "Quarterly" : "Monthly"} Installment`;
@@ -83,20 +89,24 @@ function serialize(assignment, includeDetails = false) {
     row.student = { id: assignment.student.id, name: assignment.student.name, admissionNo: assignment.student.admissionNo };
     row.feeBreakdown = Array.isArray(assignment.feeSnapshot) ? assignment.feeSnapshot : [];
     row.installments = installmentRows(assignment);
-    row.pendingReceipts = (assignment.feeReceipts || []).filter((receipt) => receipt.status === "PENDING").map((receipt) => ({
+    const receiptSummary = (receipt) => ({
       id: receipt.id,
       receiptNumber: receipt.receiptNumber,
       amount: Number(receipt.amount),
+      lateFeeAmount: Number(receipt.lateFeeAmount || 0),
       paymentMode: receipt.paymentMode,
+      status: receipt.status,
       paymentData: receipt.paymentData,
       isDemo: receipt.isDemo,
       createdAt: receipt.createdAt,
-    }));
+    });
+    row.receipts = (assignment.feeReceipts || []).map(receiptSummary);
+    row.pendingReceipts = (assignment.feeReceipts || []).filter((receipt) => receipt.status === "PENDING").map(receiptSummary);
   }
   return row;
 }
 
-const assignmentInclude = {
+export const assignmentInclude = {
   student: true,
   schoolClass: true,
   academicYear: true,
@@ -112,7 +122,7 @@ const assignmentInclude = {
   feeReceipts: { include: { details: true }, orderBy: { createdAt: "asc" } },
 };
 
-function assignmentScope(schoolId) {
+export function assignmentScope(schoolId) {
   return {
     schoolId,
     student: { is: { schoolId, isActive: true } },
@@ -216,7 +226,7 @@ function receiptNumber() {
 }
 
 function receiptPayload(receipt) {
-  return { id: receipt.id, receiptNumber: receipt.receiptNumber, amount: Number(receipt.amount), paymentMode: receipt.paymentMode, status: receipt.status, isDemo: receipt.isDemo, createdAt: receipt.createdAt };
+  return { id: receipt.id, receiptNumber: receipt.receiptNumber, amount: Number(receipt.amount), lateFeeAmount: Number(receipt.lateFeeAmount || 0), paymentMode: receipt.paymentMode, status: receipt.status, isDemo: receipt.isDemo, createdAt: receipt.createdAt };
 }
 
 function parseInput(req, res) {
@@ -255,7 +265,10 @@ export function registerFeeCollectionRoutes(app, prisma) {
         include: assignmentInclude,
       });
       if (!row) return fail(res, 404, "Student fee assignment not found in your school.");
-      res.json(serialize(row, true));
+      const result = serialize(row, true);
+      const lateFee = await quoteLateFee(prisma, row);
+      result.lateFeeQuote = lateFee.amount;
+      res.json(result);
     } catch (error) { next(error); }
   });
 
@@ -291,10 +304,17 @@ export function registerFeeCollectionRoutes(app, prisma) {
         }
         if (!amountCents || amountCents > toCents(summary.balance)) throw Object.assign(new Error("The calculated payment is invalid or exceeds the outstanding balance."), { status: 409 });
 
+        const lateQuote = await quoteLateFee(tx, assignment);
+        const lateFeeCents = toCents(lateQuote.amount);
         const { balances } = currentHeadBalances(assignment);
-        const details = selectedInstallments.length
+        const feeDetails = selectedInstallments.length
           ? selectedInstallments.flatMap(({ installment, remainingCents }) => allocateFeeDetails(assignment, balances, remainingCents, installment.id))
           : allocateFeeDetails(assignment, balances, amountCents);
+        const details = [...feeDetails];
+        if (lateFeeCents > 0) {
+          const lateHead = await ensureLateFeeHead(tx, req.auth.schoolId, req.auth.id);
+          details.push({ feeHeadId: lateHead.id, feeHeadNameSnapshot: "LATE FEES", installmentId: null, amount: fromCents(lateFeeCents) });
+        }
         const successMode = input.paymentMode === "CASH" || input.paymentMode === "ONLINE_QR_DEMO";
         const data = { ...input };
         delete data.requestKey; delete data.installmentCount; delete data.paymentMode;
@@ -306,7 +326,8 @@ export function registerFeeCollectionRoutes(app, prisma) {
             studentId: assignment.studentId,
             receiptNumber: receiptNumber(),
             requestKey: input.requestKey,
-            amount: fromCents(amountCents),
+            amount: fromCents(amountCents + lateFeeCents),
+            lateFeeAmount: fromCents(lateFeeCents),
             paymentMode: input.paymentMode,
             status: successMode ? "SUCCESS" : "PENDING",
             paymentData: data,

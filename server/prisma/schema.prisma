@@ -1,6 +1,6 @@
 generator client {
   provider = "prisma-client-js"
-  output   = "../node_modules/.prisma/powerstudent-client-phase5-collection"
+  output   = "../node_modules/.prisma/powerstudent-client-phase7-fee-reminders"
 }
 
 datasource db {
@@ -39,6 +39,10 @@ enum FeeReceiptStatus {
   PENDING
   SUCCESS
   FAILED
+}
+
+enum FeeReminderStatus {
+  DEMO_SENT
 }
 
 enum FeePaymentMode {
@@ -100,9 +104,11 @@ model School {
   interviewSlots    InterviewSlot[]
   portalUsers       PortalUser[]
   feeHeads          FeeHead[]
+  lateFeeSetups     LateFeeSetup[]
   feeStructures     FeeStructure[]
   feeAssignments    StudentFeeAssignment[]
   feeReceipts       FeeReceipt[]
+  feeReminders      FeeReminder[]
   classYearMappings AcademicYearClass[]
 
   @@index([isActive])
@@ -127,6 +133,8 @@ model AcademicYear {
   interviewSlots    InterviewSlot[]
   feeStructures     FeeStructure[]
   feeAssignments    StudentFeeAssignment[]
+  lateFeeSetups     LateFeeSetup[]
+  feeReminders      FeeReminder[]
   classYearMappings AcademicYearClass[]
 
   @@unique([schoolId, name])
@@ -151,6 +159,8 @@ model SchoolClass {
   interviewSlots    InterviewSlot[]
   feeStructures     FeeStructure[]
   feeAssignments    StudentFeeAssignment[]
+  lateFeeSetups     LateFeeSetup[]
+  feeReminders      FeeReminder[]
   yearMappings      AcademicYearClass[]
 
   @@unique([schoolId, name])
@@ -222,11 +232,14 @@ model PortalUser {
   snapshots             Snapshot[]
   feeHeadsCreated       FeeHead[]              @relation("FeeHeadCreatedBy")
   feeHeadsUpdated       FeeHead[]              @relation("FeeHeadUpdatedBy")
+  lateFeeSetupsCreated  LateFeeSetup[]         @relation("LateFeeSetupCreatedBy")
+  lateFeeSetupsUpdated  LateFeeSetup[]         @relation("LateFeeSetupUpdatedBy")
   feeStructuresCreated  FeeStructure[]         @relation("FeeStructureCreatedBy")
   feeStructuresUpdated  FeeStructure[]         @relation("FeeStructureUpdatedBy")
   feeAssignmentsCreated StudentFeeAssignment[] @relation("FeeAssignmentCreatedBy")
   feeReceiptsCreated    FeeReceipt[]           @relation("FeeReceiptCreatedBy")
   feeReceiptsResolved   FeeReceipt[]           @relation("FeeReceiptResolvedBy")
+  feeRemindersSent      FeeReminder[]
 
   @@index([schoolId, role])
   @@map("PresenterUser")
@@ -275,6 +288,30 @@ model FeeHead {
   @@index([createdById])
   @@index([updatedById])
   @@map("FeeHead")
+}
+
+model LateFeeSetup {
+  id             String       @id @default(cuid()) @db.VarChar(30)
+  schoolId       String       @db.VarChar(30)
+  academicYearId String       @db.VarChar(30)
+  classId        String       @db.VarChar(30)
+  amount         Decimal      @db.Decimal(12, 2)
+  applicableFrom DateTime     @db.Date
+  isActive       Boolean      @default(true)
+  activeKey      String?      @db.VarChar(6)
+  createdById    String       @db.VarChar(30)
+  createdAt      DateTime     @default(now())
+  updatedById    String?      @db.VarChar(30)
+  updatedAt      DateTime     @updatedAt
+  school         School       @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  schoolClass    SchoolClass  @relation(fields: [classId], references: [id], onDelete: Restrict)
+  createdBy      PortalUser   @relation("LateFeeSetupCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy      PortalUser?  @relation("LateFeeSetupUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@unique([schoolId, academicYearId, classId, activeKey])
+  @@index([schoolId, academicYearId, classId, isActive])
+  @@map("LateFeeSetup")
 }
 
 model FeeStructure {
@@ -629,6 +666,7 @@ model Student {
   enrolments     Enrolment[]
   feeAssignments StudentFeeAssignment[]
   feeReceipts    FeeReceipt[]
+  feeReminders   FeeReminder[]
 
   @@unique([schoolId, admissionNo])
   @@unique([schoolId, id])
@@ -657,6 +695,7 @@ model StudentFeeAssignment {
   createdBy            PortalUser              @relation("FeeAssignmentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   installments         StudentFeeInstallment[]
   feeReceipts          FeeReceipt[]
+  feeReminders         FeeReminder[]
 
   @@index([schoolId, academicYearId, classId])
   @@index([studentId])
@@ -690,6 +729,7 @@ model FeeReceipt {
   receiptNumber String               @db.VarChar(80)
   requestKey    String               @unique @db.VarChar(100)
   amount        Decimal              @db.Decimal(12, 2)
+  lateFeeAmount Decimal              @default(0) @db.Decimal(12, 2)
   paymentMode   FeePaymentMode
   status        FeeReceiptStatus     @default(PENDING)
   paymentData   Json
@@ -727,6 +767,32 @@ model FeeReceiptDetail {
   @@index([feeHeadId])
   @@index([installmentId])
   @@map("fees_receipt_details")
+}
+
+model FeeReminder {
+  id              String             @id @default(cuid()) @db.VarChar(30)
+  schoolId        String             @db.VarChar(30)
+  studentId       String             @db.VarChar(30)
+  assignmentId    String             @db.VarChar(30)
+  academicYearId  String             @db.VarChar(30)
+  classId         String             @db.VarChar(30)
+  pendingAmount   Decimal            @db.Decimal(12, 2)
+  message         String             @db.Text
+  status          FeeReminderStatus  @default(DEMO_SENT)
+  requestKey      String             @unique @db.VarChar(100)
+  createdById     String             @db.VarChar(30)
+  createdAt       DateTime           @default(now())
+  school          School             @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  student         Student            @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  assignment      StudentFeeAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+  academicYear    AcademicYear       @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  schoolClass     SchoolClass        @relation(fields: [classId], references: [id], onDelete: Restrict)
+  createdBy       PortalUser         @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([schoolId, academicYearId, classId, createdAt])
+  @@index([schoolId, studentId, createdAt])
+  @@index([assignmentId, createdAt])
+  @@map("FeeReminder")
 }
 
 model StudentGuardian {

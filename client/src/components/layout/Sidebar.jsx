@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import {
   Award,
   BarChart3,
+  BellRing,
   BookOpen,
   Building2,
   Calendar,
@@ -15,6 +16,7 @@ import {
   LayoutDashboard,
   LogOut,
   MessageSquare,
+  ReceiptText,
   Settings,
   SlidersHorizontal,
   UserCheck,
@@ -29,9 +31,11 @@ import { BrandLogo } from "../BrandLogo.jsx";
 const ICON_MAP = {
   Award,
   BarChart3,
+  BellRing,
   LayoutDashboard,
   Users,
   WalletCards,
+  ReceiptText,
   ClipboardCheck,
   ClipboardList,
   CircleDollarSign,

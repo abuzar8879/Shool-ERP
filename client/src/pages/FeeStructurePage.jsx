@@ -52,7 +52,7 @@ export default function FeeStructurePage({ years: sourceYears = [], classes: sou
           page += 1;
         }
         if (!alive) return;
-        setFeeHeads(allHeads);
+        setFeeHeads(allHeads.filter((head) => head.code?.toUpperCase() !== "LATE" && head.name?.toUpperCase() !== "LATE FEES"));
       } catch (error) {
         if (alive) { setToastTone("error"); setToast(error.message); }
       } finally { if (alive) setLoadingFeeHeads(false); }
