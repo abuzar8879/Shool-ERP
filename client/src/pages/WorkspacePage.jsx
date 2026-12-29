@@ -620,46 +620,18 @@ export default function WorkspacePage({
       onLogout={logout}
     >
       <div key={section}>
-        {!["applications", "assessments", "merit-list", "students", "attendance", "certificates", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "dashboard", "schools", "academic-years", "enquiries", "settings", "fee-heads", "fee-structures", "fee-collection"].includes(section) && (
+        {["classes", "parent-access"].includes(section) && (
           <div className="page-heading" style={{ marginBottom: 22 }}>
             <div>
               <h1>
-                {section === "settings"
-                  ? "Admission settings"
-                  : section === "classes"
-                  ? "Classes & sections"
-                  : section === "academic-years"
-                  ? "Academic years"
-                  : section === "schools"
-                  ? "School profile"
-                  : section === "dashboard"
-                  ? "Admission dashboard"
-                  : section === "enquiries"
-                  ? "Enquiries & follow-ups"
-                  : "Parent accounts"}
+                {section === "classes" ? "Classes & sections" : "Parent accounts"}
               </h1>
               <p>
-                {section === "settings"
-                  ? "Configure the school-specific application form, assessment steps and admission fee."
-                  : section === "classes"
+                {section === "classes"
                   ? "Configure classes, sections, and seat capacities in one place."
-                  : section === "academic-years"
-                  ? "Manage academic years for your school."
-                  : section === "schools"
-                  ? "Manage your school profile and configuration."
-                  : section === "dashboard"
-                  ? "Live queue counts, seat capacity and monthly activity for the selected school."
-                  : section === "enquiries"
-                  ? "Capture desk enquiries, schedule follow-ups and convert interested leads."
                   : "Provision or link parent portal logins and reset passwords."}
               </p>
             </div>
-            {["schools", "settings"].includes(section) && (
-              <div className="heading-chip">
-                <span className="chip-sparkle"><Sparkles size={15} /></span>
-                <span><strong>Setup progress</strong><small>{schools.length} schools · {schools.reduce((n, s) => n + s.years.length, 0)} academic years</small></span>
-              </div>
-            )}
           </div>
         )}
 
