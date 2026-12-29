@@ -851,7 +851,10 @@ export default function WorkspacePage({
             </Suspense>
           ) : certificateSubpage === "design-editor" ? (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>
-              <CertificateDesignEditorPage />
+              <CertificateDesignEditorPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+              />
             </Suspense>
           ) : certificateSubpage === "documents" ? (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>

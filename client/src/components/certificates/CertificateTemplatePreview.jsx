@@ -6,6 +6,7 @@ import {
   getTemplateDimensions,
   renderTemplateBodyWithSample,
 } from "../../data/certificateTemplateStore.js";
+import CertificateDesignRenderer from "./CertificateDesignRenderer.jsx";
 
 /**
  * Shared live certificate template renderer used for:
@@ -43,6 +44,18 @@ export default function CertificateTemplatePreview({
     school_code: schoolCode,
     udise_code: udiseCode,
   };
+
+  if (template?.design?.elements && Array.isArray(template.design.elements)) {
+    return (
+      <CertificateDesignRenderer
+        design={template.design}
+        data={{ ...SAMPLE_PREVIEW_DATA, ...overrides }}
+        zoom={scale}
+        mode="preview"
+        showSampleWatermark={showSampleWatermark}
+      />
+    );
+  }
 
   const heading =
     CERTIFICATE_TYPE_HEADINGS[template?.certificateType] ||
