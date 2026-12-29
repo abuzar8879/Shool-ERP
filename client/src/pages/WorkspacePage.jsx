@@ -834,7 +834,12 @@ export default function WorkspacePage({
             </Suspense>
           ) : certificateSubpage === "character" ? (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>
-              <CharacterCertificatePage />
+              <CharacterCertificatePage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                user={presenter}
+              />
             </Suspense>
           ) : certificateSubpage === "templates" ? (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>

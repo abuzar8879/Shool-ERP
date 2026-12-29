@@ -172,7 +172,7 @@
     - `[x]` Bonafide Certificate (`/workspace/certificates/bonafide`)
     - `[x]` Leaving Certificate (`/workspace/certificates/leaving`) — completed (frontend-only with shared `certificateStore.js`, live A4 preview, Promotion & Transfer integration, duplicate guard, snapshot persistence, print & PDF; backend integration pending)
     - `[x]` Transfer Certificate (`/workspace/certificates/transfer`) — completed (frontend-only reusing `certificateStore.js`, transfer history & live attendance integration, live A4 preview, duplicate guard per transfer event, print & PDF; backend integration pending)
-    - `[x]` Character Certificate (`/workspace/certificates/character`)
+    - `[x]` Character Certificate (`/workspace/certificates/character`) — completed (frontend-only reusing `certificateStore.js`, explicit Character/Conduct selection, editable template with placeholder validation, live A4 preview, reissuance preserving history, print & PDF; backend integration pending)
     - `[x]` Template Formats (`/workspace/certificates/templates`)
     - `[x]` Design Editor (`/workspace/certificates/design-editor`)
     - `[x]` Document Repository (`/workspace/certificates/documents`)
