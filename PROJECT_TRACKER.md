@@ -181,7 +181,7 @@
   - Nested submenus added under `ACADEMICS`: **`Timetable & Substitution`** (`Create Timetable`, `Class Timetable`, `Teacher Timetable`, `Substitution Management`) and **`Assignments & Quizzes`** (`Assignments`, `Quizzes`, `Submissions & Evaluation`).
   - Created 15 heading-only dedicated pages under `client/src/pages/academics/`:
     - `[ ]` Subject Management (`/workspace/academics/subjects`)
-    - `[ ]` Subject Teacher Allocation (`/workspace/academics/teacher-allocation`)
+    - `[x]` Subject Teacher Allocation (`/workspace/academics/teacher-allocation`) — completed (frontend-only with shared `teacherStore.js` [demo], `subjectManagementStore.js`, & `subjectTeacherAllocationStore.js`, 4 clickable summary cards, multi-section assignment + workload card, edit/reassign/remove preserving history, unassigned subjects panel, integrated with `demoTimetableStore.js` / Period-wise Attendance; Subject Management UI & backend Staff/Allocation APIs pending)
     - `[ ]` Create Timetable (`/workspace/academics/timetable/create`)
     - `[ ]` Class Timetable (`/workspace/academics/timetable/class`)
     - `[ ]` Teacher Timetable (`/workspace/academics/timetable/teacher`)

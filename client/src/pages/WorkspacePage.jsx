@@ -915,7 +915,13 @@ export default function WorkspacePage({
           )
         ) : section === "academics" ? (
           academicSubpage === "teacher-allocation" ? (
-            <Suspense fallback={<LoadingSkeleton rows={2} />}><SubjectTeacherAllocationPage /></Suspense>
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <SubjectTeacherAllocationPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+              />
+            </Suspense>
           ) : academicSubpage === "timetable" ? (
             academicSubId === "class" ? (
               <Suspense fallback={<LoadingSkeleton rows={2} />}><ClassTimetablePage /></Suspense>

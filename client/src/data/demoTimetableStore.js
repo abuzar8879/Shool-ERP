@@ -3,6 +3,8 @@
  * Prepared for future replacement by the Timetable module.
  */
 
+import { getTeacherBySubject } from "./subjectTeacherAllocationStore.js";
+
 const PERIOD_TIMINGS = [
   { periodNo: 1, periodId: "P1", label: "Period 1", startTime: "09:00 AM", endTime: "09:45 AM" },
   { periodNo: 2, periodId: "P2", label: "Period 2", startTime: "09:45 AM", endTime: "10:30 AM" },
@@ -43,11 +45,13 @@ export function getAllSubjects() {
   return SUBJECT_POOL.map((s) => ({ ...s }));
 }
 
-export function getPeriodsForSchedule({ className = "Class 1", section = "A", date = "" }) {
+export function getPeriodsForSchedule({ className = "Class 1", section = "A", date = "", scope = {} }) {
   const day = getDayNameFromDate(date);
   const offset = stableHash(`${className}-${section}-${day}`);
   return PERIOD_TIMINGS.map((slot, idx) => {
     const sub = SUBJECT_POOL[(idx + offset) % SUBJECT_POOL.length];
+    const allocated = getTeacherBySubject(className, section, sub.id, scope)
+      || getTeacherBySubject(className, section, sub.name, scope);
     return {
       className,
       section,
@@ -59,13 +63,13 @@ export function getPeriodsForSchedule({ className = "Class 1", section = "A", da
       endTime: slot.endTime,
       subjectId: sub.id,
       subject: sub.name,
-      teacherId: sub.teacherId,
-      teacherName: sub.teacherName,
+      teacherId: allocated ? allocated.id : sub.teacherId,
+      teacherName: allocated ? allocated.name : sub.teacherName,
     };
   });
 }
 
-export function getTimetableEntry({ className, section, date, periodId }) {
-  const list = getPeriodsForSchedule({ className, section, date });
+export function getTimetableEntry({ className, section, date, periodId, scope = {} }) {
+  const list = getPeriodsForSchedule({ className, section, date, scope });
   return list.find((item) => item.periodId === periodId) || null;
 }
