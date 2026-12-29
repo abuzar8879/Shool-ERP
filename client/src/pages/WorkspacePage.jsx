@@ -859,7 +859,13 @@ export default function WorkspacePage({
             </Suspense>
           ) : (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>
-              <BonafideCertificatePage />
+              <BonafideCertificatePage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+              />
             </Suspense>
           )
         ) : section === "add-student" ? (

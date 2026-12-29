@@ -50,7 +50,43 @@ export function previewNextCertificateNo(type = "LEAVING", yearName = "") {
   const prefix = TYPE_PREFIX[type] || "CERT";
   const year = String(yearName || new Date().getFullYear()).slice(0, 4);
   const next = (Number(state.seqByType[type]) || 0) + 1;
-  return `${prefix}-${year}-${String(next).padStart(3, "0")}`;
+  const pad = type === "BONAFIDE" ? 4 : 3;
+  return `${prefix}-${year}-${String(next).padStart(pad, "0")}`;
+}
+
+/**
+ * Reusable placeholder replacement helper for Certificate & Documents
+ * and the future Certificate Design Editor.
+ * Supports double-curly {{token}} placeholders.
+ */
+export function renderCertificateTemplate(template, data = {}) {
+  const source = String(template || "");
+  const rendered = source.replace(/\{\{\s*([a-z0-9_]+)\s*\}\}/gi, (match, rawKey) => {
+    const key = String(rawKey).toLowerCase();
+    if (!Object.prototype.hasOwnProperty.call(data, key)) return match;
+    const val = data[key];
+    return val === null || val === undefined ? "" : String(val).trim();
+  });
+  const unresolvedMatches = rendered.match(/\{\{\s*[a-z0-9_]+\s*\}\}/gi) || [];
+  return {
+    rendered: rendered.replace(/\n{3,}/g, "\n\n").trim(),
+    unresolved: [...new Set(unresolvedMatches)],
+  };
+}
+
+export function findDuplicateBonafide({ studentId, academicYearId, purpose, issueDate, branchId }) {
+  const normPurpose = String(purpose || "").trim().toLowerCase();
+  return (
+    state.records.find(
+      (r) =>
+        r.certificateType === "BONAFIDE" &&
+        String(r.studentId) === String(studentId) &&
+        (!branchId || !r.branchId || r.branchId === branchId) &&
+        (!academicYearId || !r.academicYearId || r.academicYearId === academicYearId) &&
+        String(r.purpose || r.snapshot?.purpose || "").trim().toLowerCase() === normPurpose &&
+        String(r.issueDate || "") === String(issueDate || "")
+    ) || null
+  );
 }
 
 export function getCertificates(scope = {}, type = "") {
@@ -80,9 +116,13 @@ export function generateCertificate({
   type = "LEAVING",
   scope = {},
   studentId,
+  studentName = "",
+  classSection = "",
   admissionNo,
   templateId = "standard-a4",
   issueDate,
+  purpose = "",
+  signatory = "",
   generatedBy = "School Admin",
   yearName = "",
   transferRecordId = "",
@@ -99,6 +139,18 @@ export function generateCertificate({
   if (existing && (type === "LEAVING" || type === "TRANSFER")) {
     throw new Error(`${type === "TRANSFER" ? "Transfer" : "Leaving"} Certificate ${existing.certificateNo} already exists for this student.`);
   }
+  if (type === "BONAFIDE" && purpose) {
+    const dup = findDuplicateBonafide({
+      studentId,
+      academicYearId: scope.academicYearId,
+      purpose,
+      issueDate: issueDate || new Date().toISOString().slice(0, 10),
+      branchId: scope.branchId,
+    });
+    if (dup) {
+      throw new Error(`Bonafide Certificate ${dup.certificateNo} has already been issued for "${purpose}" on this date.`);
+    }
+  }
 
   const nextSeq = (Number(state.seqByType[type]) || 0) + 1;
   const certNo = previewNextCertificateNo(type, yearName);
@@ -110,14 +162,19 @@ export function generateCertificate({
     branchId: String(scope.branchId || "main-campus"),
     academicYearId: String(scope.academicYearId || "ay-2026-27"),
     studentId: String(studentId),
+    studentName: String(studentName || snapshot?.studentName || ""),
+    classSection: String(classSection || snapshot?.classSection || ""),
     admissionNo: String(admissionNo || ""),
     transferRecordId: String(transferRecordId || ""),
     templateId,
+    purpose: String(purpose || snapshot?.purpose || ""),
     issueDate: issueDate || new Date().toISOString().slice(0, 10),
+    signatory: String(signatory || snapshot?.signatory || ""),
     transferDate: String(transferDate || ""),
     destinationSchool: String(destinationSchool || ""),
     generatedBy,
     generatedAt: new Date().toISOString(),
+    status: "Issued",
     snapshot: JSON.parse(JSON.stringify({ ...snapshot, certificateNo: certNo })),
   };
 
