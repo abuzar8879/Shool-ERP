@@ -193,7 +193,7 @@
     - `[ ]` Assignments (`/workspace/academics/assignments`)
     - `[ ]` Quizzes (`/workspace/academics/quizzes`)
     - `[ ]` Submissions & Evaluation (`/workspace/academics/submissions`)
-    - `[ ]` Academic Calendar (`/workspace/academics/calendar`)
+    - `[x]` Academic Calendar (`/workspace/academics/calendar`) — completed (frontend-only with shared `academicCalendarStore.js`, Monthly & Yearly views, List view, Add/Edit/Remove events, Weekly Holiday & Saturday policy settings, Excel export, Print, and Daily Attendance holiday/special-working-day/half-day integration; Period-wise/RFID/Notifications/Leave/Reports/Analysis deeper hooks & backend API pending)
     - `[ ]` Reports (`/workspace/academics/reports`)
   - No push/deploy.
   - No push/deploy.
