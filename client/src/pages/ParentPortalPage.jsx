@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { BrandLogo } from "../components/BrandLogo.jsx";
 import ParentAssignmentsSection from "../components/portal/ParentAssignmentsSection.jsx";
+import ParentQuizzesSection from "../components/portal/ParentQuizzesSection.jsx";
 import {
   Button,
   FormField,
@@ -480,6 +481,7 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
         { id: "receipts", label: "Fee Receipts", Icon: Receipt },
         { id: "leave", label: "Leave Management", Icon: Calendar },
         { id: "assignments", label: "Assignments", Icon: BookOpen },
+        { id: "quizzes", label: "Quizzes", Icon: CheckCircle2 },
       ],
     },
   ];
@@ -1547,6 +1549,10 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
 
           {activeTab === "assignments" && (
             <ParentAssignmentsSection onToast={showToast} />
+          )}
+
+          {activeTab === "quizzes" && (
+            <ParentQuizzesSection onToast={showToast} />
           )}
         </main>
       </div>
