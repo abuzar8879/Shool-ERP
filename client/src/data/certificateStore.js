@@ -212,3 +212,63 @@ export function dateToWords(isoDate) {
   }
   return `${day} ${month} ${yearWord}`.trim();
 }
+
+export function reissueCertificate({
+  originalId,
+  reissueDate = "",
+  reason = "",
+  generatedBy = "School Admin",
+}) {
+  const orig = state.records.find((r) => r.id === originalId);
+  if (!orig) throw new Error("Original certificate record not found.");
+  const cleanReason = String(reason || "").trim();
+  if (!cleanReason) throw new Error("Reissue reason is required.");
+
+  const type = orig.certificateType || "BONAFIDE";
+  const nextSeq = (Number(state.seqByType[type]) || 0) + 1;
+  const yearName = orig.snapshot?.academicYear || new Date().getFullYear();
+  const certNo = previewNextCertificateNo(type, yearName);
+  const finalDate = reissueDate || new Date().toISOString().slice(0, 10);
+
+  const clonedSnapshot = JSON.parse(
+    JSON.stringify({
+      ...(orig.snapshot || {}),
+      certificateNo: certNo,
+      issueDate: finalDate,
+    })
+  );
+
+  const record = {
+    id: `cert-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    certificateType: type,
+    certificateNo: certNo,
+    schoolId: orig.schoolId,
+    branchId: orig.branchId,
+    academicYearId: orig.academicYearId,
+    studentId: orig.studentId,
+    studentName: orig.studentName || orig.snapshot?.studentName || "",
+    classSection: orig.classSection || orig.snapshot?.classSection || "",
+    admissionNo: orig.admissionNo || "",
+    transferRecordId: orig.transferRecordId || "",
+    templateId: orig.templateId,
+    purpose: orig.purpose || orig.snapshot?.purpose || "",
+    issueDate: finalDate,
+    signatory: orig.signatory || orig.snapshot?.signatoryName || "",
+    generatedBy,
+    generatedAt: new Date().toISOString(),
+    status: "Reissued",
+    isReissue: true,
+    reissuedFromId: orig.id,
+    reissuedFromNo: orig.certificateNo,
+    reissueReason: cleanReason,
+    snapshot: clonedSnapshot,
+  };
+
+  state = {
+    seqByType: { ...state.seqByType, [type]: nextSeq },
+    records: [record, ...state.records],
+  };
+  persist();
+  notify();
+  return record;
+}
