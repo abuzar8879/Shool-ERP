@@ -274,24 +274,39 @@ export function getTimetableHistory(className, sectionName, scope = {}) {
 
 export function getTeacherTimetable(teacherId, scope = {}) {
   const results = [];
+  // Keep ONLY the single latest Published version per (className, sectionName)
+  // so historical published revisions never stack or create false conflicts.
+  const latestByClassSec = new Map();
   state.timetables
     .filter((t) => matchesScope(t, scope) && t.status === "Published")
     .forEach((tt) => {
-      const cfg = getPeriodSettings(scope, tt.className);
-      (tt.entries || []).forEach((e) => {
-        if (String(e.teacherId) === String(teacherId)) {
-          const p = cfg.periods.find((item) => item.id === e.periodId);
-          results.push({
-            ...e,
-            className: tt.className,
-            sectionName: tt.sectionName,
-            startTime: p?.startTime || "",
-            endTime: p?.endTime || "",
-            periodName: p?.name || e.periodId,
-          });
-        }
-      });
+      const key = `${tt.className}::${tt.sectionName}`;
+      const prev = latestByClassSec.get(key);
+      if (
+        !prev ||
+        (tt.version || 1) > (prev.version || 1) ||
+        String(tt.publishedAt || tt.updatedAt || "") > String(prev.publishedAt || prev.updatedAt || "")
+      ) {
+        latestByClassSec.set(key, tt);
+      }
     });
+
+  latestByClassSec.forEach((tt) => {
+    const cfg = getPeriodSettings(scope, tt.className);
+    (tt.entries || []).forEach((e) => {
+      if (String(e.teacherId) === String(teacherId)) {
+        const p = cfg.periods.find((item) => item.id === e.periodId);
+        results.push({
+          ...e,
+          className: tt.className,
+          sectionName: tt.sectionName,
+          startTime: p?.startTime || "",
+          endTime: p?.endTime || "",
+          periodName: p?.name || e.periodId,
+        });
+      }
+    });
+  });
   return results;
 }
 
