@@ -170,7 +170,7 @@
   - Added collapsible sidebar group **`CERTIFICATE & DOCUMENTS`** (`navigation.js`, `Sidebar.jsx`, `WorkspacePage.jsx`) with expandable **`Certificate Templates`** submenu (`Template Formats`, `Design Editor`).
   - Created 8 heading-only dedicated pages under `client/src/pages/certificates/`:
     - `[x]` Bonafide Certificate (`/workspace/certificates/bonafide`)
-    - `[x]` Leaving Certificate (`/workspace/certificates/leaving`)
+    - `[x]` Leaving Certificate (`/workspace/certificates/leaving`) — completed (frontend-only with shared `certificateStore.js`, live A4 preview, Promotion & Transfer integration, duplicate guard, snapshot persistence, print & PDF; backend integration pending)
     - `[x]` Transfer Certificate (`/workspace/certificates/transfer`)
     - `[x]` Character Certificate (`/workspace/certificates/character`)
     - `[x]` Template Formats (`/workspace/certificates/templates`)

@@ -816,7 +816,12 @@ export default function WorkspacePage({
             <Navigate to="/workspace/certificates/bonafide" replace />
           ) : certificateSubpage === "leaving" ? (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>
-              <LeavingCertificatePage />
+              <LeavingCertificatePage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                user={presenter}
+              />
             </Suspense>
           ) : certificateSubpage === "transfer" ? (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>
