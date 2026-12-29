@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
+  BookOpen,
   Building2,
   Calendar,
   Check,
@@ -23,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { BrandLogo } from "../components/BrandLogo.jsx";
+import ParentAssignmentsSection from "../components/portal/ParentAssignmentsSection.jsx";
 import {
   Button,
   FormField,
@@ -477,6 +479,7 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
         { id: "form", label: "Application Form", Icon: FileText },
         { id: "receipts", label: "Fee Receipts", Icon: Receipt },
         { id: "leave", label: "Leave Management", Icon: Calendar },
+        { id: "assignments", label: "Assignments", Icon: BookOpen },
       ],
     },
   ];
@@ -1540,6 +1543,10 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
               parentName={parentName}
               onToast={showToast}
             />
+          )}
+
+          {activeTab === "assignments" && (
+            <ParentAssignmentsSection onToast={showToast} />
           )}
         </main>
       </div>

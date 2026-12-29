@@ -738,10 +738,32 @@ export default function TeacherWorkDiaryPage({
 
             <div><label style={labelStyle}>Teacher Remarks (Optional)</label><Textarea rows={2} value={form.remarks || ""} onChange={(e) => setForm((p) => ({ ...p, remarks: e.target.value }))} /></div>
 
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
-              <Button variant="secondary" onClick={() => setActiveLecture(null)}>Cancel</Button>
-              <Button variant="secondary" onClick={() => handleSaveEntry(false)}><Save size={14} /> Save Draft</Button>
-              <Button variant="primary" onClick={() => handleSaveEntry(true)}><Send size={14} /> Submit Entry</Button>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+              <div>
+                {form.id && String(form.homework || "").trim() && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      const p = new URLSearchParams({
+                        fromDiary: form.id,
+                        class: form.className,
+                        section: form.sectionName,
+                        subject: form.subjectId,
+                        topic: form.actualTopic || form.plannedTopic || "",
+                        homework: form.homework || "",
+                      });
+                      navigate(`/workspace/academics/assignments?${p.toString()}`);
+                    }}
+                  >
+                    Create Assignment
+                  </Button>
+                )}
+              </div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <Button variant="secondary" onClick={() => setActiveLecture(null)}>Cancel</Button>
+                <Button variant="secondary" onClick={() => handleSaveEntry(false)}><Save size={14} /> Save Draft</Button>
+                <Button variant="primary" onClick={() => handleSaveEntry(true)}><Send size={14} /> Submit Entry</Button>
+              </div>
             </div>
           </div>
         )}

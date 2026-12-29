@@ -973,7 +973,15 @@ export default function WorkspacePage({
               />
             </Suspense>
           ) : academicSubpage === "assignments" ? (
-            <Suspense fallback={<LoadingSkeleton rows={2} />}><AssignmentsPage /></Suspense>
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <AssignmentsPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+              />
+            </Suspense>
           ) : academicSubpage === "quizzes" ? (
             <Suspense fallback={<LoadingSkeleton rows={2} />}><QuizzesPage /></Suspense>
           ) : academicSubpage === "submissions" ? (
