@@ -658,7 +658,92 @@ export default function AcademicReportsPage({
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16, paddingBottom: 28 }}>
+    <div className="ar-page" style={{ display: "flex", flexDirection: "column", gap: 16, paddingBottom: 28 }}>
+      <style>{`
+        .ar-page .ar-cards-grid {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 12px;
+        }
+        @media (max-width: 1024px) {
+          .ar-page .ar-cards-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+        }
+        @media (max-width: 640px) {
+          .ar-page .ar-cards-grid {
+            grid-template-columns: 1fr;
+          }
+        }
+        .ar-page .ar-report-card {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          padding: 14px 16px;
+          border-radius: 12px;
+          height: 100%;
+          min-width: 0;
+          cursor: pointer;
+          text-align: left;
+          transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .ar-page .ar-report-card:hover {
+          box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+        }
+        .ar-page .ar-report-card-title {
+          font-size: 13.5px;
+          font-weight: 700;
+          line-height: 1.3;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .ar-page .ar-report-card-desc {
+          font-size: 11.5px;
+          line-height: 1.35;
+          color: var(--muted);
+          margin-top: 2px;
+        }
+        .ar-page .ar-filters-wrap {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 12px;
+          align-items: flex-end;
+        }
+        .ar-page .ar-filter-field {
+          flex: 1 1 155px;
+          min-width: 145px;
+          max-width: 240px;
+        }
+        .ar-page .ar-filter-field input,
+        .ar-page .ar-filter-field select {
+          height: 38px;
+          box-sizing: border-box;
+        }
+        .ar-page .ar-filter-actions {
+          display: flex;
+          gap: 8px;
+          align-items: center;
+          margin-left: auto;
+          flex-shrink: 0;
+        }
+        .ar-page .ar-filter-actions button {
+          height: 38px;
+          white-space: nowrap;
+        }
+        @media (max-width: 768px) {
+          .ar-page .ar-filter-field {
+            max-width: none;
+            flex: 1 1 100%;
+          }
+          .ar-page .ar-filter-actions {
+            margin-left: 0;
+            width: 100%;
+            justify-content: flex-end;
+          }
+        }
+      `}</style>
+
       {/* Header */}
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
         <div>
@@ -676,8 +761,8 @@ export default function AcademicReportsPage({
         </div>
       </div>
 
-      {/* 8 Report Selection Cards (4 per row on desktop) */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
+      {/* 8 Report Selection Cards — 4 × 2 Grid */}
+      <div className="ar-cards-grid">
         {REPORT_CARDS.map((card) => {
           const Icon = card.icon;
           const active = reportId === card.id;
@@ -685,25 +770,19 @@ export default function AcademicReportsPage({
             <button
               key={card.id}
               type="button"
+              className="ar-report-card"
               onClick={() => switchReport(card.id)}
               style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 10,
-                padding: "12px 14px",
-                borderRadius: 12,
                 background: active ? "#EFF6FF" : "#fff",
                 border: active ? "1.5px solid #2563EB" : "1px solid var(--border)",
-                cursor: "pointer",
-                textAlign: "left",
               }}
             >
-              <div style={{ width: 38, height: 38, borderRadius: 10, background: active ? "#2563EB" : "#F1F5F9", color: active ? "#fff" : "#334155", display: "grid", placeItems: "center", flexShrink: 0 }}>
+              <div style={{ width: 40, height: 40, borderRadius: 10, background: active ? "#2563EB" : "#F1F5F9", color: active ? "#fff" : "#334155", display: "grid", placeItems: "center", flexShrink: 0 }}>
                 <Icon size={18} />
               </div>
-              <div>
-                <div style={{ fontSize: 13.5, fontWeight: 700, color: active ? "#1D4ED8" : "var(--heading)" }}>{card.label}</div>
-                <div style={{ fontSize: 11.5, color: "var(--muted)" }}>{card.desc}</div>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div className="ar-report-card-title" style={{ color: active ? "#1D4ED8" : "var(--heading)" }}>{card.label}</div>
+                <div className="ar-report-card-desc">{card.desc}</div>
               </div>
             </button>
           );
@@ -720,28 +799,28 @@ export default function AcademicReportsPage({
       )}
 
       {/* Common Filters */}
-      <div style={{ ...cardStyle, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 10, alignItems: "end" }}>
-        <div><label style={labelStyle}>Academic Year</label><Select value={filterYear} onChange={(e) => setFilterYear(e.target.value)}>{yearOptions.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}</Select></div>
+      <div className="ar-filters-wrap" style={cardStyle}>
+        <div className="ar-filter-field"><label style={labelStyle}>Academic Year</label><Select value={filterYear} onChange={(e) => setFilterYear(e.target.value)}>{yearOptions.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}</Select></div>
         {["timetable", "planning", "syllabus", "diary", "substitution", "assignment", "quiz"].includes(reportId) && (
-          <div><label style={labelStyle}>Class</label><Select value={filterClass} onChange={(e) => { setFilterClass(e.target.value); setFilterSection("ALL"); }}><option value="ALL">All Classes</option>{classList.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}</Select></div>
+          <div className="ar-filter-field"><label style={labelStyle}>Class</label><Select value={filterClass} onChange={(e) => { setFilterClass(e.target.value); setFilterSection("ALL"); }}><option value="ALL">All Classes</option>{classList.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}</Select></div>
         )}
         {["timetable", "planning", "syllabus", "diary", "substitution", "assignment", "quiz"].includes(reportId) && (
-          <div><label style={labelStyle}>Section</label><Select value={filterSection} onChange={(e) => setFilterSection(e.target.value)} disabled={filterClass === "ALL"}><option value="ALL">All Sections</option>{(classList.find((c) => c.name === filterClass)?.sections || []).map((s) => <option key={s.name} value={s.name}>Section {s.name}</option>)}</Select></div>
+          <div className="ar-filter-field"><label style={labelStyle}>Section</label><Select value={filterSection} onChange={(e) => setFilterSection(e.target.value)} disabled={filterClass === "ALL"}><option value="ALL">All Sections</option>{(classList.find((c) => c.name === filterClass)?.sections || []).map((s) => <option key={s.name} value={s.name}>Section {s.name}</option>)}</Select></div>
         )}
         {["planning", "syllabus", "diary", "assignment", "quiz"].includes(reportId) && (
-          <div><label style={labelStyle}>Subject</label><Select value={filterSubject} onChange={(e) => setFilterSubject(e.target.value)}><option value="ALL">All Subjects</option>{allSubjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></div>
+          <div className="ar-filter-field"><label style={labelStyle}>Subject</label><Select value={filterSubject} onChange={(e) => setFilterSubject(e.target.value)}><option value="ALL">All Subjects</option>{allSubjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></div>
         )}
         {["workload", "substitution", "planning", "syllabus", "diary", "assignment", "quiz"].includes(reportId) && (
-          <div><label style={labelStyle}>Teacher</label><Select value={filterTeacher} onChange={(e) => setFilterTeacher(e.target.value)}><option value="ALL">All Teachers</option>{allTeachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></div>
+          <div className="ar-filter-field"><label style={labelStyle}>Teacher</label><Select value={filterTeacher} onChange={(e) => setFilterTeacher(e.target.value)}><option value="ALL">All Teachers</option>{allTeachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select></div>
         )}
         {["workload", "substitution", "diary", "assignment", "quiz"].includes(reportId) && (
           <>
-            <div><label style={labelStyle}>From Date</label><Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} /></div>
-            <div><label style={labelStyle}>To Date</label><Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} /></div>
+            <div className="ar-filter-field"><label style={labelStyle}>From Date</label><Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} /></div>
+            <div className="ar-filter-field"><label style={labelStyle}>To Date</label><Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} /></div>
           </>
         )}
-        <div><label style={labelStyle}>Search</label><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter records..." /></div>
-        <div style={{ display: "flex", gap: 6 }}>
+        <div className="ar-filter-field"><label style={labelStyle}>Search</label><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter records..." /></div>
+        <div className="ar-filter-actions">
           <Button variant="secondary" onClick={() => { setFilterClass("ALL"); setFilterSection("ALL"); setFilterSubject("ALL"); setFilterTeacher("ALL"); setFilterStatus("ALL"); setFromDate(""); setToDate(""); setSearch(""); setGenerated(false); }}><RotateCcw size={13} /> Reset</Button>
           <Button variant="primary" onClick={() => { setGenerated(true); setPage(1); }}><Play size={13} /> Generate Report</Button>
         </div>
@@ -749,10 +828,24 @@ export default function AcademicReportsPage({
 
       {/* Empty prompt before clicking Generate Report */}
       {!generated ? (
-        <div style={{ ...cardStyle, padding: 40, textAlign: "center", color: "var(--muted)" }}>
-          <FileText size={30} style={{ opacity: 0.45, marginBottom: 8 }} />
-          <div style={{ fontWeight: 700, color: "var(--heading)" }}>Select filters and click Generate Report</div>
-          <div style={{ fontSize: 12.5, marginTop: 4 }}>Records are calculated live from the connected PowerStudent modules.</div>
+        <div
+          style={{
+            ...cardStyle,
+            padding: "48px 24px",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            textAlign: "center",
+            gap: 8,
+            color: "var(--muted)",
+          }}
+        >
+          <div style={{ width: 52, height: 52, borderRadius: 12, background: "#F1F5F9", color: "#64748B", display: "grid", placeItems: "center", marginBottom: 4 }}>
+            <FileText size={26} />
+          </div>
+          <div style={{ fontSize: 15, fontWeight: 700, color: "var(--heading)" }}>Select filters and click Generate Report</div>
+          <div style={{ fontSize: 13, maxWidth: 420 }}>Records are calculated live from the connected PowerStudent modules.</div>
         </div>
       ) : (
         <>
