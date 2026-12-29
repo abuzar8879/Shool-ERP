@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, Search, X } from "lucide-react";
 
 /**
  * Reusable single-input searchable dropdown component.
- * Supports keyboard navigation (ArrowUp/ArrowDown/Enter/Escape), outside click close,
- * auto upward flip when space below is tight, custom option rendering, and clear button.
+ * Renders the dropdown list in a fixed document.body portal so it is NEVER
+ * clipped by parent containers with overflow: auto / hidden (tables, cards, modals).
  */
 export function SearchableSelect({
   options = [],
@@ -25,18 +26,18 @@ export function SearchableSelect({
 }) {
   const wrapperRef = useRef(null);
   const inputRef = useRef(null);
+  const menuRef = useRef(null);
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [highlightIndex, setHighlightIndex] = useState(0);
-  const [openUpward, setOpenUpward] = useState(false);
+  const [coords, setCoords] = useState({ top: 0, left: 0, width: 240, maxHeight: 240 });
 
   const selectedOption = useMemo(
     () => options.find((opt) => String(getOptionValue(opt)) === String(value)) || null,
     [options, value, getOptionValue]
   );
 
-  // Sync display text when closed
   const displayValue = open ? query : selectedOption ? String(getOptionLabel(selectedOption)) : "";
 
   const filtered = useMemo(() => {
@@ -45,40 +46,54 @@ export function SearchableSelect({
     return options.filter((opt) => String(getOptionSearchText(opt) || "").toLowerCase().includes(q));
   }, [options, query, getOptionSearchText]);
 
+  const updateCoords = () => {
+    if (!wrapperRef.current) return;
+    const rect = wrapperRef.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+    const flip = spaceBelow < 220 && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(120, Math.min(240, flip ? spaceAbove : spaceBelow));
+    setCoords({
+      left: rect.left,
+      width: rect.width,
+      top: flip ? undefined : rect.bottom + 4,
+      bottom: flip ? window.innerHeight - rect.top + 4 : undefined,
+      maxHeight,
+    });
+  };
+
   useEffect(() => {
     setHighlightIndex(0);
   }, [query, open]);
 
   useEffect(() => {
     if (!open) return;
+    updateCoords();
     const handleOutside = (e) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(e.target)) {
-        setOpen(false);
-        setQuery("");
-      }
+      if (wrapperRef.current?.contains(e.target) || menuRef.current?.contains(e.target)) return;
+      setOpen(false);
+      setQuery("");
     };
+    const handleReposition = () => updateCoords();
     document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
+    window.addEventListener("resize", handleReposition);
+    window.addEventListener("scroll", handleReposition, true);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      window.removeEventListener("resize", handleReposition);
+      window.removeEventListener("scroll", handleReposition, true);
+    };
   }, [open]);
-
-  const computeDirection = () => {
-    if (!wrapperRef.current) return;
-    const rect = wrapperRef.current.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const spaceAbove = rect.top;
-    setOpenUpward(spaceBelow < 260 && spaceAbove > spaceBelow);
-  };
 
   const openMenu = () => {
     if (disabled) return;
-    computeDirection();
+    updateCoords();
     setOpen(true);
     setQuery("");
   };
 
   const selectItem = (opt) => {
-    const nextVal = getOptionValue(opt);
-    onChange?.(nextVal, opt);
+    onChange?.(getOptionValue(opt), opt);
     setOpen(false);
     setQuery("");
   };
@@ -145,7 +160,7 @@ export function SearchableSelect({
           }}
           onChange={(e) => {
             if (!open) {
-              computeDirection();
+              updateCoords();
               setOpen(true);
             }
             setQuery(e.target.value);
@@ -205,73 +220,77 @@ export function SearchableSelect({
         </div>
       </div>
 
-      {open && !disabled && (
-        <div
-          role="listbox"
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            [openUpward ? "bottom" : "top"]: "calc(100% + 4px)",
-            background: "#fff",
-            border: "1px solid #cbd5e1",
-            borderRadius: 10,
-            boxShadow: "0 12px 28px rgba(15,23,42,0.14)",
-            maxHeight: 240,
-            overflowY: "auto",
-            overflowX: "hidden",
-            zIndex: 80,
-          }}
-        >
-          {loading ? (
-            <div style={{ padding: 14, textAlign: "center", fontSize: 13, color: "#64748b" }}>
-              Loading options...
-            </div>
-          ) : filtered.length === 0 ? (
-            <div style={{ padding: 14, textAlign: "center", fontSize: 13, color: "#64748b" }}>
-              {emptyMessage}
-            </div>
-          ) : (
-            filtered.map((opt, idx) => {
-              const optVal = getOptionValue(opt);
-              const isSelected = String(optVal) === String(value);
-              const isHighlighted = idx === highlightIndex;
-              return (
-                <button
-                  key={String(optVal)}
-                  type="button"
-                  role="option"
-                  aria-selected={isSelected}
-                  onMouseEnter={() => setHighlightIndex(idx)}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    selectItem(opt);
-                  }}
-                  style={{
-                    width: "100%",
-                    textAlign: "left",
-                    border: "none",
-                    borderBottom: "1px solid #f1f5f9",
-                    padding: "9px 12px",
-                    background: isSelected ? "#dbeafe" : isHighlighted ? "#eff6ff" : "#fff",
-                    color: "#0f172a",
-                    cursor: "pointer",
-                    display: "block",
-                  }}
-                >
-                  {renderOption ? (
-                    renderOption(opt, { isSelected, isHighlighted })
-                  ) : (
-                    <span style={{ fontSize: 13.5, fontWeight: isSelected ? 600 : 500 }}>
-                      {getOptionLabel(opt)}
-                    </span>
-                  )}
-                </button>
-              );
-            })
-          )}
-        </div>
-      )}
+      {open && !disabled && typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="listbox"
+            style={{
+              position: "fixed",
+              left: coords.left,
+              width: coords.width,
+              top: coords.top,
+              bottom: coords.bottom,
+              background: "#fff",
+              border: "1px solid #cbd5e1",
+              borderRadius: 10,
+              boxShadow: "0 14px 32px rgba(15,23,42,0.18)",
+              maxHeight: coords.maxHeight,
+              overflowY: "auto",
+              overflowX: "hidden",
+              zIndex: 9999,
+            }}
+          >
+            {loading ? (
+              <div style={{ padding: 14, textAlign: "center", fontSize: 13, color: "#64748b" }}>
+                Loading options...
+              </div>
+            ) : filtered.length === 0 ? (
+              <div style={{ padding: 14, textAlign: "center", fontSize: 13, color: "#64748b" }}>
+                {emptyMessage}
+              </div>
+            ) : (
+              filtered.map((opt, idx) => {
+                const optVal = getOptionValue(opt);
+                const isSelected = String(optVal) === String(value);
+                const isHighlighted = idx === highlightIndex;
+                return (
+                  <button
+                    key={String(optVal)}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onMouseEnter={() => setHighlightIndex(idx)}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      selectItem(opt);
+                    }}
+                    style={{
+                      width: "100%",
+                      textAlign: "left",
+                      border: "none",
+                      borderBottom: "1px solid #f1f5f9",
+                      padding: "9px 12px",
+                      background: isSelected ? "#dbeafe" : isHighlighted ? "#eff6ff" : "#fff",
+                      color: "#0f172a",
+                      cursor: "pointer",
+                      display: "block",
+                    }}
+                  >
+                    {renderOption ? (
+                      renderOption(opt, { isSelected, isHighlighted })
+                    ) : (
+                      <span style={{ fontSize: 13.5, fontWeight: isSelected ? 600 : 500 }}>
+                        {getOptionLabel(opt)}
+                      </span>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
