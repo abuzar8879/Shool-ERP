@@ -15,12 +15,18 @@ import {
   ClipboardList,
   CircleDollarSign,
   Clock,
+  FileBadge,
   FileBarChart,
+  FileCheck,
+  FileOutput,
   FilePlus2,
   FileSpreadsheet,
+  FolderOpen,
+  History,
   IdCard,
   Layers,
   LayoutDashboard,
+  LayoutTemplate,
   LogOut,
   MessageSquare,
   PenTool,
@@ -52,10 +58,16 @@ const ICON_MAP = {
   ClipboardList,
   CircleDollarSign,
   Clock,
+  FileBadge,
   FileBarChart,
+  FileCheck,
+  FileOutput,
   FilePlus2,
   FileSpreadsheet,
+  FolderOpen,
+  History,
   IdCard,
+  LayoutTemplate,
   MessageSquare,
   PenTool,
   Printer,
@@ -92,9 +104,9 @@ export function Sidebar({
   const [openGroups, setOpenGroups] = useState(() => {
     try {
       const saved = localStorage.getItem(OPEN_GROUPS_STORAGE_KEY);
-      return saved ? { enquiries: true, assessments: true, students: true, attendance: true, "fee-management": true, ...JSON.parse(saved) } : { enquiries: true, assessments: true, admissions: true, students: true, attendance: true, academics: true, "fee-management": true, administration: true };
+      return saved ? { enquiries: true, assessments: true, students: true, attendance: true, certificates: true, "fee-management": true, ...JSON.parse(saved) } : { enquiries: true, assessments: true, admissions: true, students: true, attendance: true, certificates: true, academics: true, "fee-management": true, administration: true };
     } catch {
-      return { enquiries: true, assessments: true, admissions: true, students: true, attendance: true, academics: true, "fee-management": true, administration: true };
+      return { enquiries: true, assessments: true, admissions: true, students: true, attendance: true, certificates: true, academics: true, "fee-management": true, administration: true };
     }
   });
 

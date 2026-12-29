@@ -166,6 +166,18 @@
     - `[x]` Leave Management (`/workspace/attendance/leave` + Parent Portal `Leave Management`) — completed (frontend-only shared `studentLeaveStore.js` synced with Daily, Period-wise & Absentee Notifications; backend & server-side permission enforcement pending)
     - `[x]` Attendance Reports (`/workspace/attendance/reports`) — completed (6 reports: Daily, Student-wise, Class & Section, Subject & Period, Absentee, Leave with Excel export & print; backend integration pending)
     - `[x]` Attendance Analysis (`/workspace/attendance/analysis`) — completed (Monthly & Yearly Recharts graphs, low-attendance filter, individual student drawer; all Student Attendance frontend pages complete, backend integration pending)
+- **2026-12-29**: **Certificate & Documents — Sidebar & Blank Page Structure** added immediately after `STUDENT ATTENDANCE` and before `ACADEMICS` (no functionality, forms, dummy data, or backend/DB changes yet):
+  - Added collapsible sidebar group **`CERTIFICATE & DOCUMENTS`** (`navigation.js`, `Sidebar.jsx`, `WorkspacePage.jsx`) with expandable **`Certificate Templates`** submenu (`Template Formats`, `Design Editor`).
+  - Created 8 heading-only dedicated pages under `client/src/pages/certificates/`:
+    - `[x]` Bonafide Certificate (`/workspace/certificates/bonafide`)
+    - `[x]` Leaving Certificate (`/workspace/certificates/leaving`)
+    - `[x]` Transfer Certificate (`/workspace/certificates/transfer`)
+    - `[x]` Character Certificate (`/workspace/certificates/character`)
+    - `[x]` Template Formats (`/workspace/certificates/templates`)
+    - `[x]` Design Editor (`/workspace/certificates/design-editor`)
+    - `[x]` Document Repository (`/workspace/certificates/documents`)
+    - `[x]` Certificate History (`/workspace/certificates/history`)
+  - No push/deploy.
   - Existing Admission Test & Interview attendance functionality and all other modules remain untouched. No push/deploy.
 - **2026-12-28**: **Student Attendance Management — Step 2 (Daily Attendance)** implemented (`/workspace/attendance/daily`, frontend-only):
   - **Shared Store (`client/src/data/studentAttendanceStore.js`)**: Scopes attendance records by `schoolId`, `branchId`, `academicYearId`, `classId`, `sectionId`, `date`, and `studentId` with `localStorage` persistence (`ps_student_attendance_v1`), pub/sub sync, duplicate prevention, and reusable helpers (`getApprovedLeaveStudentIds`, `getAllDailyAttendanceSessions`, `getAbsentStudentsForDate`) prepared for Steps 3–9.

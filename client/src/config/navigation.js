@@ -239,6 +239,70 @@ export const WORKSPACE_NAV_GROUPS = [
     ],
   },
   {
+    id: "certificates",
+    label: "CERTIFICATE & DOCUMENTS",
+    collapsible: true,
+    icon: "FileBadge",
+    items: [
+      {
+        id: "certificates/bonafide",
+        label: "Bonafide Certificate",
+        icon: "FileBadge",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "certificates/leaving",
+        label: "Leaving Certificate",
+        icon: "FileOutput",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "certificates/transfer",
+        label: "Transfer Certificate",
+        icon: "FileCheck",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "certificates/character",
+        label: "Character Certificate",
+        icon: "Award",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "certificates/templates",
+        label: "Certificate Templates",
+        icon: "LayoutTemplate",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+        children: [
+          {
+            id: "certificates/templates",
+            label: "Template Formats",
+            icon: "LayoutTemplate",
+            roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+          },
+          {
+            id: "certificates/design-editor",
+            label: "Design Editor",
+            icon: "PenTool",
+            roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+          },
+        ],
+      },
+      {
+        id: "certificates/documents",
+        label: "Document Repository",
+        icon: "FolderOpen",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "certificates/history",
+        label: "Certificate History",
+        icon: "History",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+    ],
+  },
+  {
     id: "academics",
     label: "ACADEMICS",
     collapsible: true,

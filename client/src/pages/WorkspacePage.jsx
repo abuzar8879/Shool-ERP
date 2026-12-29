@@ -51,6 +51,14 @@ const AbsenteeNotificationsPage = lazy(() => import("./attendance/AbsenteeNotifi
 const LeaveManagementPage = lazy(() => import("./attendance/LeaveManagementPage.jsx"));
 const AttendanceReportsPage = lazy(() => import("./attendance/AttendanceReportsPage.jsx"));
 const AttendanceAnalysisPage = lazy(() => import("./attendance/AttendanceAnalysisPage.jsx"));
+const BonafideCertificatePage = lazy(() => import("./certificates/BonafideCertificatePage.jsx"));
+const LeavingCertificatePage = lazy(() => import("./certificates/LeavingCertificatePage.jsx"));
+const TransferCertificatePage = lazy(() => import("./certificates/TransferCertificatePage.jsx"));
+const CharacterCertificatePage = lazy(() => import("./certificates/CharacterCertificatePage.jsx"));
+const CertificateTemplatesPage = lazy(() => import("./certificates/CertificateTemplatesPage.jsx"));
+const CertificateDesignEditorPage = lazy(() => import("./certificates/CertificateDesignEditorPage.jsx"));
+const DocumentRepositoryPage = lazy(() => import("./certificates/DocumentRepositoryPage.jsx"));
+const CertificateHistoryPage = lazy(() => import("./certificates/CertificateHistoryPage.jsx"));
 const DashboardPage = lazy(() => import("./DashboardPage.jsx"));
 const SchoolBranchesPage = lazy(() => import("./SchoolBranchesPage.jsx"));
 const AcademicYearsPage = lazy(() => import("./AcademicYearsPage.jsx"));
@@ -67,7 +75,7 @@ const FeeHeadPage = lazy(() => import("./FeeHeadPage.jsx"));
 const FeeStructurePage = lazy(() => import("./FeeStructurePage.jsx"));
 const StudentFeeCollectionPage = lazy(() => import("./StudentFeeCollectionPage.jsx"));
 
-const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "fee-collection"]);
+const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "certificates", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "fee-collection"]);
 
 function Field({ label, hint, children }) {
   return (
@@ -271,6 +279,7 @@ export default function WorkspacePage({
   const assessmentSubpage = section === "assessments" ? (routeItemId || "") : "";
   const studentSubpage = section === "students" ? (routeItemId || "") : "";
   const attendanceSubpage = section === "attendance" ? (routeItemId || "") : "";
+  const certificateSubpage = section === "certificates" ? (routeItemId || "") : "";
   const activeNavSection =
     section === "verify" || section === "edit-student"
       ? "applications"
@@ -300,13 +309,20 @@ export default function WorkspacePage({
             ? attendanceSubpage
             : "daily"
         }`
+      : section === "certificates"
+      ? `certificates/${
+          ["bonafide", "leaving", "transfer", "character", "templates", "design-editor", "documents", "history"].includes(certificateSubpage)
+            ? certificateSubpage
+            : "bonafide"
+        }`
       : section;
   const setSection = (nextSection) => {
     if (
       String(nextSection || "").startsWith("enquiries/") ||
       String(nextSection || "").startsWith("assessments/") ||
       String(nextSection || "").startsWith("students/") ||
-      String(nextSection || "").startsWith("attendance/")
+      String(nextSection || "").startsWith("attendance/") ||
+      String(nextSection || "").startsWith("certificates/")
     ) {
       navigate(`/workspace/${nextSection}`);
       return;
@@ -578,7 +594,7 @@ export default function WorkspacePage({
       onLogout={logout}
     >
       <div key={section}>
-        {!["applications", "assessments", "merit-list", "students", "attendance", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "dashboard", "schools", "academic-years", "enquiries", "settings", "fee-heads", "fee-structures", "fee-collection"].includes(section) && (
+        {!["applications", "assessments", "merit-list", "students", "attendance", "certificates", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "dashboard", "schools", "academic-years", "enquiries", "settings", "fee-heads", "fee-structures", "fee-collection"].includes(section) && (
           <div className="page-heading" style={{ marginBottom: 22 }}>
             <div>
               <h1>
@@ -793,6 +809,42 @@ export default function WorkspacePage({
                 activeBranch={activeBranch}
                 activeYear={viewedYear}
               />
+            </Suspense>
+          )
+        ) : section === "certificates" ? (
+          !certificateSubpage ? (
+            <Navigate to="/workspace/certificates/bonafide" replace />
+          ) : certificateSubpage === "leaving" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <LeavingCertificatePage />
+            </Suspense>
+          ) : certificateSubpage === "transfer" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <TransferCertificatePage />
+            </Suspense>
+          ) : certificateSubpage === "character" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <CharacterCertificatePage />
+            </Suspense>
+          ) : certificateSubpage === "templates" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <CertificateTemplatesPage />
+            </Suspense>
+          ) : certificateSubpage === "design-editor" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <CertificateDesignEditorPage />
+            </Suspense>
+          ) : certificateSubpage === "documents" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <DocumentRepositoryPage />
+            </Suspense>
+          ) : certificateSubpage === "history" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <CertificateHistoryPage />
+            </Suspense>
+          ) : (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <BonafideCertificatePage />
             </Suspense>
           )
         ) : section === "add-student" ? (
