@@ -59,6 +59,21 @@ const CertificateTemplatesPage = lazy(() => import("./certificates/CertificateTe
 const CertificateDesignEditorPage = lazy(() => import("./certificates/CertificateDesignEditorPage.jsx"));
 const DocumentRepositoryPage = lazy(() => import("./certificates/DocumentRepositoryPage.jsx"));
 const CertificateHistoryPage = lazy(() => import("./certificates/CertificateHistoryPage.jsx"));
+const SubjectManagementPage = lazy(() => import("./academics/SubjectManagementPage.jsx"));
+const SubjectTeacherAllocationPage = lazy(() => import("./academics/SubjectTeacherAllocationPage.jsx"));
+const CreateTimetablePage = lazy(() => import("./academics/CreateTimetablePage.jsx"));
+const ClassTimetablePage = lazy(() => import("./academics/ClassTimetablePage.jsx"));
+const TeacherTimetablePage = lazy(() => import("./academics/TeacherTimetablePage.jsx"));
+const SubstitutionManagementPage = lazy(() => import("./academics/SubstitutionManagementPage.jsx"));
+const AcademicPlanningPage = lazy(() => import("./academics/AcademicPlanningPage.jsx"));
+const SyllabusPlanningPage = lazy(() => import("./academics/SyllabusPlanningPage.jsx"));
+const LessonPlanningPage = lazy(() => import("./academics/LessonPlanningPage.jsx"));
+const TeacherWorkDiaryPage = lazy(() => import("./academics/TeacherWorkDiaryPage.jsx"));
+const AssignmentsPage = lazy(() => import("./academics/AssignmentsPage.jsx"));
+const QuizzesPage = lazy(() => import("./academics/QuizzesPage.jsx"));
+const SubmissionsEvaluationPage = lazy(() => import("./academics/SubmissionsEvaluationPage.jsx"));
+const AcademicCalendarPage = lazy(() => import("./academics/AcademicCalendarPage.jsx"));
+const AcademicReportsPage = lazy(() => import("./academics/AcademicReportsPage.jsx"));
 const DashboardPage = lazy(() => import("./DashboardPage.jsx"));
 const SchoolBranchesPage = lazy(() => import("./SchoolBranchesPage.jsx"));
 const AcademicYearsPage = lazy(() => import("./AcademicYearsPage.jsx"));
@@ -75,7 +90,7 @@ const FeeHeadPage = lazy(() => import("./FeeHeadPage.jsx"));
 const FeeStructurePage = lazy(() => import("./FeeStructurePage.jsx"));
 const StudentFeeCollectionPage = lazy(() => import("./StudentFeeCollectionPage.jsx"));
 
-const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "certificates", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "fee-collection"]);
+const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "certificates", "academics", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "fee-collection"]);
 
 function Field({ label, hint, children }) {
   return (
@@ -280,6 +295,8 @@ export default function WorkspacePage({
   const studentSubpage = section === "students" ? (routeItemId || "") : "";
   const attendanceSubpage = section === "attendance" ? (routeItemId || "") : "";
   const certificateSubpage = section === "certificates" ? (routeItemId || "") : "";
+  const academicSubpage = section === "academics" ? (routeItemId || "") : "";
+  const academicSubId = section === "academics" ? (routeSubId || "") : "";
   const activeNavSection =
     section === "verify" || section === "edit-student"
       ? "applications"
@@ -315,6 +332,14 @@ export default function WorkspacePage({
             ? certificateSubpage
             : "bonafide"
         }`
+      : section === "academics"
+      ? academicSubpage === "timetable" && ["create", "class", "teacher", "substitution"].includes(academicSubId)
+        ? `academics/timetable/${academicSubId}`
+        : `academics/${
+            ["subjects", "teacher-allocation", "planning", "syllabus", "lesson-planning", "work-diary", "assignments", "quizzes", "submissions", "calendar", "reports"].includes(academicSubpage)
+              ? academicSubpage
+              : "subjects"
+          }`
       : section;
   const setSection = (nextSection) => {
     if (
@@ -322,7 +347,8 @@ export default function WorkspacePage({
       String(nextSection || "").startsWith("assessments/") ||
       String(nextSection || "").startsWith("students/") ||
       String(nextSection || "").startsWith("attendance/") ||
-      String(nextSection || "").startsWith("certificates/")
+      String(nextSection || "").startsWith("certificates/") ||
+      String(nextSection || "").startsWith("academics/")
     ) {
       navigate(`/workspace/${nextSection}`);
       return;
@@ -886,6 +912,40 @@ export default function WorkspacePage({
                 user={presenter}
               />
             </Suspense>
+          )
+        ) : section === "academics" ? (
+          academicSubpage === "teacher-allocation" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}><SubjectTeacherAllocationPage /></Suspense>
+          ) : academicSubpage === "timetable" ? (
+            academicSubId === "class" ? (
+              <Suspense fallback={<LoadingSkeleton rows={2} />}><ClassTimetablePage /></Suspense>
+            ) : academicSubId === "teacher" ? (
+              <Suspense fallback={<LoadingSkeleton rows={2} />}><TeacherTimetablePage /></Suspense>
+            ) : academicSubId === "substitution" ? (
+              <Suspense fallback={<LoadingSkeleton rows={2} />}><SubstitutionManagementPage /></Suspense>
+            ) : (
+              <Suspense fallback={<LoadingSkeleton rows={2} />}><CreateTimetablePage /></Suspense>
+            )
+          ) : academicSubpage === "planning" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}><AcademicPlanningPage /></Suspense>
+          ) : academicSubpage === "syllabus" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}><SyllabusPlanningPage /></Suspense>
+          ) : academicSubpage === "lesson-planning" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}><LessonPlanningPage /></Suspense>
+          ) : academicSubpage === "work-diary" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}><TeacherWorkDiaryPage /></Suspense>
+          ) : academicSubpage === "assignments" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}><AssignmentsPage /></Suspense>
+          ) : academicSubpage === "quizzes" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}><QuizzesPage /></Suspense>
+          ) : academicSubpage === "submissions" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}><SubmissionsEvaluationPage /></Suspense>
+          ) : academicSubpage === "calendar" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}><AcademicCalendarPage /></Suspense>
+          ) : academicSubpage === "reports" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}><AcademicReportsPage /></Suspense>
+          ) : (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}><SubjectManagementPage /></Suspense>
           )
         ) : section === "add-student" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}>

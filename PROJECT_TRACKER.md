@@ -177,6 +177,25 @@
     - `[x]` Design Editor (`/workspace/certificates/design-editor`) — completed (frontend-only visual mm-accurate editor with `certificateDesignSchema.js` & shared `CertificateDesignRenderer.jsx`, 3-panel layout, Elements/Dynamic Fields/Page Settings, drag/resize/inline-edit/snap/undo/redo/Save As, table row editor, validation warnings, live preview, integrated with Template Formats thumbnails & preview; advanced table column merge/split & full generation print-engine swap pending)
     - `[x]` Document Repository (`/workspace/certificates/documents`) — completed (frontend-only with `studentDocumentStore.js` merging Admission docs + IndexedDB file uploads, 4 dynamic summary cards, Student Documents & Generated Certificates tabs, Upload/Replace/Verify/Reject/Preview/Download, missing-file guard, Excel metadata export; backend storage & auth pending)
     - `[x]` Certificate History (`/workspace/certificates/history`) — completed (frontend-only reusing `certificateStore.js` with `reissueCertificate()`, 5 dynamic clickable summary cards, full filters + View History on-demand loading, immutable snapshot View/Print/PDF, View Details side drawer, Reissue modal linking original certificate, Print Report & Excel export; **all 8 Certificate & Documents frontend pages complete**, backend integration pending)
+- **2026-12-29**: **Academics Management — Step 1 (Sidebar & Blank Page Structure)** implemented (extended existing `ACADEMICS` group without duplicating `Academic Years` or `Classes & Sections`; no page functionality, dummy data, or backend/DB changes yet):
+  - Nested submenus added under `ACADEMICS`: **`Timetable & Substitution`** (`Create Timetable`, `Class Timetable`, `Teacher Timetable`, `Substitution Management`) and **`Assignments & Quizzes`** (`Assignments`, `Quizzes`, `Submissions & Evaluation`).
+  - Created 15 heading-only dedicated pages under `client/src/pages/academics/`:
+    - `[ ]` Subject Management (`/workspace/academics/subjects`)
+    - `[ ]` Subject Teacher Allocation (`/workspace/academics/teacher-allocation`)
+    - `[ ]` Create Timetable (`/workspace/academics/timetable/create`)
+    - `[ ]` Class Timetable (`/workspace/academics/timetable/class`)
+    - `[ ]` Teacher Timetable (`/workspace/academics/timetable/teacher`)
+    - `[ ]` Substitution Management (`/workspace/academics/timetable/substitution`)
+    - `[ ]` Academic Planning (`/workspace/academics/planning`)
+    - `[ ]` Syllabus Planning (`/workspace/academics/syllabus`)
+    - `[ ]` Lesson Planning (`/workspace/academics/lesson-planning`)
+    - `[ ]` Teacher Work Diary (`/workspace/academics/work-diary`)
+    - `[ ]` Assignments (`/workspace/academics/assignments`)
+    - `[ ]` Quizzes (`/workspace/academics/quizzes`)
+    - `[ ]` Submissions & Evaluation (`/workspace/academics/submissions`)
+    - `[ ]` Academic Calendar (`/workspace/academics/calendar`)
+    - `[ ]` Reports (`/workspace/academics/reports`)
+  - No push/deploy.
   - No push/deploy.
   - Existing Admission Test & Interview attendance functionality and all other modules remain untouched. No push/deploy.
 - **2026-12-28**: **Student Attendance Management — Step 2 (Daily Attendance)** implemented (`/workspace/attendance/daily`, frontend-only):
