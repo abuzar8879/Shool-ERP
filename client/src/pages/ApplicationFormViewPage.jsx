@@ -53,13 +53,23 @@ function fromDatabaseApplication(row) {
     academicYear: row.academicYear?.name || "", status: row.status, databaseBacked: true,
     firstName: details.firstName || row.applicantName, lastName: details.lastName || "",
     dob: details.dateOfBirth || "", gender: details.gender || "",
-    documents: (row.documents || []).map((doc) => ({
-      id: doc.id, name: doc.typeSnapshot, required: true,
-      fileName: String(doc.filePath || "document").split(/[\\/]/).pop(),
-      dataUrl: `/api/documents/${encodeURIComponent(doc.id)}/file`,
-      status: doc.reviewStatus === "APPROVED" ? "Verified" : doc.reviewStatus === "REJECTED" ? "Rejected" : "Under Review",
-      verified: doc.reviewStatus === "APPROVED", rejectionReason: doc.remarks || "",
-    })),
+    documents: (() => {
+      const byType = new Map();
+      (row.documents || []).forEach((doc) => {
+        const key = String(doc.typeSnapshot || doc.id).trim().toLowerCase();
+        const prev = byType.get(key);
+        if (!prev || new Date(doc.createdAt || 0).getTime() >= new Date(prev.createdAt || 0).getTime()) {
+          byType.set(key, doc);
+        }
+      });
+      return Array.from(byType.values()).map((doc) => ({
+        id: doc.id, name: doc.typeSnapshot, required: true,
+        fileName: String(doc.filePath || "document").split(/[\\/]/).pop(),
+        dataUrl: `/api/documents/${encodeURIComponent(doc.id)}/file`,
+        status: doc.reviewStatus === "APPROVED" ? "Verified" : doc.reviewStatus === "REJECTED" ? "Rejected" : "Under Review",
+        verified: doc.reviewStatus === "APPROVED", rejectionReason: doc.remarks || "",
+      }));
+    })(),
   };
 }
 
@@ -90,8 +100,11 @@ export default function ApplicationFormViewPage({ inWorkspace = false, routeAppl
       const latest = getDemoApplicationById(applicationId);
       if (latest) {
         if (latest.databaseBackedId) {
-          request(`/api/applications/${encodeURIComponent(latest.databaseBackedId)}`).then((row) => {
-            if (!alive) return;
+          const syncPromise = inWorkspace
+            ? importLocalApplicationToDatabase(latest).catch(() => request(`/api/applications/${encodeURIComponent(latest.databaseBackedId)}`))
+            : request(`/api/applications/${encodeURIComponent(latest.databaseBackedId)}`);
+          syncPromise.then((row) => {
+            if (!alive || !row) return;
             const mapped = fromDatabaseApplication(row);
             setApplication(mapped);
             setDecisions(Object.fromEntries(mapped.documents.map((doc) => [doc.id, initialDecisionFor(doc)])));

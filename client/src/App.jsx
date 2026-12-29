@@ -376,6 +376,7 @@ function App() {
       <Route path="/workspace" element={<Navigate to="/workspace/dashboard" replace />} />
       <Route path="/workspace/:section" element={workspaceElement} />
       <Route path="/workspace/:section/:itemId" element={workspaceElement} />
+      <Route path="/workspace/:section/:itemId/:subId" element={workspaceElement} />
       <Route path="*" element={<Navigate to="/workspace/dashboard" replace />} />
     </Routes>
   );

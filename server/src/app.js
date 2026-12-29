@@ -112,7 +112,7 @@ export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
-  app.use(express.json({ limit: "6mb" }));
+  app.use(express.json({ limit: "25mb" }));
   app.use(session({
     name: "powerstudent.session",
     secret: sessionSecret,

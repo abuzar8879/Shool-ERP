@@ -33,21 +33,32 @@ async function performLocalApplicationImport(localApp) {
   for (const doc of localApp.documents || []) {
     if (!doc.name || !doc.dataUrl || !String(doc.dataUrl).startsWith("data:")) continue;
     const type = allowedTypes.find((item) => String(item).trim().toLowerCase() === String(doc.name).trim().toLowerCase()) || doc.name;
-    let savedDoc = (persisted.documents || []).find((row) => row.typeSnapshot === type);
-    if (!savedDoc) {
+    const matchingDocs = (persisted.documents || []).filter((row) => row.typeSnapshot === type);
+    const savedDoc = matchingDocs.length > 0 ? matchingDocs[matchingDocs.length - 1] : null;
+    const localStatus = String(doc.status || "").toLowerCase();
+    const localFileName = String(doc.fileName || "").trim();
+    const savedFileName = savedDoc ? String(savedDoc.filePath || "").split(/[\\/]/).pop() : "";
+    const isReuploadOfRejected = savedDoc && savedDoc.reviewStatus === "REJECTED" && localStatus !== "rejected";
+    const isReplacedFile = savedDoc && localFileName && savedFileName && !savedFileName.endsWith(localFileName);
+    const needsUpload = !savedDoc || isReuploadOfRejected || isReplacedFile;
+
+    let activeDoc = savedDoc;
+    if (needsUpload) {
       const encoded = String(doc.dataUrl).split(",").slice(1).join(",");
       if (!encoded) continue;
-      savedDoc = await request(`/api/applications/${encodeURIComponent(imported.id)}/documents`, { method: "POST", body: JSON.stringify({ type, fileName: doc.fileName || `${doc.name}.jpg`, contentBase64: encoded }) });
-      persisted.documents = [...(persisted.documents || []), savedDoc];
+      activeDoc = await request(`/api/applications/${encodeURIComponent(imported.id)}/documents`, {
+        method: "POST",
+        body: JSON.stringify({ type, fileName: doc.fileName || `${doc.name}.jpg`, contentBase64: encoded }),
+      });
+      persisted.documents = [...(persisted.documents || []), activeDoc];
     }
-    const localStatus = String(doc.status || "").toLowerCase();
-    if (savedDoc.reviewStatus === "PENDING" && (doc.verified || localStatus === "verified" || localStatus === "accepted")) {
-      await request(`/api/documents/${encodeURIComponent(savedDoc.id)}/review`, { method: "PATCH", body: JSON.stringify({ reviewStatus: "APPROVED" }) });
-    } else if (savedDoc.reviewStatus === "PENDING" && localStatus === "rejected") {
-      await request(`/api/documents/${encodeURIComponent(savedDoc.id)}/review`, { method: "PATCH", body: JSON.stringify({ reviewStatus: "REJECTED", remarks: doc.rejectionReason || "Previously rejected during document verification." }) });
+    if (activeDoc?.reviewStatus === "PENDING" && (doc.verified || localStatus === "verified" || localStatus === "accepted")) {
+      await request(`/api/documents/${encodeURIComponent(activeDoc.id)}/review`, { method: "PATCH", body: JSON.stringify({ reviewStatus: "APPROVED" }) });
+    } else if (activeDoc?.reviewStatus === "PENDING" && localStatus === "rejected") {
+      await request(`/api/documents/${encodeURIComponent(activeDoc.id)}/review`, { method: "PATCH", body: JSON.stringify({ reviewStatus: "REJECTED", remarks: doc.rejectionReason || "Previously rejected during document verification." }) });
     }
   }
-  updateDemoApplication(localApp.id, { databaseBackedId: imported.id, documents: localApp.documents || [] });
+  updateDemoApplication(localApp.id, { databaseBackedId: imported.id });
   return await request(`/api/applications/${encodeURIComponent(imported.id)}`);
 }
 
