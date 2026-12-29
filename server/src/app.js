@@ -18,6 +18,12 @@ import { registerStudentFeesReportRoutes } from "./routes/studentFeesReport.js";
 import { registerFeesSummaryReportRoutes } from "./routes/feesSummaryReport.js";
 import { registerFinancialMisReportRoutes } from "./routes/financialMisReports.js";
 import { registerLateFeeSetupRoutes } from "./routes/lateFeeSetups.js";
+import { registerInventoryRoutes } from "./routes/inventory.js";
+import { registerVendorRoutes } from "./routes/vendors.js";
+import { registerPurchaseRequisitionRoutes } from "./routes/purchaseRequisitions.js";
+import { registerPurchaseOrderRoutes } from "./routes/purchaseOrders.js";
+import { registerGoodsReceiptRoutes } from "./routes/goodsReceipts.js";
+import { registerInventoryOperationRoutes } from "./routes/inventoryOperations.js";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -84,7 +90,8 @@ function roleAllowed(req, user) {
 }
 async function verifySchoolResource(prisma, req, schoolId) {
   if (req.path === "/fee-structures/versions") return true;
-  const id = req.params.id || req.path.match(/^\/(?:years|classes|sections|enquiries|follow-ups|applications|documents|payments|receipts|exam-slots|interview-slots|guardians|parent-users|fee-heads|fee-structures)\/([^/]+)/)?.[1] || req.path.match(/^\/schools\/([^/]+)/)?.[1];
+  if (req.path === "/inventory/requisitions/options") return true;
+  const id = req.params.id || req.path.match(/^\/(?:years|classes|sections|enquiries|follow-ups|applications|documents|payments|receipts|exam-slots|interview-slots|guardians|parent-users|fee-heads|fee-structures|inventory\/categories|inventory\/units|inventory\/stores|inventory\/departments|inventory\/items|inventory\/vendors|inventory\/requisitions)\/([^/]+)/)?.[1] || req.path.match(/^\/schools\/([^/]+)/)?.[1];
   if (!id) return true;
   let row;
   if (/^\/schools\//.test(req.path)) row = await prisma.school.findUnique({ where: { id } });
@@ -104,6 +111,13 @@ async function verifySchoolResource(prisma, req, schoolId) {
   else if (/^\/fee-heads\//.test(req.path)) row = await prisma.feeHead.findUnique({ where: { id }, select: { schoolId: true } });
   else if (/^\/fee-structures\//.test(req.path)) row = await prisma.feeStructure.findUnique({ where: { id }, select: { schoolId: true } });
   else if (/^\/fee-receipts\//.test(req.path)) row = await prisma.feeReceipt.findUnique({ where: { id }, select: { schoolId: true } });
+  else if (/^\/inventory\/categories\//.test(req.path)) row = await prisma.inventoryCategory.findUnique({ where: { id }, select: { schoolId: true } });
+  else if (/^\/inventory\/units\//.test(req.path)) row = await prisma.inventoryUnit.findUnique({ where: { id }, select: { schoolId: true } });
+  else if (/^\/inventory\/stores\//.test(req.path)) row = await prisma.inventoryStore.findUnique({ where: { id }, select: { schoolId: true } });
+  else if (/^\/inventory\/departments\//.test(req.path)) row = await prisma.department.findUnique({ where: { id }, select: { schoolId: true } });
+  else if (/^\/inventory\/requisitions\//.test(req.path)) row = await prisma.purchaseRequisition.findUnique({ where: { id }, select: { schoolId: true } });
+  else if (/^\/inventory\/items\//.test(req.path)) row = await prisma.inventoryItem.findUnique({ where: { id }, select: { schoolId: true } });
+  else if (/^\/inventory\/vendors\//.test(req.path)) row = await prisma.vendor.findUnique({ where: { id }, select: { schoolId: true } });
   if (!row) return id ? false : true;
   return (row.id === id && /^\/schools\//.test(req.path)) || (row.schoolId || row.enquiry?.schoolId || row.application?.schoolId) === schoolId;
 }
@@ -422,6 +436,12 @@ export function createApp({ prisma = defaultPrisma, sessionSecret = process.env.
   registerFeesSummaryReportRoutes(app, prisma);
   registerFinancialMisReportRoutes(app, prisma);
   registerLateFeeSetupRoutes(app, prisma);
+  registerInventoryRoutes(app, prisma);
+  registerVendorRoutes(app, prisma);
+  registerPurchaseRequisitionRoutes(app, prisma);
+  registerPurchaseOrderRoutes(app, prisma);
+  registerGoodsReceiptRoutes(app, prisma);
+  registerInventoryOperationRoutes(app, prisma);
 
   //this block for server 
   registerAssessmentRoutes(app, prisma);

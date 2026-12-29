@@ -4,6 +4,7 @@ import {
   Award,
   BarChart3,
   BellRing,
+  Boxes,
   BookOpen,
   Building2,
   Calendar,
@@ -23,9 +24,13 @@ import {
   LayoutDashboard,
   LogOut,
   MessageSquare,
+  Monitor,
+  Package,
+  PackageSearch,
   ReceiptText,
   PenTool,
   Printer,
+  Ruler,
   ScanLine,
   Settings,
   Shield,
@@ -36,6 +41,10 @@ import {
   UserPlus,
   UserRound,
   Users,
+  Tags,
+  Truck,
+  ShoppingCart,
+  Warehouse,
   WalletCards,
   X,
 } from "lucide-react";
@@ -45,6 +54,7 @@ const ICON_MAP = {
   ArrowRightLeft,
   Award,
   BarChart3,
+  Boxes,
   BellRing,
   LayoutDashboard,
   Users,
@@ -59,8 +69,12 @@ const ICON_MAP = {
   FileSpreadsheet,
   IdCard,
   MessageSquare,
+  Monitor,
+  Package,
+  PackageSearch,
   PenTool,
   Printer,
+  Ruler,
   ScanLine,
   Shield,
   Smartphone,
@@ -76,6 +90,10 @@ const ICON_MAP = {
   Layers,
   Settings,
   SlidersHorizontal,
+  Tags,
+  Truck,
+  ShoppingCart,
+  Warehouse,
 };
 
 const OPEN_GROUPS_STORAGE_KEY = "ps_sidebar_open_groups_v1";
@@ -94,9 +112,9 @@ export function Sidebar({
   const [openGroups, setOpenGroups] = useState(() => {
     try {
       const saved = localStorage.getItem(OPEN_GROUPS_STORAGE_KEY);
-      return saved ? { enquiries: true, assessments: true, students: true, attendance: true, "fee-management": true, ...JSON.parse(saved) } : { enquiries: true, assessments: true, admissions: true, students: true, attendance: true, academics: true, "fee-management": true, administration: true };
+      return saved ? { enquiries: true, assessments: true, students: true, attendance: true, "fee-management": true, "inventory-management": true, ...JSON.parse(saved) } : { enquiries: true, assessments: true, admissions: true, students: true, attendance: true, academics: true, "fee-management": true, "inventory-management": true, administration: true };
     } catch {
-      return { enquiries: true, assessments: true, admissions: true, students: true, attendance: true, academics: true, "fee-management": true, administration: true };
+      return { enquiries: true, assessments: true, admissions: true, students: true, attendance: true, academics: true, "fee-management": true, "inventory-management": true, administration: true };
     }
   });
 
