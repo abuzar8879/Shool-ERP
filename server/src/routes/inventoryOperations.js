@@ -7,6 +7,20 @@ const number = z.coerce.number().finite().positive().max(999999999.999);
 const day = z.string().date();
 const page = (value, fallback = 1, max = 100000) => Math.max(1, Math.min(max, Number.parseInt(value, 10) || fallback));
 const parseDay = (value) => new Date(`${value}T00:00:00.000Z`);
+const parseNextDay = (value) => new Date(parseDay(value).getTime() + 24 * 60 * 60 * 1000);
+const dateRangeFilter = (fromDate, toDate) => {
+  if (!fromDate && !toDate) return undefined;
+  return {
+    ...(fromDate ? { gte: parseDay(fromDate) } : {}),
+    ...(toDate ? { lt: parseNextDay(toDate) } : {}),
+  };
+};
+const VALID_REPORT_STATUSES = {
+  purchase: new Set(["DRAFT", "SUBMITTED", "APPROVED", "REJECTED", "CANCELLED"]),
+  grn: new Set(["DRAFT", "POSTED"]),
+  asset: new Set(["IN_STORE", "ASSIGNED", "UNDER_REPAIR", "DISPOSED"]),
+  vendor: new Set(["ACTIVE", "INACTIVE"]),
+};
 const numberId = (prefix) => `${prefix}-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}-${randomBytes(4).toString("hex").toUpperCase()}`;
 const dateText = (value) => value ? new Date(value).toISOString().slice(0, 10) : null;
 const requestSchema = z.object({ requestType: z.enum(["OPENING", "ADJUSTMENT"]), inventoryItemId: z.string().trim().min(1), storeId: z.string().trim().min(1), direction: z.enum(["IN", "OUT"]), quantity: number, reason: z.string().trim().min(3).max(2000) }).superRefine((value, ctx) => { if (value.requestType === "OPENING" && value.direction !== "IN") ctx.addIssue({ code: "custom", path: ["direction"], message: "Opening stock must be an increase." }); });
@@ -377,28 +391,169 @@ export function registerInventoryOperationRoutes(app, prisma) {
 
   app.get("/api/inventory/reports/:kind", async (req, res, next) => {
     const kinds = ["stock", "purchase", "grn", "consumption", "asset", "vendor"];
-    if (!kinds.includes(req.params.kind)) return fail(res, 404, "Inventory report not found.");
-    const fromDate = text(req.query.fromDate); const toDate = text(req.query.toDate);
-    if ((fromDate && !day.safeParse(fromDate).success) || (toDate && !day.safeParse(toDate).success) || (fromDate && toDate && fromDate > toDate)) return fail(res, 400, "Enter a valid date range.");
+    const kind = req.params.kind;
+    if (!kinds.includes(kind)) return fail(res, 404, "Inventory report not found.");
+    const fromDate = text(req.query.fromDate) || "";
+    const toDate = text(req.query.toDate) || "";
+    const rawStatus = text(req.query.status) || "";
+    const status = rawStatus && rawStatus !== "ALL" ? rawStatus : "";
+    if ((fromDate && !day.safeParse(fromDate).success) || (toDate && !day.safeParse(toDate).success) || (fromDate && toDate && fromDate > toDate)) {
+      return fail(res, 400, "Enter a valid date range.");
+    }
+    if (status && VALID_REPORT_STATUSES[kind] && !VALID_REPORT_STATUSES[kind].has(status)) {
+      return fail(res, 400, `Invalid status "${status}" for ${kind} report.`);
+    }
     try {
-      const schoolId = req.auth.schoolId; let rows = []; let total = 0;
-      const categoryItemIds = text(req.query.categoryId) ? (await prisma.inventoryItem.findMany({ where: { schoolId, categoryId: text(req.query.categoryId) }, select: { id: true } })).map((row) => row.id) : null;
-      if (req.params.kind === "stock") rows = (await prisma.inventoryStockLedger.findMany({ where: { schoolId, ...(text(req.query.categoryId) ? { inventoryItem: { categoryId: text(req.query.categoryId) } } : {}), ...(text(req.query.storeId) ? { storeId: text(req.query.storeId) } : {}), ...(text(req.query.itemId) ? { inventoryItemId: text(req.query.itemId) } : {}), ...(fromDate || toDate ? { createdAt: { ...(fromDate ? { gte: parseDay(fromDate) } : {}), ...(toDate ? { lte: parseDay(toDate) } : {}) } } : {}) }, orderBy: { createdAt: "desc" } })).map((row) => ({ date: dateText(row.createdAt), itemId: row.inventoryItemId, storeId: row.storeId, quantity: Number(row.quantity) * (row.direction === "OUT" ? -1 : 1), movementType: row.movementType, amount: row.unitCost == null ? null : Number(row.quantity) * Number(row.unitCost) }));
-      else if (req.params.kind === "purchase") rows = (await prisma.purchaseOrder.findMany({ where: { schoolId, ...(text(req.query.vendorId) ? { vendorId: text(req.query.vendorId) } : {}), ...(text(req.query.storeId) ? { deliveryStoreId: text(req.query.storeId) } : {}), ...(text(req.query.categoryId) ? { items: { some: { requisitionItem: { item: { categoryId: text(req.query.categoryId) } } } } } : {}), ...(text(req.query.status) && text(req.query.status) !== "ALL" ? { status: text(req.query.status) } : {}), ...(fromDate || toDate ? { orderDate: { ...(fromDate ? { gte: parseDay(fromDate) } : {}), ...(toDate ? { lte: parseDay(toDate) } : {}) } } : {}) }, include: { vendor: { select: { name: true } } }, orderBy: { orderDate: "desc" } })).map((row) => ({ date: dateText(row.orderDate), number: row.poNumber, vendor: row.vendor.name, status: row.status, amount: Number(row.grandTotal) }));
-      else if (req.params.kind === "grn") rows = (await prisma.goodsReceipt.findMany({ where: { schoolId, ...(text(req.query.vendorId) ? { vendorId: text(req.query.vendorId) } : {}), ...(text(req.query.storeId) ? { storeId: text(req.query.storeId) } : {}), ...(text(req.query.categoryId) ? { items: { some: { purchaseOrderItem: { requisitionItem: { item: { categoryId: text(req.query.categoryId) } } } } } } : {}), ...(text(req.query.status) && text(req.query.status) !== "ALL" ? { status: text(req.query.status) } : {}), ...(fromDate || toDate ? { receivedDate: { ...(fromDate ? { gte: parseDay(fromDate) } : {}), ...(toDate ? { lte: parseDay(toDate) } : {}) } } : {}) }, include: { vendor: { select: { name: true } }, store: { select: { name: true } }, items: true }, orderBy: { receivedDate: "desc" } })).map((row) => ({ date: dateText(row.receivedDate), number: row.grnNumber, vendor: row.vendor.name, store: row.store.name, status: row.status, quantity: row.items.reduce((sum, line) => sum + Number(line.acceptedQuantity), 0) }));
-      else if (req.params.kind === "consumption") rows = (await prisma.inventoryConsumableIssue.findMany({ where: { schoolId, ...(categoryItemIds ? { inventoryItemId: { in: categoryItemIds } } : {}), ...(text(req.query.departmentId) ? { departmentId: text(req.query.departmentId) } : {}), ...(text(req.query.itemId) ? { inventoryItemId: text(req.query.itemId) } : {}), ...(fromDate || toDate ? { issuedAt: { ...(fromDate ? { gte: parseDay(fromDate) } : {}), ...(toDate ? { lte: parseDay(toDate) } : {}) } } : {}) }, orderBy: { issuedAt: "desc" } })).map((row) => ({ date: dateText(row.issuedAt), number: row.issueNumber, departmentId: row.departmentId, itemId: row.inventoryItemId, quantity: Number(row.quantity), purpose: row.purpose }));
-      else if (req.params.kind === "asset") rows = (await prisma.inventoryAsset.findMany({ where: { schoolId, ...(text(req.query.categoryId) ? { categoryId: text(req.query.categoryId) } : {}), ...(text(req.query.storeId) ? { currentStoreId: text(req.query.storeId) } : {}), ...(text(req.query.status) && text(req.query.status) !== "ALL" ? { status: text(req.query.status) } : {}), ...(fromDate || toDate ? { createdAt: { ...(fromDate ? { gte: parseDay(fromDate) } : {}), ...(toDate ? { lte: parseDay(toDate) } : {}) } } : {}) }, orderBy: { createdAt: "desc" } })).map((row) => ({ date: dateText(row.createdAt), assetCode: row.assetCode, itemId: row.inventoryItemId, storeId: row.currentStoreId, status: row.status, condition: row.condition, assignedTo: row.assignedTo }));
-      else rows = (await prisma.vendor.findMany({ where: { schoolId, ...(text(req.query.vendorId) ? { id: text(req.query.vendorId) } : {}), ...(text(req.query.status) && text(req.query.status) !== "ALL" ? { isActive: text(req.query.status) === "ACTIVE" } : {}), ...(fromDate || toDate ? { createdAt: { ...(fromDate ? { gte: parseDay(fromDate) } : {}), ...(toDate ? { lte: parseDay(toDate) } : {}) } } : {}), ...(text(req.query.search) ? { OR: [{ name: { contains: text(req.query.search) } }, { code: { contains: text(req.query.search) } }] } : {}) }, orderBy: { name: "asc" } })).map((row) => ({ vendorCode: row.code, vendor: row.name, type: row.vendorType, status: row.isActive ? "ACTIVE" : "INACTIVE", city: row.city, quantity: 1 }));
-      const itemIds = [...new Set(rows.map((row) => row.itemId).filter(Boolean))]; const storeIds = [...new Set(rows.map((row) => row.storeId).filter(Boolean))]; const departmentIds = [...new Set(rows.map((row) => row.departmentId).filter(Boolean))];
-      const [itemRefs, storeRefs, departmentRefs] = await Promise.all([
-        prisma.inventoryItem.findMany({ where: { schoolId, id: { in: itemIds } }, select: { id: true, name: true } }),
-        prisma.inventoryStore.findMany({ where: { schoolId, id: { in: storeIds } }, select: { id: true, name: true } }),
-        prisma.department.findMany({ where: { schoolId, id: { in: departmentIds } }, select: { id: true, name: true } }),
+      const schoolId = req.auth.schoolId;
+      const storeId = text(req.query.storeId) || "";
+      const categoryId = text(req.query.categoryId) || "";
+      const departmentId = text(req.query.departmentId) || "";
+      const vendorId = text(req.query.vendorId) || "";
+      const itemId = text(req.query.itemId) || "";
+      const search = text(req.query.search) || "";
+      const range = dateRangeFilter(fromDate, toDate);
+      let rows = [];
+      let total = 0;
+
+      const categoryItemIds = categoryId
+        ? (await prisma.inventoryItem.findMany({ where: { schoolId, categoryId }, select: { id: true } })).map((row) => row.id)
+        : null;
+
+      if (kind === "stock") {
+        rows = (await prisma.inventoryStockLedger.findMany({
+          where: {
+            schoolId,
+            ...(categoryId ? { inventoryItem: { categoryId } } : {}),
+            ...(storeId ? { storeId } : {}),
+            ...(itemId ? { inventoryItemId: itemId } : {}),
+            ...(range ? { createdAt: range } : {}),
+          },
+          orderBy: { createdAt: "desc" },
+        })).map((row) => ({
+          date: dateText(row.createdAt),
+          itemId: row.inventoryItemId,
+          storeId: row.storeId,
+          quantity: Number(row.quantity) * (row.direction === "OUT" ? -1 : 1),
+          movementType: row.movementType,
+          amount: row.unitCost == null ? null : Number(row.quantity) * Number(row.unitCost),
+        }));
+      } else if (kind === "purchase") {
+        rows = (await prisma.purchaseOrder.findMany({
+          where: {
+            schoolId,
+            ...(vendorId ? { vendorId } : {}),
+            ...(storeId ? { deliveryStoreId: storeId } : {}),
+            ...(categoryId ? { items: { some: { requisitionItem: { item: { categoryId } } } } } : {}),
+            ...(status ? { status } : {}),
+            ...(range ? { orderDate: range } : {}),
+          },
+          include: { vendor: { select: { name: true } } },
+          orderBy: { orderDate: "desc" },
+        })).map((row) => ({
+          date: dateText(row.orderDate),
+          number: row.poNumber,
+          vendor: row.vendor?.name || "—",
+          status: row.status,
+          amount: Number(row.grandTotal),
+        }));
+      } else if (kind === "grn") {
+        rows = (await prisma.goodsReceipt.findMany({
+          where: {
+            schoolId,
+            ...(vendorId ? { vendorId } : {}),
+            ...(storeId ? { storeId } : {}),
+            ...(categoryId ? { items: { some: { purchaseOrderItem: { requisitionItem: { item: { categoryId } } } } } } : {}),
+            ...(status ? { status } : {}),
+            ...(range ? { receivedDate: range } : {}),
+          },
+          include: { vendor: { select: { name: true } }, store: { select: { name: true } }, items: true },
+          orderBy: { receivedDate: "desc" },
+        })).map((row) => ({
+          date: dateText(row.receivedDate),
+          number: row.grnNumber,
+          vendor: row.vendor?.name || "—",
+          store: row.store?.name || "—",
+          status: row.status,
+          quantity: row.items.reduce((sum, line) => sum + Number(line.acceptedQuantity), 0),
+        }));
+      } else if (kind === "consumption") {
+        rows = (await prisma.inventoryConsumableIssue.findMany({
+          where: {
+            schoolId,
+            ...(categoryItemIds ? { inventoryItemId: { in: categoryItemIds } } : {}),
+            ...(departmentId ? { departmentId } : {}),
+            ...(itemId ? { inventoryItemId: itemId } : {}),
+            ...(range ? { issuedAt: range } : {}),
+          },
+          orderBy: { issuedAt: "desc" },
+        })).map((row) => ({
+          date: dateText(row.issuedAt),
+          number: row.issueNumber,
+          departmentId: row.departmentId,
+          itemId: row.inventoryItemId,
+          quantity: Number(row.quantity),
+          purpose: row.purpose,
+        }));
+      } else if (kind === "asset") {
+        rows = (await prisma.inventoryAsset.findMany({
+          where: {
+            schoolId,
+            ...(categoryId ? { categoryId } : {}),
+            ...(storeId ? { currentStoreId: storeId } : {}),
+            ...(status ? { status } : {}),
+            ...(range ? { createdAt: range } : {}),
+          },
+          orderBy: { createdAt: "desc" },
+        })).map((row) => ({
+          date: dateText(row.createdAt),
+          assetCode: row.assetCode,
+          itemId: row.inventoryItemId,
+          storeId: row.currentStoreId,
+          categoryId: row.categoryId,
+          status: row.status,
+          condition: row.condition,
+          assignedTo: row.assignedTo || "—",
+        }));
+      } else {
+        rows = (await prisma.vendor.findMany({
+          where: {
+            schoolId,
+            ...(vendorId ? { id: vendorId } : {}),
+            ...(status ? { isActive: status === "ACTIVE" } : {}),
+            ...(range ? { createdAt: range } : {}),
+            ...(search ? { OR: [{ name: { contains: search } }, { code: { contains: search } }] } : {}),
+          },
+          orderBy: { name: "asc" },
+        })).map((row) => ({
+          vendorCode: row.code,
+          vendor: row.name,
+          type: row.vendorType,
+          status: row.isActive ? "ACTIVE" : "INACTIVE",
+          city: row.city || "—",
+          quantity: 1,
+        }));
+      }
+
+      const itemIds = [...new Set(rows.map((row) => row.itemId).filter(Boolean))];
+      const storeIds = [...new Set(rows.map((row) => row.storeId).filter(Boolean))];
+      const departmentIds = [...new Set(rows.map((row) => row.departmentId).filter(Boolean))];
+      const categoryIds = [...new Set(rows.map((row) => row.categoryId).filter(Boolean))];
+      const [itemRefs, storeRefs, departmentRefs, categoryRefs] = await Promise.all([
+        itemIds.length ? prisma.inventoryItem.findMany({ where: { schoolId, id: { in: itemIds } }, select: { id: true, name: true } }) : [],
+        storeIds.length ? prisma.inventoryStore.findMany({ where: { schoolId, id: { in: storeIds } }, select: { id: true, name: true } }) : [],
+        departmentIds.length ? prisma.department.findMany({ where: { schoolId, id: { in: departmentIds } }, select: { id: true, name: true } }) : [],
+        categoryIds.length ? prisma.inventoryCategory.findMany({ where: { schoolId, id: { in: categoryIds } }, select: { id: true, name: true } }) : [],
       ]);
-      rows = rows.map((row) => ({ ...row, itemName: row.itemName || itemRefs.find((item) => item.id === row.itemId)?.name, storeName: row.storeName || storeRefs.find((store) => store.id === row.storeId)?.name, departmentName: row.departmentName || departmentRefs.find((department) => department.id === row.departmentId)?.name }));
+      rows = rows.map((row) => ({
+        ...row,
+        itemName: row.itemName || itemRefs.find((item) => item.id === row.itemId)?.name || "",
+        storeName: row.storeName || storeRefs.find((store) => store.id === row.storeId)?.name || "",
+        departmentName: row.departmentName || departmentRefs.find((department) => department.id === row.departmentId)?.name || "",
+        categoryName: row.categoryName || categoryRefs.find((category) => category.id === row.categoryId)?.name || "",
+      }));
       total = rows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
       const totalQuantity = rows.reduce((sum, row) => sum + (Number(row.quantity) || 0), 0);
-      res.json({ kind: req.params.kind, items: rows, total, totalQuantity });
+      res.json({ kind, items: rows, count: rows.length, total, totalQuantity });
     } catch (error) { next(error); }
   });
 }

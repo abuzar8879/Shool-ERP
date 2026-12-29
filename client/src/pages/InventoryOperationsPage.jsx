@@ -14,6 +14,76 @@ const PAGE = {
   dashboard: { title: "Inventory Dashboard", subtitle: "Current inventory position and recent activity for this school." },
 };
 const REPORTS = ["stock", "purchase", "grn", "consumption", "asset", "vendor"];
+const REPORT_FILTER_KEYS = {
+  stock: ["storeId", "categoryId"],
+  purchase: ["fromDate", "toDate", "vendorId"],
+  grn: ["fromDate", "toDate", "vendorId"],
+  consumption: ["fromDate", "toDate", "departmentId"],
+  asset: ["categoryId", "status"],
+  vendor: ["status"],
+};
+const REPORT_STATUS_OPTIONS = {
+  asset: ["IN_STORE", "ASSIGNED", "UNDER_REPAIR", "DISPOSED"],
+  vendor: ["ACTIVE", "INACTIVE"],
+};
+const REPORT_LABELS = {
+  stock: "Stock",
+  purchase: "Purchase",
+  grn: "GRN",
+  consumption: "Consumption",
+  asset: "Asset",
+  vendor: "Vendor",
+};
+const REPORT_COLUMNS = {
+  stock: [
+    { key: "date", label: "Date", val: (r) => dateLabel(r.date) },
+    { key: "itemName", label: "Item", val: (r) => r.itemName || "—" },
+    { key: "storeName", label: "Store", val: (r) => r.storeName || "—" },
+    { key: "movementType", label: "Movement", val: (r) => (r.movementType || "").replaceAll("_", " ") || "—" },
+    { key: "quantity", label: "Quantity", num: true, val: (r) => Number(r.quantity || 0) },
+    { key: "amount", label: "Amount", money: true, val: (r) => (r.amount == null ? null : Number(r.amount)) },
+  ],
+  purchase: [
+    { key: "date", label: "Date", val: (r) => dateLabel(r.date) },
+    { key: "number", label: "PO Number", val: (r) => r.number || "—" },
+    { key: "vendor", label: "Vendor", val: (r) => r.vendor || "—" },
+    { key: "status", label: "Status", val: (r) => (r.status || "").replaceAll("_", " ") || "—" },
+    { key: "amount", label: "Amount", money: true, val: (r) => Number(r.amount || 0) },
+  ],
+  grn: [
+    { key: "date", label: "Date", val: (r) => dateLabel(r.date) },
+    { key: "number", label: "GRN Number", val: (r) => r.number || "—" },
+    { key: "vendor", label: "Vendor", val: (r) => r.vendor || "—" },
+    { key: "store", label: "Store", val: (r) => r.store || "—" },
+    { key: "status", label: "Status", val: (r) => (r.status || "").replaceAll("_", " ") || "—" },
+    { key: "quantity", label: "Accepted Qty", num: true, val: (r) => Number(r.quantity || 0) },
+  ],
+  consumption: [
+    { key: "date", label: "Date", val: (r) => dateLabel(r.date) },
+    { key: "number", label: "Issue No", val: (r) => r.number || "—" },
+    { key: "departmentName", label: "Department", val: (r) => r.departmentName || "—" },
+    { key: "itemName", label: "Item", val: (r) => r.itemName || "—" },
+    { key: "quantity", label: "Quantity", num: true, val: (r) => Number(r.quantity || 0) },
+    { key: "purpose", label: "Purpose", val: (r) => r.purpose || "—" },
+  ],
+  asset: [
+    { key: "date", label: "Registered Date", val: (r) => dateLabel(r.date) },
+    { key: "assetCode", label: "Asset Code", val: (r) => r.assetCode || "—" },
+    { key: "itemName", label: "Item", val: (r) => r.itemName || "—" },
+    { key: "categoryName", label: "Category", val: (r) => r.categoryName || "—" },
+    { key: "storeName", label: "Store", val: (r) => r.storeName || "—" },
+    { key: "condition", label: "Condition", val: (r) => (r.condition || "").replaceAll("_", " ") || "—" },
+    { key: "status", label: "Status", val: (r) => (r.status || "").replaceAll("_", " ") || "—" },
+    { key: "assignedTo", label: "Assigned To", val: (r) => r.assignedTo || "—" },
+  ],
+  vendor: [
+    { key: "vendorCode", label: "Vendor Code", val: (r) => r.vendorCode || "—" },
+    { key: "vendor", label: "Vendor Name", val: (r) => r.vendor || "—" },
+    { key: "type", label: "Type", val: (r) => (r.type || "").replaceAll("_", " ") || "—" },
+    { key: "city", label: "City", val: (r) => r.city || "—" },
+    { key: "status", label: "Status", val: (r) => r.status || "—" },
+  ],
+};
 const emptyFilters = { storeId: "", categoryId: "", itemId: "", departmentId: "", vendorId: "", status: "ALL", fromDate: "", toDate: "", reportType: "stock" };
 const formatQty = (value) => Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 3 });
 const formatMoney = (value) => `₹${Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -31,9 +101,10 @@ function htmlEscape(value) { return String(value ?? "").replace(/[&<>"']/g, (cha
 
 export default function InventoryOperationsPage({ kind = "stock" }) {
   const page = PAGE[kind] || PAGE.stock;
-  const [options, setOptions] = useState({ items: [], stores: [], categories: [], departments: [], academicYears: [], pendingAssets: [] });
+  const [options, setOptions] = useState({ items: [], stores: [], categories: [], departments: [], vendors: [], academicYears: [], pendingAssets: [] });
   const [filters, setFilters] = useState(emptyFilters);
   const [data, setData] = useState(null);
+  const [loadError, setLoadError] = useState("");
   const [approvals, setApprovals] = useState([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
@@ -56,6 +127,7 @@ export default function InventoryOperationsPage({ kind = "stock" }) {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError("");
     try {
       let result;
       if (kind === "stock") {
@@ -74,11 +146,23 @@ export default function InventoryOperationsPage({ kind = "stock" }) {
         const query = new URLSearchParams(); for (const key of ["storeId", "categoryId"]) if (filters[key]) query.set(key, filters[key]);
         result = await request(`/api/inventory/stock-alerts?${query}`);
       } else if (kind === "reports") {
-        const query = new URLSearchParams(); for (const key of ["fromDate", "toDate", "storeId", "categoryId", "departmentId", "vendorId", "status", "itemId", "search"]) if (filters[key]) query.set(key, filters[key]);
-        result = await request(`/api/inventory/reports/${filters.reportType}?${query}`);
+        const activeKeys = REPORT_FILTER_KEYS[filters.reportType] || [];
+        const query = new URLSearchParams();
+        for (const key of activeKeys) {
+          const val = filters[key];
+          if (val && !(key === "status" && val === "ALL")) query.set(key, val);
+        }
+        const qs = query.toString();
+        result = await request(`/api/inventory/reports/${filters.reportType}${qs ? `?${qs}` : ""}`);
       } else result = await request(`/api/inventory/dashboard?financialYear=${encodeURIComponent(financialYear)}`);
       setData(result);
-    } catch (error) { setData(null); setToastTone("error"); setToast(error.message || "Could not load inventory data."); }
+    } catch (error) {
+      const msg = error.message || "Could not load inventory data.";
+      setData(null);
+      setLoadError(msg);
+      setToastTone("error");
+      setToast(msg);
+    }
     finally { setLoading(false); }
   }, [filters, financialYear, kind]);
 
@@ -123,35 +207,82 @@ export default function InventoryOperationsPage({ kind = "stock" }) {
   const editAsset = (row) => openAction("asset-edit", { id: row.id, currentStoreId: row.currentStoreId, assignedTo: row.assignedTo || "", departmentId: row.departmentId || "", condition: row.condition, status: row.status, note: "" });
 
   const rows = data?.items || data?.rows || [];
-  const exportRows = useMemo(() => rows.map((row) => ({
-    Date: dateLabel(row.date || row.createdAt || row.issuedAt || row.transferDate || row.returnDate),
-    Reference: row.number || row.transferNumber || row.returnNumber || row.assetCode || row.issueNumber || row.grnNumber || "",
-    Item: row.item?.name || row.itemName || row.itemNameSnapshot || "",
-    Store: row.store?.name || row.storeName || "",
-    Department: row.department?.name || row.departmentName || "",
-    Status: row.status || row.alert || "",
-    Quantity: Number(row.quantity ?? row.currentStock ?? 0),
-    Amount: Number(row.amount ?? row.stockValue ?? 0),
-    Vendor: row.vendor || "",
-  })), [rows]);
-  const reportFilterText = () => [filters.fromDate && `From ${filters.fromDate}`, filters.toDate && `To ${filters.toDate}`, filters.storeId && `Store ${options.stores.find((row) => row.id === filters.storeId)?.name || ""}`, filters.categoryId && `Category ${options.categories.find((row) => row.id === filters.categoryId)?.name || ""}`, filters.departmentId && `Department ${options.departments.find((row) => row.id === filters.departmentId)?.name || ""}`, filters.vendorId && `Vendor ${options.vendors?.find((row) => row.id === filters.vendorId)?.name || ""}`, filters.status !== "ALL" && `Status ${filters.status.replaceAll("_", " ")}`].filter(Boolean).join(" · ") || "All records";
+  const activeReportCols = REPORT_COLUMNS[filters.reportType] || REPORT_COLUMNS.stock;
+  const exportRows = useMemo(() => {
+    if (kind === "reports") {
+      return rows.map((row) => {
+        const out = {};
+        for (const col of activeReportCols) {
+          const v = col.val(row);
+          out[col.label] = col.money ? (v == null ? "" : Number(v)) : col.num ? Number(v || 0) : (v ?? "—");
+        }
+        return out;
+      });
+    }
+    return rows.map((row) => ({
+      Date: dateLabel(row.date || row.createdAt || row.issuedAt || row.transferDate || row.returnDate),
+      Reference: row.number || row.transferNumber || row.returnNumber || row.assetCode || row.issueNumber || row.grnNumber || "",
+      Item: row.item?.name || row.itemName || row.itemNameSnapshot || "",
+      Store: row.store?.name || row.storeName || "",
+      Department: row.department?.name || row.departmentName || "",
+      Status: row.status || row.alert || "",
+      Quantity: Number(row.quantity ?? row.currentStock ?? 0),
+      Amount: Number(row.amount ?? row.stockValue ?? 0),
+      Vendor: row.vendor || "",
+    }));
+  }, [rows, kind, activeReportCols]);
+  const reportSummaryText = useMemo(() => {
+    if (kind !== "reports") return `Amount total: ${formatMoney(data?.total || 0)} · Quantity total: ${formatQty(data?.totalQuantity || 0)}`;
+    const parts = [`Records: ${rows.length}`];
+    if (["stock", "grn", "consumption"].includes(filters.reportType)) parts.push(`Total Qty: ${formatQty(data?.totalQuantity || 0)}`);
+    if (["stock", "purchase"].includes(filters.reportType)) parts.push(`Total Amount: ${formatMoney(data?.total || 0)}`);
+    return parts.join(" · ");
+  }, [kind, filters.reportType, rows.length, data?.totalQuantity, data?.total]);
+  const reportFilterText = () => {
+    const allowed = kind === "reports" ? (REPORT_FILTER_KEYS[filters.reportType] || []) : ["fromDate", "toDate", "storeId", "categoryId", "departmentId", "vendorId", "status"];
+    return [
+      allowed.includes("fromDate") && filters.fromDate && `From ${filters.fromDate}`,
+      allowed.includes("toDate") && filters.toDate && `To ${filters.toDate}`,
+      allowed.includes("storeId") && filters.storeId && `Store: ${options.stores.find((row) => row.id === filters.storeId)?.name || ""}`,
+      allowed.includes("categoryId") && filters.categoryId && `Category: ${options.categories.find((row) => row.id === filters.categoryId)?.name || ""}`,
+      allowed.includes("departmentId") && filters.departmentId && `Department: ${options.departments.find((row) => row.id === filters.departmentId)?.name || ""}`,
+      allowed.includes("vendorId") && filters.vendorId && `Vendor: ${options.vendors?.find((row) => row.id === filters.vendorId)?.name || ""}`,
+      allowed.includes("status") && filters.status && filters.status !== "ALL" && `Status: ${filters.status.replaceAll("_", " ")}`,
+    ].filter(Boolean).join(" · ") || "All records";
+  };
+  const reportHeading = kind === "reports" ? `${REPORT_LABELS[filters.reportType] || "Inventory"} Report` : page.title;
+  const getTotalsRow = (headers) => headers.map((header, idx) => {
+    if (idx === 0) return `Total (${rows.length} rows)`;
+    if (header === "Amount") return ["stock", "purchase"].includes(filters.reportType) || kind !== "reports" ? Number(data?.total || 0) : "";
+    if (header === "Quantity" || header === "Accepted Qty") return ["stock", "grn", "consumption"].includes(filters.reportType) || kind !== "reports" ? Number(data?.totalQuantity || 0) : "";
+    return "";
+  });
   const exportExcel = () => {
-    const headers = Object.keys(exportRows[0] || { Date: "", Reference: "", Item: "", Store: "", Department: "", Status: "", Quantity: "", Amount: "", Vendor: "" });
-    const sheet = XLSX.utils.aoa_to_sheet([[window.localStorage.getItem("ps-school-name") || "PowerStudent School"], [page.title], [`Generated ${new Date().toLocaleString("en-IN")}`], [`Filters: ${reportFilterText()}`], [], headers]);
+    const headers = kind === "reports" ? activeReportCols.map((c) => c.label) : Object.keys(exportRows[0] || { Date: "", Reference: "", Item: "", Store: "", Department: "", Status: "", Quantity: "", Amount: "", Vendor: "" });
+    const sheet = XLSX.utils.aoa_to_sheet([[window.localStorage.getItem("ps-school-name") || "PowerStudent School"], [reportHeading], [`Generated ${new Date().toLocaleString("en-IN")}`], [`Filters: ${reportFilterText()}`], [], headers]);
     XLSX.utils.sheet_add_json(sheet, exportRows, { origin: "A6", skipHeader: true });
-    const lastCol = headers.length;
-    XLSX.utils.sheet_add_aoa(sheet, [["Total", "", "", "", "", "", data?.totalQuantity || 0, data?.total || 0]], { origin: `A${exportRows.length + 7}` });
+    XLSX.utils.sheet_add_aoa(sheet, [getTotalsRow(headers)], { origin: `A${exportRows.length + 7}` });
     sheet["!cols"] = headers.map((header) => ({ wch: Math.max(14, Math.min(28, header.length + 5)) }));
     const book = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(book, sheet, "Inventory Report"); XLSX.writeFile(book, `inventory-${kind}-${filters.reportType}-${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
   const printReport = () => {
     const win = window.open("", "_blank"); if (!win) return;
-    const headers = Object.keys(exportRows[0] || { Date: "", Reference: "", Item: "", Store: "", Department: "", Status: "", Quantity: "", Amount: "", Vendor: "" });
-    const printRows = exportRows.map((row) => ({ ...row, Amount: row.Amount ? formatMoney(row.Amount) : "—" }));
-    win.document.write(`<html><head><meta charset="utf-8"><title>${htmlEscape(page.title)}</title><style>body{font:12px Arial;padding:24px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #94a3b8;padding:7px;text-align:left}th{background:#eaf0f6}@page{size:A4 landscape;margin:12mm}</style></head><body><h1>${htmlEscape(page.title)}</h1><p>${htmlEscape(window.localStorage.getItem("ps-school-name") || "PowerStudent School")}</p><p>${htmlEscape(reportFilterText())} · Generated ${htmlEscape(new Date().toLocaleString("en-IN"))}</p><p>Amount total: ${htmlEscape(formatMoney(data?.total || 0))} · Quantity total: ${htmlEscape(formatQty(data?.totalQuantity || 0))}</p><table><thead><tr>${headers.map((head) => `<th>${htmlEscape(head)}</th>`).join("")}</tr></thead><tbody>${printRows.map((row) => `<tr>${headers.map((head) => `<td>${htmlEscape(row[head])}</td>`).join("")}</tr>`).join("")}</tbody><tfoot><tr><th>Total</th>${headers.slice(1).map((head) => `<th>${head === "Amount" ? htmlEscape(formatMoney(data?.total || 0)) : head === "Quantity" ? htmlEscape(formatQty(data?.totalQuantity || 0)) : ""}</th>`).join("")}</tr></tfoot></table><script>window.onload=()=>window.print()</script></body></html>`); win.document.close();
+    const headers = kind === "reports" ? activeReportCols.map((c) => c.label) : Object.keys(exportRows[0] || { Date: "", Reference: "", Item: "", Store: "", Department: "", Status: "", Quantity: "", Amount: "", Vendor: "" });
+    const totals = getTotalsRow(headers);
+    const printRows = exportRows.map((row) => {
+      const copy = { ...row };
+      if ("Amount" in copy) copy.Amount = copy.Amount === "" || copy.Amount == null ? "—" : formatMoney(copy.Amount);
+      if ("Quantity" in copy) copy.Quantity = formatQty(copy.Quantity);
+      if ("Accepted Qty" in copy) copy["Accepted Qty"] = formatQty(copy["Accepted Qty"]);
+      return copy;
+    });
+    win.document.write(`<html><head><meta charset="utf-8"><title>${htmlEscape(reportHeading)}</title><style>body{font:12px Arial;padding:24px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #94a3b8;padding:7px;text-align:left}th{background:#eaf0f6}tfoot th{background:#f1f5f9}@page{size:A4 landscape;margin:12mm}</style></head><body><h1>${htmlEscape(reportHeading)}</h1><p>${htmlEscape(window.localStorage.getItem("ps-school-name") || "PowerStudent School")}</p><p>Filters: ${htmlEscape(reportFilterText())} · Generated ${htmlEscape(new Date().toLocaleString("en-IN"))}</p><p>${htmlEscape(reportSummaryText)}</p><table><thead><tr>${headers.map((head) => `<th>${htmlEscape(head)}</th>`).join("")}</tr></thead><tbody>${printRows.map((row) => `<tr>${headers.map((head) => `<td>${htmlEscape(row[head] ?? "—")}</td>`).join("")}</tr>`).join("")}</tbody><tfoot><tr>${headers.map((head, idx) => `<th>${idx === 0 ? htmlEscape(totals[idx]) : head === "Amount" && totals[idx] !== "" ? htmlEscape(formatMoney(totals[idx])) : (head === "Quantity" || head === "Accepted Qty") && totals[idx] !== "" ? htmlEscape(formatQty(totals[idx])) : ""}</th>`).join("")}</tr></tfoot></table><script>window.onload=()=>window.print()</script></body></html>`); win.document.close();
   };
 
-  const baseFilters = (keys) => <div style={{ display: "flex", alignItems: "end", flexWrap: "wrap", gap: 10 }}>{keys.includes("storeId") && <FormField label="Store"><Select style={{ minWidth: 170 }} value={filters.storeId} onChange={(event) => setFilters({ ...filters, storeId: event.target.value })}><option value="">All Stores</option>{options.stores.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</Select></FormField>}{keys.includes("categoryId") && <FormField label="Category"><Select style={{ minWidth: 170 }} value={filters.categoryId} onChange={(event) => setFilters({ ...filters, categoryId: event.target.value })}><option value="">All Categories</option>{options.categories.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</Select></FormField>}{keys.includes("itemId") && <FormField label="Item"><Select style={{ minWidth: 190 }} value={filters.itemId} onChange={(event) => setFilters({ ...filters, itemId: event.target.value })}><option value="">All Items</option>{options.items.map((row) => <option key={row.id} value={row.id}>{row.name} ({row.code})</option>)}</Select></FormField>}{keys.includes("departmentId") && <FormField label="Department"><Select style={{ minWidth: 170 }} value={filters.departmentId} onChange={(event) => setFilters({ ...filters, departmentId: event.target.value })}><option value="">All Departments</option>{options.departments.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</Select></FormField>}{keys.includes("vendorId") && <FormField label="Vendor"><Select style={{ minWidth: 170 }} value={filters.vendorId} onChange={(event) => setFilters({ ...filters, vendorId: event.target.value })}><option value="">All Vendors</option>{options.vendors?.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</Select></FormField>}{keys.includes("search") && <FormField label="Search"><Input style={{ minWidth: 180 }} value={filters.search || ""} onChange={(event) => setFilters({ ...filters, search: event.target.value })} /></FormField>}{keys.includes("status") && <FormField label="Status"><Select style={{ minWidth: 140 }} value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })}><option value="ALL">All Statuses</option>{["ACTIVE", "INACTIVE", "DRAFT", "SUBMITTED", "APPROVED", "REJECTED", "CANCELLED", "POSTED", "IN_STORE", "ASSIGNED", "UNDER_REPAIR", "DISPOSED", "LOW_STOCK", "REORDER"].map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}</Select></FormField>}{keys.includes("fromDate") && <FormField label="From Date"><DatePicker style={{ width: 150 }} value={filters.fromDate} onChange={(event) => setFilters({ ...filters, fromDate: event.target.value })} /></FormField>}{keys.includes("toDate") && <FormField label="To Date"><DatePicker style={{ width: 150 }} value={filters.toDate} onChange={(event) => setFilters({ ...filters, toDate: event.target.value })} /></FormField>}<Button variant="primary" onClick={load} loading={loading}>Search</Button><Button variant="secondary" onClick={() => setFilters(emptyFilters)} icon={<RefreshCw size={14} />}>Reset</Button></div>;
+  const statusDropdownOptions = kind === "reports"
+    ? (REPORT_STATUS_OPTIONS[filters.reportType] || [])
+    : ["ACTIVE", "INACTIVE", "DRAFT", "SUBMITTED", "APPROVED", "REJECTED", "CANCELLED", "POSTED", "IN_STORE", "ASSIGNED", "UNDER_REPAIR", "DISPOSED", "LOW_STOCK", "REORDER"];
+  const baseFilters = (keys, onReset) => <div style={{ display: "flex", alignItems: "flex-end", flexWrap: "nowrap", gap: 8, overflowX: "auto", paddingBottom: 2 }}>{keys.includes("storeId") && <FormField label="Store"><Select style={{ minWidth: 145, width: 155 }} value={filters.storeId} onChange={(event) => setFilters({ ...filters, storeId: event.target.value })}><option value="">All Stores</option>{options.stores.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</Select></FormField>}{keys.includes("categoryId") && <FormField label="Category"><Select style={{ minWidth: 145, width: 155 }} value={filters.categoryId} onChange={(event) => setFilters({ ...filters, categoryId: event.target.value })}><option value="">All Categories</option>{options.categories.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</Select></FormField>}{keys.includes("itemId") && <FormField label="Item"><Select style={{ minWidth: 170, width: 185 }} value={filters.itemId} onChange={(event) => setFilters({ ...filters, itemId: event.target.value })}><option value="">All Items</option>{options.items.map((row) => <option key={row.id} value={row.id}>{row.name} ({row.code})</option>)}</Select></FormField>}{keys.includes("departmentId") && <FormField label="Department"><Select style={{ minWidth: 145, width: 160 }} value={filters.departmentId} onChange={(event) => setFilters({ ...filters, departmentId: event.target.value })}><option value="">All Departments</option>{options.departments.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</Select></FormField>}{keys.includes("vendorId") && <FormField label="Vendor"><Select style={{ minWidth: 145, width: 160 }} value={filters.vendorId} onChange={(event) => setFilters({ ...filters, vendorId: event.target.value })}><option value="">All Vendors</option>{(options.vendors || []).map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</Select></FormField>}{keys.includes("search") && <FormField label="Search"><Input style={{ minWidth: 160 }} value={filters.search || ""} onChange={(event) => setFilters({ ...filters, search: event.target.value })} /></FormField>}{keys.includes("status") && <FormField label="Status"><Select style={{ minWidth: 130, width: 145 }} value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })}><option value="ALL">All Statuses</option>{statusDropdownOptions.map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}</Select></FormField>}{keys.includes("fromDate") && <FormField label="From"><DatePicker style={{ width: 145 }} value={filters.fromDate} onChange={(event) => setFilters({ ...filters, fromDate: event.target.value })} /></FormField>}{keys.includes("toDate") && <FormField label="To"><DatePicker style={{ width: 145 }} value={filters.toDate} onChange={(event) => setFilters({ ...filters, toDate: event.target.value })} /></FormField>}<div style={{ display: "inline-flex", gap: 6, flexShrink: 0, marginBottom: 1 }}><Button size="sm" variant="primary" onClick={load} loading={loading}>Search</Button><Button size="sm" variant="secondary" onClick={onReset || (() => setFilters(emptyFilters))} icon={<RefreshCw size={13} />}>Reset</Button></div></div>;
 
   const stockRows = data?.rows || [];
   const stockColumns = [
@@ -172,7 +303,17 @@ export default function InventoryOperationsPage({ kind = "stock" }) {
   const assetColumns = [
     { key: "assetCode", label: "Asset Code" }, { key: "item", label: "Item", render: (row) => row.item?.name || row.inventoryItemId }, { key: "categoryId", label: "Category", render: (row) => options.categories.find((category) => category.id === row.categoryId)?.name || "—" }, { key: "currentStoreId", label: "Location", render: (row) => options.stores.find((store) => store.id === row.currentStoreId)?.name || "—" }, { key: "assignedTo", label: "Assigned To", render: (row) => row.assignedTo || "—" }, { key: "condition", label: "Condition" }, { key: "status", label: "Status", render: (row) => <StatusBadge tone={row.status === "IN_STORE" ? "active" : row.status.toLowerCase()}>{row.status.replaceAll("_", " ")}</StatusBadge> }, { key: "actions", label: "Actions", render: (row) => <div style={{ display: "flex", gap: 5 }}><Button size="sm" onClick={() => editAsset(row)}>Update</Button><Button size="sm" onClick={() => loadAssetHistory(row)} icon={<History size={13} />}>History</Button></div> },
   ];
-  const reportColumns = exportRows.length ? Object.keys(exportRows[0]).map((key) => ({ key, label: key, render: (row) => key === "Amount" ? (row.Amount ? formatMoney(row.Amount) : "—") : row[key] })) : [{ key: "date", label: "Date" }, { key: "reference", label: "Reference" }, { key: "item", label: "Item" }, { key: "store", label: "Store" }, { key: "department", label: "Department" }, { key: "status", label: "Status" }, { key: "quantity", label: "Quantity" }, { key: "amount", label: "Amount" }];
+  const reportColumns = activeReportCols.map((col) => ({
+    key: col.key,
+    label: col.label,
+    render: (row) => {
+      const value = col.val(row);
+      if (col.money) return value == null ? "—" : formatMoney(value);
+      if (col.num) return formatQty(value);
+      if (col.key === "status") return <StatusBadge tone={String(value).toUpperCase().includes("INACTIVE") || String(value).toUpperCase().includes("REJECT") || String(value).toUpperCase().includes("DISPOS") ? "red" : String(value).toUpperCase().includes("ACTIVE") || String(value).toUpperCase().includes("APPROV") || String(value).toUpperCase().includes("POSTED") ? "success" : "blue"}>{value}</StatusBadge>;
+      return value ?? "—";
+    },
+  }));
   const dashboardCharts = [
     { title: "Monthly Purchase Amount", rows: data?.monthlyPurchases, axis: "month", type: "bar", values: [["amount", "Purchase Amount"]], money: true },
     { title: "Monthly Stock Received and Issued", rows: data?.monthlyStockMovement, axis: "month", type: "line", values: [["received", "Received"], ["issued", "Issued"]] },
@@ -215,7 +356,38 @@ export default function InventoryOperationsPage({ kind = "stock" }) {
 
     {kind === "alerts" && <><Panel title="Alert Filters">{baseFilters(["storeId", "categoryId"])}</Panel><Panel title="Low Stock and Reorder Items"><Table rows={data?.items || []} columns={[{ key: "itemName", label: "Item" }, { key: "category", label: "Category" }, { key: "storeName", label: "Store" }, { key: "currentStock", label: "Current Stock", render: (row) => `${formatQty(row.currentStock)} ${row.unit}` }, { key: "minimumStockLevel", label: "Minimum", render: (row) => row.minimumStockLevel == null ? "—" : formatQty(row.minimumStockLevel) }, { key: "reorderLevel", label: "Reorder At", render: (row) => row.reorderLevel == null ? "—" : formatQty(row.reorderLevel) }, { key: "alert", label: "Alert", render: (row) => <StatusBadge tone={row.alert === "LOW_STOCK" ? "danger" : "warning"}>{row.alert.replaceAll("_", " ")}</StatusBadge> }]} empty={loading ? "Checking stock…" : "No data found"} /></Panel></>}
 
-    {kind === "reports" && <><Panel title="Report Filters"><div style={{ display: "flex", alignItems: "end", flexWrap: "wrap", gap: 10 }}><FormField label="Report"><Select value={filters.reportType} onChange={(event) => setFilters({ ...filters, reportType: event.target.value })}>{REPORTS.map((report) => <option key={report} value={report}>{report[0].toUpperCase() + report.slice(1)}</option>)}</Select></FormField>{baseFilters(["fromDate", "toDate", "storeId", "categoryId", "departmentId", "vendorId", "status"])}</div></Panel><Panel title={`${filters.reportType[0].toUpperCase() + filters.reportType.slice(1)} Report`} aside={<b>Total: {formatMoney(data?.total || 0)}</b>}><Table rows={rows} columns={reportColumns} empty={loading ? "Loading report…" : "No data found"} /></Panel></>}
+    {kind === "reports" && <>
+      <Panel title="Report Filters">
+        <div style={{ display: "flex", alignItems: "flex-end", gap: 10, flexWrap: "nowrap", overflowX: "auto", paddingBottom: 2 }}>
+          <FormField label="Report">
+            <Select
+              style={{ minWidth: 145, width: 155 }}
+              value={filters.reportType}
+              onChange={(event) => setFilters({ ...emptyFilters, reportType: event.target.value })}
+            >
+              {REPORTS.map((report) => <option key={report} value={report}>{REPORT_LABELS[report]}</option>)}
+            </Select>
+          </FormField>
+          {baseFilters(
+            REPORT_FILTER_KEYS[filters.reportType] || [],
+            () => setFilters({ ...emptyFilters, reportType: filters.reportType })
+          )}
+        </div>
+      </Panel>
+      <Panel
+        title={reportHeading}
+        aside={<span style={{ fontSize: 13, fontWeight: 600, color: "#163252" }}>{reportSummaryText}</span>}
+      >
+        {loadError ? (
+          <div role="alert" style={{ padding: "18px 16px", borderRadius: 10, background: "#FEF2F2", border: "1px solid #FECACA", color: "#991B1B", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <span><strong>Could not load report:</strong> {loadError}</span>
+            <Button size="sm" variant="secondary" onClick={load} icon={<RefreshCw size={13} />}>Retry</Button>
+          </div>
+        ) : (
+          <Table rows={rows} columns={reportColumns} empty={loading ? "Loading report…" : "No data found"} />
+        )}
+      </Panel>
+    </>}
 
     {kind === "dashboard" && <>
       <Panel title="Financial Year" aside={<small>Applies to purchase, stock movement and consumption charts</small>}><div style={{ display: "flex", alignItems: "end", gap: 12, flexWrap: "wrap" }}><FormField label="Financial Year"><Select style={{ width: 180 }} value={financialYear} onChange={(event) => setFinancialYear(event.target.value)}>{financialYearOptions.map((year) => <option key={year} value={year}>{year}</option>)}</Select></FormField></div></Panel>
