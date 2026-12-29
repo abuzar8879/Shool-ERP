@@ -7,6 +7,7 @@ import { getTeacherBySubject } from "./subjectTeacherAllocationStore.js";
 import { getTimetableByDate, getPeriodSettings } from "./timetableStore.js";
 import { getSubjectById } from "./subjectManagementStore.js";
 import { getTeacherById } from "./teacherStore.js";
+import { getSubstitutionForSlot } from "./substitutionStore.js";
 
 const PERIOD_TIMINGS = [
   { periodNo: 1, periodId: "P1", label: "Period 1", startTime: "09:00 AM", endTime: "09:45 AM" },
@@ -61,7 +62,9 @@ export function getPeriodsForSchedule({ className = "Class 1", section = "A", da
         const entry = published.entries.find((e) => e.day === day && e.periodId === p.id);
         if (!entry) return null;
         const sub = getSubjectById(entry.subjectId);
-        const tch = getTeacherById(entry.teacherId);
+        const substitution = getSubstitutionForSlot({ scope, date, className, sectionName: section, periodId: p.id });
+        const effectiveTeacherId = substitution ? substitution.substituteTeacherId : entry.teacherId;
+        const tch = getTeacherById(effectiveTeacherId);
         return {
           className,
           section,
@@ -73,8 +76,10 @@ export function getPeriodsForSchedule({ className = "Class 1", section = "A", da
           endTime: p.endTime,
           subjectId: entry.subjectId,
           subject: sub?.name || entry.subjectId,
-          teacherId: entry.teacherId,
-          teacherName: tch?.name || entry.teacherId,
+          teacherId: effectiveTeacherId,
+          teacherName: tch?.name || effectiveTeacherId,
+          isSubstituted: Boolean(substitution),
+          originalTeacherId: substitution ? entry.teacherId : "",
           source: "PUBLISHED_TIMETABLE",
         };
       })

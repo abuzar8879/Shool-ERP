@@ -24,6 +24,7 @@ import { getClassCapacityData } from "../../data/classCapacityStore.js";
 import { getSubjectById } from "../../data/subjectManagementStore.js";
 import { getTeacherById } from "../../data/teacherStore.js";
 import { getHolidayDetails, subscribeCalendarStore } from "../../data/academicCalendarStore.js";
+import { getSubstitutionForSlot, subscribeSubstitutionStore } from "../../data/substitutionStore.js";
 import {
   getPeriodSettings,
   getTimetableByDate,
@@ -96,6 +97,7 @@ export default function ClassTimetablePage({
   const [searchParams] = useSearchParams();
   const [ttTick, setTtTick] = useState(0);
   const [calTick, setCalTick] = useState(0);
+  const [subTick, setSubTick] = useState(0);
 
   const todayIso = useMemo(() => toIso(new Date()), []);
   const qpClass = searchParams.get("class") || "";
@@ -122,6 +124,7 @@ export default function ClassTimetablePage({
 
   useEffect(() => subscribeTimetableStore(() => setTtTick((v) => v + 1)), []);
   useEffect(() => subscribeCalendarStore(() => setCalTick((v) => v + 1)), []);
+  useEffect(() => subscribeSubstitutionStore(() => setSubTick((v) => v + 1)), []);
 
   const classList = useMemo(() => getClassCapacityData() || [], []);
   const yearOptions = useMemo(
@@ -512,19 +515,20 @@ export default function ClassTimetablePage({
                           if (!entry) return <td key={wd.iso} style={{ textAlign: "center", color: "#cbd5e1" }}>—</td>;
 
                           const sub = getSubjectById(entry.subjectId);
-                          const tch = getTeacherById(entry.teacherId);
+                          const substitution = getSubstitutionForSlot({ scope, date: wd.iso, className: loaded.className, sectionName: loaded.sectionName, periodId: p.id });
+                          const tch = getTeacherById(substitution ? substitution.substituteTeacherId : entry.teacherId);
                           const pal = pastel(entry.subjectId);
 
                           return (
                             <td key={wd.iso} style={{ padding: 6, background: isRunning ? "#eff6ff" : "#fff" }}>
                               <button
                                 type="button"
-                                onClick={() => setLectureModal({ entry, sub, tch, period: p, date: wd.iso, dayName: wd.dayName })}
+                                onClick={() => setLectureModal({ entry, sub, tch, substitution, origTch: substitution ? getTeacherById(entry.teacherId) : null, period: p, date: wd.iso, dayName: wd.dayName })}
                                 style={{
                                   width: "100%",
                                   textAlign: "left",
                                   background: pal.bg,
-                                  border: isRunning ? "2px solid #2879c7" : `1px solid ${pal.border}`,
+                                  border: substitution ? "1.5px solid #9333ea" : isRunning ? "2px solid #2879c7" : `1px solid ${pal.border}`,
                                   borderRadius: 8,
                                   padding: "7px 9px",
                                   cursor: "pointer",
@@ -532,6 +536,11 @@ export default function ClassTimetablePage({
                               >
                                 <div style={{ fontWeight: 700, fontSize: 12.5, color: pal.text }}>{sub?.name || entry.subjectId}</div>
                                 <div style={{ fontSize: 11, color: "#475569", marginTop: 2 }}>{tch?.name || entry.teacherId}</div>
+                                {substitution && (
+                                  <span style={{ display: "inline-block", marginTop: 3, fontSize: 9.5, fontWeight: 700, background: "#f3e8ff", color: "#7e22ce", padding: "1px 6px", borderRadius: 999 }}>
+                                    Substituted
+                                  </span>
+                                )}
                               </button>
                             </td>
                           );
@@ -591,6 +600,7 @@ export default function ClassTimetablePage({
               {[
                 ["Subject", `${lectureModal.sub?.name || lectureModal.entry.subjectId} (${lectureModal.sub?.code || "—"})`],
                 ["Teacher", lectureModal.tch?.name || lectureModal.entry.teacherId],
+                ...(lectureModal.substitution && lectureModal.origTch ? [["Original Teacher", `${lectureModal.origTch.name} (Substituted)`]] : []),
                 ["Class & Section", `${loaded?.className} - Section ${loaded?.sectionName}`],
                 ["Period", lectureModal.period.name],
                 ["Date", `${lectureModal.dayName}, ${lectureModal.date}`],
