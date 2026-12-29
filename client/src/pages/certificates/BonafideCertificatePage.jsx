@@ -14,6 +14,7 @@ import {
 import {
   Button,
   Input,
+  SearchableSelect,
   Select,
   ToastNotification,
 } from "../../components/ui/index.js";
@@ -756,144 +757,59 @@ export default function BonafideCertificatePage({
             <h2 style={{ margin: "0 0 10px", fontSize: 14, fontWeight: 700, color: "#17365d", textTransform: "uppercase", letterSpacing: "0.04em" }}>
               Student Details
             </h2>
-            <div ref={dropdownRef} style={{ position: "relative" }}>
+            <div>
               <label style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: "#334155", marginBottom: 6 }}>
                 Select Student <span style={{ color: "#dc2626" }}>*</span>
               </label>
-              <div style={{ position: "relative" }}>
-                <Search
-                  size={15}
-                  style={{
-                    position: "absolute",
-                    left: 11,
-                    top: "50%",
-                    transform: "translateY(-50%)",
-                    color: "#64748b",
-                    pointerEvents: "none",
-                  }}
-                />
-                <input
-                  type="text"
-                  value={studentQuery}
-                  onFocus={() => setDropdownOpen(true)}
-                  onChange={(e) => {
-                    setStudentQuery(e.target.value);
-                    setDropdownOpen(true);
-                    if (selectedStudentId) setSelectedStudentId("");
-                  }}
-                  placeholder="Search by Name, Admission No., GR No. or Roll No."
-                  style={{
-                    width: "100%",
-                    padding: "9px 32px 9px 34px",
-                    borderRadius: 8,
-                    border: "1px solid #cbd5e1",
-                    fontSize: 13.5,
-                    outline: "none",
-                    background: "#fff",
-                    color: "#0f172a",
-                  }}
-                />
-                {studentQuery && (
-                  <button
-                    type="button"
-                    aria-label="Clear student search"
-                    onClick={() => {
-                      setStudentQuery("");
-                      setSelectedStudentId("");
-                      setDropdownOpen(true);
-                    }}
-                    style={{
-                      position: "absolute",
-                      right: 8,
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      background: "transparent",
-                      border: "none",
-                      cursor: "pointer",
-                      color: "#64748b",
-                      padding: 2,
-                    }}
-                  >
-                    <X size={14} />
-                  </button>
-                )}
-              </div>
-
-              {dropdownOpen && (
-                <div
-                  style={{
-                    position: "absolute",
-                    top: "100%",
-                    left: 0,
-                    right: 0,
-                    marginTop: 4,
-                    background: "#fff",
-                    border: "1px solid #cbd5e1",
-                    borderRadius: 10,
-                    boxShadow: "0 10px 25px rgba(15,23,42,0.12)",
-                    maxHeight: 240,
-                    overflowY: "auto",
-                    zIndex: 30,
-                  }}
-                >
-                  {filteredStudents.length === 0 ? (
-                    <div style={{ padding: 12, fontSize: 13, color: "#64748b", textAlign: "center" }}>
-                      No matching students found in this branch.
+              <SearchableSelect
+                ariaLabel="Select Student"
+                options={allBranchStudents}
+                value={selectedStudentId}
+                onChange={(nextVal, stu) => {
+                  if (stu) handleSelectStudent(stu);
+                  else {
+                    setSelectedStudentId("");
+                    setStudentQuery("");
+                  }
+                }}
+                placeholder="Search by name, admission no., GR no. or roll no."
+                getOptionValue={(s) => s.id}
+                getOptionLabel={(s) => s.name}
+                getOptionSearchText={(s) => `${s.name} ${s.admissionNo} ${s.grNo || ""} ${s.generalRegisterNo || ""} ${s.rollNo || ""}`}
+                emptyMessage="No matching students found in this branch."
+                renderOption={(stu) => (
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <div
+                      style={{
+                        width: 30,
+                        height: 30,
+                        borderRadius: "50%",
+                        background: stu.avatarBg || "#dbeafe",
+                        color: stu.avatarColor || "#1d4ed8",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontSize: 11,
+                        fontWeight: 700,
+                        flexShrink: 0,
+                        overflow: "hidden",
+                      }}
+                    >
+                      {stu.photoUrl ? (
+                        <img src={stu.photoUrl} alt={stu.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      ) : (
+                        stu.initials
+                      )}
                     </div>
-                  ) : (
-                    filteredStudents.map((stu) => (
-                      <button
-                        key={stu.id}
-                        type="button"
-                        onClick={() => handleSelectStudent(stu)}
-                        style={{
-                          width: "100%",
-                          textAlign: "left",
-                          padding: "9px 12px",
-                          border: "none",
-                          borderBottom: "1px solid #f1f5f9",
-                          background: String(stu.id) === String(selectedStudentId) ? "#eff6ff" : "#fff",
-                          cursor: "pointer",
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 10,
-                        }}
-                      >
-                        <div
-                          style={{
-                            width: 30,
-                            height: 30,
-                            borderRadius: "50%",
-                            background: stu.avatarBg || "#dbeafe",
-                            color: stu.avatarColor || "#1d4ed8",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            fontSize: 11,
-                            fontWeight: 700,
-                            flexShrink: 0,
-                            overflow: "hidden",
-                          }}
-                        >
-                          {stu.photoUrl ? (
-                            <img src={stu.photoUrl} alt={stu.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                          ) : (
-                            stu.initials
-                          )}
-                        </div>
-                        <div style={{ minWidth: 0, flex: 1 }}>
-                          <div style={{ fontSize: 13, fontWeight: 600, color: "#0f172a", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                            {stu.name}
-                          </div>
-                          <div style={{ fontSize: 11.5, color: "#64748b" }}>
-                            {stu.admissionNo} · {stu.className}{stu.section ? `-${stu.section}` : ""} · Roll {stu.rollNo || "—"}
-                          </div>
-                        </div>
-                      </button>
-                    ))
-                  )}
-                </div>
-              )}
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: "#0f172a" }}>{stu.name}</div>
+                      <div style={{ fontSize: 11.5, color: "#64748b" }}>
+                        {stu.admissionNo} · {stu.className}{stu.section ? `-${stu.section}` : ""} · Roll {stu.rollNo || "—"}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              />
             </div>
 
             {/* Selected Student Compact Card */}

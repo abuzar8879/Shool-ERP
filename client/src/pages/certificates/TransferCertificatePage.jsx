@@ -17,6 +17,7 @@ import {
 import {
   Button,
   Input,
+  SearchableSelect,
   Select,
   StatusBadge,
   StickyActionBar,
@@ -510,31 +511,34 @@ export default function TransferCertificatePage({ activeSchool, activeBranch, ac
         {/* LEFT PANEL */}
         <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <div className="ps-card" style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ position: "relative" }}>
-              <Search size={14} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
-              <Input
-                value={studentQuery}
-                onChange={(e) => setStudentQuery(e.target.value)}
-                placeholder="Search student name, adm no., GR no. or roll..."
-                style={{ paddingLeft: 32 }}
+            <label style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+              <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--heading)" }}>Select Student *</span>
+              <SearchableSelect
+                ariaLabel="Select Student"
+                options={allStudents}
+                value={selectedStudentId}
+                onChange={(nextVal, stu) => {
+                  if (stu) selectStudent(stu);
+                  else setSelectedStudentId("");
+                }}
+                placeholder="Search by name, admission no., GR no. or roll no."
+                getOptionValue={(s) => s.id}
+                getOptionLabel={(s) => s.name}
+                getOptionSearchText={(s) => `${s.name} ${s.admissionNo} ${s.grNo || ""} ${s.rollNo || ""}`}
+                emptyMessage="No students found"
+                renderOption={(s) => (
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <span style={{ width: 30, height: 30, borderRadius: "50%", background: s.avatarBg || "#dbeafe", color: s.avatarColor || "#1d4ed8", display: "grid", placeItems: "center", fontSize: 11, fontWeight: 700, flexShrink: 0, overflow: "hidden" }}>
+                      {s.photoUrl ? <img src={s.photoUrl} alt={s.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : s.initials}
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: "#0f172a" }}>{s.name}</div>
+                      <div style={{ fontSize: 11.5, color: "#64748b" }}>{s.admissionNo} · {s.className}{s.section ? `-${s.section}` : ""} · Roll {s.rollNo || "—"}</div>
+                    </div>
+                  </div>
+                )}
               />
-            </div>
-
-            <Select
-              aria-label="Select Student"
-              value={selectedStudentId}
-              onChange={(e) => {
-                const stu = allStudents.find((s) => String(s.id) === e.target.value);
-                if (stu) selectStudent(stu);
-              }}
-            >
-              <option value="">Select a student ({matchingStudents.length} available)</option>
-              {matchingStudents.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.admissionNo} · {s.className}-{s.section || "—"} · {s.status})
-                </option>
-              ))}
-            </Select>
+            </label>
 
             {selectedStudent && transferEvents.length > 1 && (
               <Select

@@ -15,6 +15,7 @@ import {
 import {
   Button,
   Input,
+  SearchableSelect,
   Select,
   ToastNotification,
 } from "../../components/ui/index.js";
@@ -643,18 +644,47 @@ export default function SubjectTeacherAllocationPage({
 
             <div>
               <label className="sta-label">Teacher *</label>
-              <Input
-                value={teacherSearch}
-                onChange={(e) => setTeacherSearch(e.target.value)}
-                placeholder="Filter teacher by name or EMP ID..."
-                style={{ marginBottom: 6, fontSize: 12.5 }}
+              <SearchableSelect
+                ariaLabel="Teacher"
+                options={activeTeachers}
+                value={formTeacherId}
+                onChange={(nextVal) => setFormTeacherId(nextVal)}
+                placeholder="Search teacher by name or employee ID"
+                getOptionValue={(t) => t.id}
+                getOptionLabel={(t) => t.name}
+                getOptionSearchText={(t) => `${t.name} ${t.employeeId}`}
+                emptyMessage="No active teachers found"
+                renderOption={(t) => (
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <div
+                      style={{
+                        width: 30,
+                        height: 30,
+                        borderRadius: "50%",
+                        background: t.avatarBg || "#dbeafe",
+                        color: t.avatarColor || "#1d4ed8",
+                        fontSize: 11,
+                        fontWeight: 700,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
+                        overflow: "hidden",
+                      }}
+                    >
+                      {t.photoUrl ? (
+                        <img src={t.photoUrl} alt={t.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      ) : (
+                        t.initials
+                      )}
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 13.5, fontWeight: 600, color: "#0f172a" }}>{t.name}</div>
+                      <div style={{ fontSize: 11.5, color: "#64748b" }}>{t.employeeId}</div>
+                    </div>
+                  </div>
+                )}
               />
-              <Select value={formTeacherId} onChange={(e) => setFormTeacherId(e.target.value)}>
-                <option value="">Select active teacher</option>
-                {filteredTeacherDropdown.map((t) => (
-                  <option key={t.id} value={t.id}>{t.name} ({t.employeeId})</option>
-                ))}
-              </Select>
             </div>
 
             <div>
