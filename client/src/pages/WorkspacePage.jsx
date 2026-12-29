@@ -905,7 +905,14 @@ export default function WorkspacePage({
                 />
               </Suspense>
             ) : academicSubId === "teacher" ? (
-              <Suspense fallback={<LoadingSkeleton rows={2} />}><TeacherTimetablePage /></Suspense>
+              <Suspense fallback={<LoadingSkeleton rows={2} />}>
+                <TeacherTimetablePage
+                  activeSchool={headerSchool}
+                  activeBranch={activeBranch}
+                  activeYear={viewedYear}
+                  academicYears={visibleHeaderYears}
+                />
+              </Suspense>
             ) : academicSubId === "substitution" ? (
               <Suspense fallback={<LoadingSkeleton rows={2} />}><SubstitutionManagementPage /></Suspense>
             ) : (
