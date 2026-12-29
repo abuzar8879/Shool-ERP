@@ -11,7 +11,7 @@ const listeners = new Set();
 
 function buildDefaultSubjects() {
   const classes = getClassCapacityData() || [];
-  const allClassNames = classes.map((c) => c.name);
+  const allClassNames = classes.map((c) => String(c.className || c.name || "").trim()).filter(Boolean);
   const primary = allClassNames.length ? allClassNames : ["Nursery", "LKG", "UKG", "Class 1", "Class 2"];
 
   return [

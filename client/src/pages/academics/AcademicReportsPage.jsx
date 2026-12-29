@@ -198,7 +198,7 @@ export default function AcademicReportsPage({
         .map((t) => {
           const myAllocs = allocs.filter((a) => a.teacherId === t.id);
           const tt = getTeacherTimetable(t.id, scope);
-          const scheduled = tt?.entries?.length || 0;
+          const scheduled = Array.isArray(tt) ? tt.length : tt?.entries?.length || 0;
           const myDiary = diary.filter((d) => d.teacherId === t.id && d.diaryStatus === "Submitted");
           const conducted = myDiary.filter((d) => d.lectureStatus === "Conducted" || d.lectureStatus === "Partially Conducted").length;
           const subPeriods = subs.filter((s) => s.substituteTeacherId === t.id && s.status !== "Cancelled").length;

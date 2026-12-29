@@ -74,7 +74,8 @@ export function todayIso() {
 }
 
 function getAttendanceSummaryForLecture({ scope, dateIso, className, sectionName, periodId }) {
-  const sessions = getAllPeriodAttendanceSessions() || [];
+  const rawSessions = getAllPeriodAttendanceSessions();
+  const sessions = Array.isArray(rawSessions) ? rawSessions : [];
   const match = sessions.find(
     (s) =>
       (!scope.branchId || !s.branchId || s.branchId === scope.branchId) &&
@@ -144,7 +145,9 @@ export function getTeacherLecturesForDate({ scope = {}, teacherId, dateIso }) {
   const seenKeys = new Set();
 
   // Regular timetable lectures for this teacher on dayName
-  (tt?.entries || [])
+  // (getTeacherTimetable returns an array of lecture entries directly)
+  const ttEntries = Array.isArray(tt) ? tt : Array.isArray(tt?.entries) ? tt.entries : [];
+  ttEntries
     .filter((en) => en.day === dayName)
     .forEach((en) => {
       const subOut = subsForDate.find(
