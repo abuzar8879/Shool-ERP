@@ -88,9 +88,25 @@ const SeatAvailabilityPage = lazy(() => import("./SeatAvailabilityPage.jsx"));
 const BulkStudentImportPage = lazy(() => import("./BulkStudentImportPage.jsx"));
 const FeeHeadPage = lazy(() => import("./FeeHeadPage.jsx"));
 const FeeStructurePage = lazy(() => import("./FeeStructurePage.jsx"));
+const LateFeeSetupPage = lazy(() => import("./LateFeeSetupPage.jsx"));
 const StudentFeeCollectionPage = lazy(() => import("./StudentFeeCollectionPage.jsx"));
+const FeeReceiptManagementPage = lazy(() => import("./FeeReceiptManagementPage.jsx"));
+const FeeRemindersPage = lazy(() => import("./FeeRemindersPage.jsx"));
+const FeeCollectionReportsPage = lazy(() => import("./FeeCollectionReportsPage.jsx"));
+const StudentFeesReportPage = lazy(() => import("./StudentFeesReportPage.jsx"));
+const BalanceFeesReportPage = lazy(() => import("./BalanceFeesReportPage.jsx"));
+const FeesSummaryReportPage = lazy(() => import("./FeesSummaryReportPage.jsx"));
+const FinancialMisReportsPage = lazy(() => import("./FinancialMisReportsPage.jsx"));
+const InventoryMasterPage = lazy(() => import("./InventoryMasterPage.jsx"));
+const VendorManagementPage = lazy(() => import("./VendorManagementPage.jsx"));
+const PurchaseRequisitionPage = lazy(() => import("./PurchaseRequisitionPage.jsx"));
+const PurchaseOrdersPage = lazy(() => import("./PurchaseOrdersPage.jsx"));
+const GoodsReceiptPage = lazy(() => import("./GoodsReceiptPage.jsx"));
+const InventoryOperationsPage = lazy(() => import("./InventoryOperationsPage.jsx"));
 
-const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "certificates", "academics", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "fee-collection"]);
+const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "certificates", "academics", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "late-fee-setups", "fee-collection", "fee-receipts", "fee-reminders", "fee-collection-reports", "student-fees-report", "balance-fees-report", "fees-summary-report", "financial-mis-reports", "inventory-dashboard", "inventory-categories", "inventory-items", "inventory-units", "inventory-stores", "inventory-departments", "inventory-vendors", "inventory-requisitions", "inventory-purchase-orders", "inventory-grn", "inventory-stock", "inventory-consumables", "inventory-assets", "inventory-alerts", "inventory-reports"]);
+
+const INVENTORY_PLACEHOLDERS = {};
 
 function Field({ label, hint, children }) {
   return (
@@ -222,7 +238,7 @@ function ParentAccessPanel() {
       {error && <div className="alert alert-error">{error}</div>}
       {notice && <div className="stage-success"><BadgeCheck size={15} />{notice}</div>}
       {busy ? (
-        <div className="config-loading"><LoaderCircle className="spin" size={18} />Loading school guardians…</div>
+        <div className="config-loading"><LoaderCircle className="spin" size={18} />Loading school guardiansâ€¦</div>
       ) : guardians.length ? (
         <div className="school-list">
           {guardians.map((guardian) => (
@@ -230,13 +246,13 @@ function ParentAccessPanel() {
               <div className="school-monogram">{guardian.name.split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase()}</div>
               <div className="school-info">
                 <div className="school-title"><h3>{guardian.name}</h3></div>
-                <p>{guardian.applications.length} linked application(s) · {guardian.phone || "No phone"}</p>
+                <p>{guardian.applications.length} linked application(s) Â· {guardian.phone || "No phone"}</p>
                 <div className="school-mini-stats">
-                  {guardian.applications.map((application) => <span key={application.id}><strong>{application.applicantName}</strong> · {application.status}</span>)}
+                  {guardian.applications.map((application) => <span key={application.id}><strong>{application.applicantName}</strong> Â· {application.status}</span>)}
                 </div>
                 {guardian.parentUsers.map((user) => (
                   <div className="school-mini-stats" key={user.id}>
-                    <span><strong>Linked login</strong> · {user.isActive ? "Active" : "Disabled"}</span>
+                    <span><strong>Linked login</strong> Â· {user.isActive ? "Active" : "Disabled"}</span>
                     <Button variant="secondary" onClick={() => reset(user)}>Reset password</Button>
                   </div>
                 ))}
@@ -1036,6 +1052,41 @@ export default function WorkspacePage({
           <Suspense fallback={<LoadingSkeleton rows={5} />}>
             <BulkStudentImportPage years={visibleHeaderYears} activeYearId={viewedYear?.id || selectedYearId} activeBranchId={activeBranch?.id || activeBranchId} />
           </Suspense>
+        ) : section === "inventory-categories" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><InventoryMasterPage kind="categories" /></Suspense>
+        ) : section === "inventory-items" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><InventoryMasterPage kind="items" /></Suspense>
+        ) : section === "inventory-units" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><InventoryMasterPage kind="units" /></Suspense>
+        ) : section === "inventory-stores" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><InventoryMasterPage kind="stores" /></Suspense>
+        ) : section === "inventory-departments" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><InventoryMasterPage kind="departments" /></Suspense>
+        ) : section === "inventory-vendors" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><VendorManagementPage /></Suspense>
+        ) : section === "inventory-requisitions" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><PurchaseRequisitionPage /></Suspense>
+        ) : section === "inventory-purchase-orders" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><PurchaseOrdersPage /></Suspense>
+        ) : section === "inventory-grn" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><GoodsReceiptPage /></Suspense>
+        ) : section === "inventory-stock" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><InventoryOperationsPage kind="stock" /></Suspense>
+        ) : section === "inventory-consumables" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><InventoryOperationsPage kind="consumables" /></Suspense>
+        ) : section === "inventory-assets" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><InventoryOperationsPage kind="assets" /></Suspense>
+        ) : section === "inventory-alerts" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><InventoryOperationsPage kind="alerts" /></Suspense>
+        ) : section === "inventory-reports" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><InventoryOperationsPage kind="reports" /></Suspense>
+        ) : section === "inventory-dashboard" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><InventoryOperationsPage kind="dashboard" /></Suspense>
+        ) : INVENTORY_PLACEHOLDERS[section] ? (
+          <section className="ps-card" style={{ maxWidth: 760, padding: 24 }}>
+            <h1 style={{ margin: "0 0 8px", color: "var(--heading)" }}>{INVENTORY_PLACEHOLDERS[section][0]}</h1>
+            <p style={{ margin: 0, color: "var(--text-muted)" }}>{INVENTORY_PLACEHOLDERS[section][1]}</p>
+          </section>
         ) : section === "fee-heads" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}>
             <FeeHeadPage />
@@ -1044,9 +1095,41 @@ export default function WorkspacePage({
           <Suspense fallback={<LoadingSkeleton rows={5} />}>
             <FeeStructurePage years={years} classes={classYearRecords} activeYearId={activeYearId} />
           </Suspense>
+        ) : section === "late-fee-setups" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <LateFeeSetupPage years={years} classes={classYearRecords} />
+          </Suspense>
         ) : section === "fee-collection" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}>
             <StudentFeeCollectionPage years={years} classes={classYearRecords} activeYearId={activeYearId} />
+          </Suspense>
+        ) : section === "fee-receipts" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <FeeReceiptManagementPage years={years} classes={classYearRecords} />
+          </Suspense>
+        ) : section === "fee-reminders" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <FeeRemindersPage years={years} classes={classYearRecords} />
+          </Suspense>
+        ) : section === "fee-collection-reports" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <FeeCollectionReportsPage years={years} classes={classYearRecords} />
+          </Suspense>
+        ) : section === "financial-mis-reports" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <FinancialMisReportsPage years={years} classes={classYearRecords} school={activeSchool} presenter={presenter} />
+          </Suspense>
+        ) : section === "fees-summary-report" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <FeesSummaryReportPage years={years} classes={classYearRecords} school={activeSchool} presenter={presenter} />
+          </Suspense>
+        ) : section === "student-fees-report" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <StudentFeesReportPage years={years} classes={classYearRecords} />
+          </Suspense>
+        ) : section === "balance-fees-report" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <BalanceFeesReportPage years={years} classes={classYearRecords} />
           </Suspense>
         ) : section === "verify" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}>
@@ -1157,7 +1240,7 @@ export default function WorkspacePage({
                           <div className={`school-monogram monogram-${index % 4}`}>{school.name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}</div>
                           <div className="school-info">
                             <div className="school-title"><h3>{school.name}</h3>{school.id === activeSchoolId && <span className="active-badge"><Check size={11} />Current</span>}</div>
-                            <p><span className="school-slug">/{school.slug}</span>{school.years.length > 0 && <><span className="meta-sep">·</span>{school.years.length} academic {school.years.length === 1 ? "year" : "years"}</>}</p>
+                            <p><span className="school-slug">/{school.slug}</span>{school.years.length > 0 && <><span className="meta-sep">Â·</span>{school.years.length} academic {school.years.length === 1 ? "year" : "years"}</>}</p>
                             <div className="school-mini-stats"><span><strong>{school.classes.length}</strong> classes</span><span><strong>{school.classes.reduce((n, c) => n + c.sections.length, 0)}</strong> sections</span><span><strong>{school.years.find((y) => y.isActive)?.name || "No active year"}</strong></span></div>
                           </div>
                           <div className="card-actions">
@@ -1182,7 +1265,7 @@ export default function WorkspacePage({
                               {years.map((year) => (
                                 <div className="record-row" key={year.id}>
                                   <span className="record-dot year-dot" />
-                                  <div className="record-main"><strong>{year.name}</strong><small>{new Date(year.startsOn).toLocaleDateString(undefined, { month: "short", year: "numeric" })} – {new Date(year.endsOn).toLocaleDateString(undefined, { month: "short", year: "numeric" })}</small></div>
+                                  <div className="record-main"><strong>{year.name}</strong><small>{new Date(year.startsOn).toLocaleDateString(undefined, { month: "short", year: "numeric" })} â€“ {new Date(year.endsOn).toLocaleDateString(undefined, { month: "short", year: "numeric" })}</small></div>
                                   {year.isActive && <span className="active-badge"><Check size={10} />Active</span>}
                                   <button className="row-action" onClick={() => openYear(year)} aria-label={`Edit year ${year.name}`}><Settings2 size={14} /></button>
                                   <button className="row-action row-danger" onClick={() => archive(`/api/years/${year.id}/archive`, "academic year")} aria-label={`Archive year ${year.name}`}><Trash2 size={14} /></button>
@@ -1243,7 +1326,7 @@ export default function WorkspacePage({
                       {!activeClass ? (
                         <div className="empty-inline">Select a class to load its saved admission rules.</div>
                       ) : configBusy && !configLoaded ? (
-                        <div className="config-loading"><LoaderCircle className="spin" size={18} />Loading saved settings…</div>
+                        <div className="config-loading"><LoaderCircle className="spin" size={18} />Loading saved settingsâ€¦</div>
                       ) : !config ? (
                         <div className="alert alert-error">{notice?.message || "Admission settings could not be loaded. Refresh the page and try again."}</div>
                       ) : (
@@ -1265,11 +1348,11 @@ export default function WorkspacePage({
                             </div>
                           </div>
                           <div className="settings-card fee-card">
-                            <div className="settings-card-head"><div className="panel-icon icon-green"><span className="rupee-mark">₹</span></div><div><h3>Registration and admission fees</h3><p>Set the one-time form fee and the later admission fee separately.</p></div></div>
+                            <div className="settings-card-head"><div className="panel-icon icon-green"><span className="rupee-mark">â‚¹</span></div><div><h3>Registration and admission fees</h3><p>Set the one-time form fee and the later admission fee separately.</p></div></div>
                             <div className="settings-card-body fee-body">
-                              <Field label="Registration form fee"><div className="currency-input"><span>₹</span><input type="number" min="0" step="0.01" value={config.formFee} onChange={(e) => setConfig({ ...config, formFee: e.target.value === "" ? 0 : Number(e.target.value) })} /></div></Field>
-                              <Field label="Admission fee"><div className="currency-input"><span>₹</span><input type="number" min="0" step="0.01" value={config.admissionFee} onChange={(e) => setConfig({ ...config, admissionFee: e.target.value === "" ? 0 : Number(e.target.value) })} /></div></Field>
-                              <div className="fee-preview"><span>Amount shown at registration</span><strong>{money(config.formFee)}</strong><small>₹0 skips payment and receipt. Existing receipts keep their original amount.</small></div>
+                              <Field label="Registration form fee"><div className="currency-input"><span>â‚¹</span><input type="number" min="0" step="0.01" value={config.formFee} onChange={(e) => setConfig({ ...config, formFee: e.target.value === "" ? 0 : Number(e.target.value) })} /></div></Field>
+                              <Field label="Admission fee"><div className="currency-input"><span>â‚¹</span><input type="number" min="0" step="0.01" value={config.admissionFee} onChange={(e) => setConfig({ ...config, admissionFee: e.target.value === "" ? 0 : Number(e.target.value) })} /></div></Field>
+                              <div className="fee-preview"><span>Amount shown at registration</span><strong>{money(config.formFee)}</strong><small>â‚¹0 skips payment and receipt. Existing receipts keep their original amount.</small></div>
                             </div>
                           </div>
                           {notice && <ErrorNotice notice={notice} />}
@@ -1323,7 +1406,7 @@ export default function WorkspacePage({
           )}
           {modal === "year" && (
             <form className="modal-form" onSubmit={(e) => { e.preventDefault(); const body = { ...yearForm }; runSave(() => request(yearEditId ? `/api/years/${yearEditId}` : `/api/schools/${activeSchoolId}/years`, { method: yearEditId ? "PATCH" : "POST", body: JSON.stringify(body) }), yearEditId ? "Academic year saved" : "Academic year created"); }}>
-              <Field label="Year name"><input value={yearForm.name} onChange={(e) => setYearForm({ ...yearForm, name: e.target.value })} placeholder="2026–2027" required /></Field>
+              <Field label="Year name"><input value={yearForm.name} onChange={(e) => setYearForm({ ...yearForm, name: e.target.value })} placeholder="2026â€“2027" required /></Field>
               <div className="two-fields"><Field label="Starts on"><input type="date" value={yearForm.startsOn} onChange={(e) => setYearForm({ ...yearForm, startsOn: e.target.value })} required /></Field><Field label="Ends on"><input type="date" value={yearForm.endsOn} onChange={(e) => setYearForm({ ...yearForm, endsOn: e.target.value })} required /></Field></div>
               <label className="checkbox-line"><input type="checkbox" checked={yearForm.isActive} onChange={(e) => setYearForm({ ...yearForm, isActive: e.target.checked })} /><span>Set as active academic year</span></label>
               <ErrorNotice notice={notice} />

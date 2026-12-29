@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Eye, Search, Wallet } from "lucide-react";
+import { Eye, ExternalLink, Search, Wallet } from "lucide-react";
 import { Button, DataTable, FormField, Input, Select, SideDrawer, StatusBadge, ToastNotification } from "../components/ui/index.js";
 import { money, request } from "../utils/api.js";
 
@@ -60,15 +60,7 @@ export default function StudentFeeCollectionPage({ years = [], classes: sourceCl
   }
 
   async function startPayment(row) {
-    setError("");
-    setDetail(null);
-    setDetailMode("pay");
-    setPaymentMode("CASH");
-    setInstallmentCount("1");
-    setDetailLoading(true);
-    try { setDetail(await request(`/api/student-fee-collections/${encodeURIComponent(row.id)}`)); }
-    catch (requestError) { setError(requestError.message); }
-    finally { setDetailLoading(false); }
+    window.open(`/fee-payment/${encodeURIComponent(row.id)}`, "_blank", "noopener,noreferrer");
   }
 
   async function refreshDetail() {
@@ -123,6 +115,8 @@ export default function StudentFeeCollectionPage({ years = [], classes: sourceCl
   const payableAmount = detail?.paymentType === "Full Payment"
     ? Number(detail?.collectibleBalance || 0)
     : availableInstallments.slice(0, Number(installmentCount) || 0).reduce((sum, item) => sum + Number(item.balance), 0);
+  const lateFeeQuote = Number(detail?.lateFeeQuote || 0);
+  const totalPayable = payableAmount + lateFeeQuote;
 
   const columns = [
     { key: "admissionNo", label: "Admission Number", render: (row) => <strong>{row.admissionNo}</strong> },
@@ -132,8 +126,9 @@ export default function StudentFeeCollectionPage({ years = [], classes: sourceCl
     { key: "paymentType", label: "Payment Type" },
     { key: "totalAmount", label: "Total Fee", align: "right", render: (row) => money(row.totalAmount) },
     { key: "paidAmount", label: "Paid Amount", align: "right", render: (row) => money(row.paidAmount) },
+    ...(rows.some((row) => Number(row.lateFeePaid || 0) > 0) ? [{ key: "lateFeePaid", label: "LATE FEES", align: "right", render: (row) => money(row.lateFeePaid) }] : []),
     { key: "balance", label: "Balance", align: "right", render: (row) => <strong>{money(row.balance)}</strong> },
-    { key: "actions", label: "Action", align: "right", render: (row) => <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}><Button size="sm" variant="ghost" icon={<Eye size={14} />} onClick={() => viewStudent(row)}>View</Button>{row.balance > 0 && <Button size="sm" variant="soft" icon={<Wallet size={14} />} title={row.pendingAmount > 0 ? "Open to resolve the pending cheque or DD." : undefined} onClick={() => startPayment(row)}>Pay</Button>}</div> },
+    { key: "actions", label: "Action", align: "right", render: (row) => <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}><Button size="sm" variant="ghost" icon={<Eye size={14} />} onClick={() => viewStudent(row)}>View</Button>{row.balance > 0 && <Button size="sm" variant="soft" icon={<ExternalLink size={14} />} title={row.pendingAmount > 0 ? "Open the payment screen to resolve the pending cheque or DD." : undefined} onClick={() => startPayment(row)}>Pay</Button>}</div> },
   ];
 
   const detailColumns = [
@@ -188,8 +183,10 @@ export default function StudentFeeCollectionPage({ years = [], classes: sourceCl
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
           {[["Total Assigned Fee", detail.totalAmount], ["Paid Amount", detail.paidAmount], ["Outstanding Balance", detail.balance]].map(([label, amount]) => <div key={label} style={{ padding: 13, border: "1px solid var(--border)", borderRadius: 9 }}><small style={{ color: "var(--text-muted)" }}>{label}</small><strong style={{ display: "block", marginTop: 5, fontSize: 17 }}>{money(amount)}</strong></div>)}
         </div>
+        {Number(detail.lateFeePaid || 0) > 0 && <div style={{ padding: 12, border: "1px solid var(--border)", borderRadius: 9 }}><strong>LATE FEES paid: {money(detail.lateFeePaid)}</strong></div>}
         <div><h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Fee Head Breakdown</h3><DataTable columns={detailColumns} rows={detail.feeBreakdown || []} emptyTitle="No fee breakdown" /></div>
         {detail.installments?.length > 0 && <div><h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Installment Schedule</h3><DataTable columns={installmentColumns} rows={detail.installments} /></div>}
+        {detail.receipts?.length > 0 && <div><h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Fee Receipts</h3><div style={{ display: "grid", gap: 8 }}>{detail.receipts.map((receipt) => <div key={receipt.id} style={{ padding: 11, border: "1px solid var(--border)", borderRadius: 8, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}><div><strong>{receipt.receiptNumber} · {money(receipt.amount)}</strong><small style={{ display: "block", marginTop: 3, color: "var(--text-muted)" }}>{receipt.paymentMode.replaceAll("_", " ")} · {new Date(receipt.createdAt).toLocaleString("en-IN")}</small></div><div style={{ display: "flex", alignItems: "center", gap: 8 }}><StatusBadge tone={statusTone(receipt.status)}>{labelForStatus(receipt.status)}</StatusBadge>{receipt.status === "SUCCESS" && <Button size="sm" variant="ghost" onClick={() => window.open(`/fee-receipts/${encodeURIComponent(receipt.id)}`, "_blank", "noopener,noreferrer")}>View / Print</Button>}</div></div>)}</div></div>}
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}><span>Overall payment status</span><StatusBadge tone={statusTone(detail.paymentStatus)}>{labelForStatus(detail.paymentStatus)}</StatusBadge></div>
         {detailMode === "pay" && <section style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 15, display: "grid", gap: 14 }}>
           <div><h3 style={{ margin: "0 0 4px", fontSize: 16 }}>Record a Fee Payment</h3><p style={{ margin: 0, color: "var(--text-muted)", fontSize: 13 }}>The server calculates the amount from the outstanding fee balance.</p></div>
@@ -202,12 +199,12 @@ export default function StudentFeeCollectionPage({ years = [], classes: sourceCl
             </div>)}
           </div> : detail.collectibleBalance <= 0 ? <p style={{ margin: 0, color: "var(--text-muted)" }}>There is no amount available to collect.</p> : <form onSubmit={submitPayment} style={{ display: "grid", gap: 12 }}>
             {detail.paymentType !== "Full Payment" && <FormField label="Installments to pay" required hint="Installments are applied oldest first."><Select value={installmentCount} onChange={(event) => setInstallmentCount(event.target.value)}>{availableInstallments.map((item, index) => <option key={item.id} value={String(index + 1)}>{index + 1} installment{index ? "s" : ""} · through installment {item.installmentNumber}</option>)}</Select></FormField>}
-            <div style={{ padding: 12, borderRadius: 8, background: "#f0f6ff", display: "flex", justifyContent: "space-between", gap: 10 }}><span>{detail.paymentType === "Full Payment" ? "Whole outstanding balance" : "Calculated amount"}</span><strong>{money(payableAmount)}</strong></div>
+            <div style={{ padding: 12, borderRadius: 8, background: "#f0f6ff", display: "grid", gap: 8 }}><div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}><span>{detail.paymentType === "Full Payment" ? "Fee Amount" : "Installment Fee Amount"}</span><strong>{money(payableAmount)}</strong></div>{lateFeeQuote > 0 && <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}><span>LATE FEES</span><strong>{money(lateFeeQuote)}</strong></div>}<div style={{ display: "flex", justifyContent: "space-between", gap: 10, borderTop: "1px solid #cbd5e1", paddingTop: 8 }}><strong>Total Payable</strong><strong>{money(totalPayable)}</strong></div></div>
             <FormField label="Payment Mode" required><Select value={paymentMode} onChange={(event) => setPaymentMode(event.target.value)}><option value="CASH">Cash</option><option value="CHEQUE">Cheque</option><option value="DD">DD</option><option value="ONLINE_QR_DEMO">Online QR (Demo)</option></Select></FormField>
             {paymentMode === "CASH" && <><FormField label="Receipt Date" required><Input type="date" required value={paymentForm.receiptDate} onChange={(event) => setPaymentForm((current) => ({ ...current, receiptDate: event.target.value }))} /></FormField><FormField label="Remarks"><Input value={paymentForm.remarks} onChange={(event) => setPaymentForm((current) => ({ ...current, remarks: event.target.value }))} /></FormField></>}
             {paymentMode === "CHEQUE" && <><FormField label="Cheque Number" required><Input required value={paymentForm.chequeNumber} onChange={(event) => setPaymentForm((current) => ({ ...current, chequeNumber: event.target.value }))} /></FormField><FormField label="Cheque Date" required><Input type="date" required value={paymentForm.chequeDate} onChange={(event) => setPaymentForm((current) => ({ ...current, chequeDate: event.target.value }))} /></FormField><FormField label="Bank Name" required><Input required value={paymentForm.bankName} onChange={(event) => setPaymentForm((current) => ({ ...current, bankName: event.target.value }))} /></FormField><FormField label="Remarks"><Input value={paymentForm.remarks} onChange={(event) => setPaymentForm((current) => ({ ...current, remarks: event.target.value }))} /></FormField></>}
             {paymentMode === "DD" && <><FormField label="DD Number" required><Input required value={paymentForm.ddNumber} onChange={(event) => setPaymentForm((current) => ({ ...current, ddNumber: event.target.value }))} /></FormField><FormField label="DD Date" required><Input type="date" required value={paymentForm.ddDate} onChange={(event) => setPaymentForm((current) => ({ ...current, ddDate: event.target.value }))} /></FormField><FormField label="Bank Name" required><Input required value={paymentForm.bankName} onChange={(event) => setPaymentForm((current) => ({ ...current, bankName: event.target.value }))} /></FormField><FormField label="Remarks"><Input value={paymentForm.remarks} onChange={(event) => setPaymentForm((current) => ({ ...current, remarks: event.target.value }))} /></FormField></>}
-            {paymentMode === "ONLINE_QR_DEMO" && <><div style={{ display: "flex", justifyContent: "center", padding: 14, border: "1px dashed var(--border)", borderRadius: 10 }}><div style={{ width: 108, height: 108, display: "grid", gridTemplateColumns: "repeat(9, 1fr)", gap: 2, padding: 7, background: "white", border: "1px solid #cbd5e1" }} aria-label="Illustrative demo QR code">{Array.from({ length: 81 }, (_, index) => <span key={index} style={{ background: ((index * 13 + (index % 9) * 7) % 11) < 5 ? "#0f172a" : "#fff" }} />)}</div></div><strong style={{ textAlign: "center" }}>DEMO PAYMENT - NOT A REAL BANK TRANSACTION</strong><div style={{ textAlign: "center", color: "var(--text-muted)" }}>Demo QR amount: {money(payableAmount)}</div><FormField label="Transaction Date" required><Input type="date" required value={paymentForm.transactionDate} onChange={(event) => setPaymentForm((current) => ({ ...current, transactionDate: event.target.value }))} /></FormField><FormField label="Demo Reference" required><Input required value={paymentForm.demoReference} onChange={(event) => setPaymentForm((current) => ({ ...current, demoReference: event.target.value }))} /></FormField></>}
+            {paymentMode === "ONLINE_QR_DEMO" && <><div style={{ display: "flex", justifyContent: "center", padding: 14, border: "1px dashed var(--border)", borderRadius: 10 }}><div style={{ width: 108, height: 108, display: "grid", gridTemplateColumns: "repeat(9, 1fr)", gap: 2, padding: 7, background: "white", border: "1px solid #cbd5e1" }} aria-label="Illustrative demo QR code">{Array.from({ length: 81 }, (_, index) => <span key={index} style={{ background: ((index * 13 + (index % 9) * 7) % 11) < 5 ? "#0f172a" : "#fff" }} />)}</div></div><strong style={{ textAlign: "center" }}>DEMO PAYMENT - NOT A REAL BANK TRANSACTION</strong><div style={{ textAlign: "center", color: "var(--text-muted)" }}>Demo QR amount: {money(totalPayable)}</div><FormField label="Transaction Date" required><Input type="date" required value={paymentForm.transactionDate} onChange={(event) => setPaymentForm((current) => ({ ...current, transactionDate: event.target.value }))} /></FormField><FormField label="Demo Reference" required><Input required value={paymentForm.demoReference} onChange={(event) => setPaymentForm((current) => ({ ...current, demoReference: event.target.value }))} /></FormField></>}
             {error && <div role="alert" style={{ color: "#9f2d26", fontSize: 13 }}>{error}</div>}
             <Button type="submit" variant="primary" loading={paymentSaving} disabled={payableAmount <= 0}>{paymentMode === "ONLINE_QR_DEMO" ? "Confirm demo payment" : "Confirm Payment"}</Button>
           </form>}

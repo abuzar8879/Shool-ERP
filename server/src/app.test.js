@@ -1,4 +1,4 @@
-import test, { after } from "node:test";
+﻿import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -31,7 +31,7 @@ function createMemoryPrisma() {
 }
 
 function createSetupMemoryPrisma() {
-  const state = { presenters: [], schools: [], years: [], classes: [], sections: [], classYearMappings: [], classYearSections: [], configs: [], feeHeads: [], feeStructures: [], feeStructureDetails: [], feeAssignments: [], feeInstallments: [], feeReceipts: [], feeReceiptDetails: [], enquiries: [], enquiryStatusHistory: [], followUps: [], applications: [], guardians: [], applicationGuardians: [], decisions: [], payments: [], receipts: [], documents: [], reversals: [], students: [], studentGuardians: [], enrolments: [], throttles: [], parentLinks: [] };
+  const state = { presenters: [], schools: [], years: [], classes: [], sections: [], classYearMappings: [], classYearSections: [], configs: [], feeHeads: [], feeStructures: [], feeStructureDetails: [], lateFeeSetups: [], feeAssignments: [], feeInstallments: [], feeReceipts: [], feeReceiptDetails: [], feeReminders: [], enquiries: [], enquiryStatusHistory: [], followUps: [], applications: [], guardians: [], applicationGuardians: [], decisions: [], payments: [], receipts: [], documents: [], reversals: [], students: [], studentGuardians: [], enrolments: [], throttles: [], parentLinks: [] };
   let nextId = 0;
   const id = () => `row-${++nextId}`;
   const matches = (row, where = {}) => Object.entries(where).every(([key, expected]) => {
@@ -39,8 +39,15 @@ function createSetupMemoryPrisma() {
     if (key === "followUps" && expected.some) return state.followUps.some((item) => item.enquiryId === row.id && matches(item, expected.some));
     const actual = row[key];
     if (expected && typeof expected === "object" && !(expected instanceof Date)) {
+      if (Array.isArray(expected.path)) {
+        const value = expected.path.reduce((current, key) => current?.[key], actual);
+        return value === expected.equals;
+      }
       if (Object.hasOwn(expected, "contains") && !String(actual ?? "").toLowerCase().includes(String(expected.contains).toLowerCase())) return false;
       if (Object.hasOwn(expected, "equals") && actual !== expected.equals) return false;
+      if (Object.hasOwn(expected, "not") && actual === expected.not) return false;
+      if (Object.hasOwn(expected, "gte") && new Date(actual) < new Date(expected.gte)) return false;
+      if (Object.hasOwn(expected, "lt") && !(new Date(actual) < new Date(expected.lt))) return false;
       if (Object.hasOwn(expected, "lte") && new Date(actual) > new Date(expected.lte)) return false;
       if (Object.hasOwn(expected, "in") && !expected.in.includes(actual)) return false;
       return true;
@@ -73,6 +80,31 @@ function createSetupMemoryPrisma() {
     if (include.updatedBy) result.updatedBy = state.presenters.find((item) => item.id === row.updatedById) || null;
     return result;
   };
+  const receiptMatches = (item, where = {}) => {
+    const flat = { ...where };
+    const assignmentWhere = flat.assignment?.is;
+    const studentWhere = flat.student?.is;
+    delete flat.assignment;
+    delete flat.student;
+    if (!matches(item, flat)) return false;
+    const assignment = state.feeAssignments.find((row) => row.id === item.assignmentId);
+    if (assignmentWhere && (!assignment || !matches(assignment, assignmentWhere))) return false;
+    const student = state.students.find((row) => row.id === item.studentId);
+    if (studentWhere && (!student || !matches(student, studentWhere))) return false;
+    return true;
+  };
+  const hydrateReceipt = (row, include = {}) => {
+    if (!row) return null;
+    const result = { ...row };
+    if (include.details) result.details = state.feeReceiptDetails.filter((item) => item.feeReceiptId === row.id);
+    if (include.school) result.school = state.schools.find((item) => item.id === row.schoolId) || null;
+    if (include.student) result.student = state.students.find((item) => item.id === row.studentId) || null;
+    if (include.assignment) {
+      const assignment = state.feeAssignments.find((item) => item.id === row.assignmentId) || null;
+      result.assignment = assignment ? { ...assignment, academicYear: state.years.find((item) => item.id === assignment.academicYearId) || null, schoolClass: state.classes.find((item) => item.id === assignment.classId) || null } : null;
+    }
+    return result;
+  };
   const prisma = {
     portalUser: {
       count: async ({ where } = {}) => state.presenters.filter((row)=>!where?.role||row.role===where.role).length,
@@ -101,6 +133,25 @@ function createSetupMemoryPrisma() {
         return row;
       },
       update: async ({ where, data }) => Object.assign(state.feeHeads.find((item) => item.id === where.id), data, { updatedAt: new Date() }),
+    },
+    lateFeeSetup: {
+      findFirst: async ({ where = {}, include = {} }) => {
+        const row = state.lateFeeSetups.find((item) => matches(item, where)) || null;
+        if (!row) return null;
+        return { ...row, ...(include.academicYear ? { academicYear: state.years.find((item) => item.id === row.academicYearId) || null } : {}), ...(include.schoolClass ? { schoolClass: state.classes.find((item) => item.id === row.classId) || null } : {}), ...(include.createdBy ? { createdBy: state.presenters.find((item) => item.id === row.createdById) || null } : {}), ...(include.updatedBy ? { updatedBy: state.presenters.find((item) => item.id === row.updatedById) || null } : {}) };
+      },
+      findMany: async ({ where = {}, include = {} }) => state.lateFeeSetups.filter((item) => matches(item, where)).map((row) => ({ ...row, ...(include.academicYear ? { academicYear: state.years.find((item) => item.id === row.academicYearId) || null } : {}), ...(include.schoolClass ? { schoolClass: state.classes.find((item) => item.id === row.classId) || null } : {}), ...(include.createdBy ? { createdBy: state.presenters.find((item) => item.id === row.createdById) || null } : {}), ...(include.updatedBy ? { updatedBy: state.presenters.find((item) => item.id === row.updatedById) || null } : {}) })),
+      create: async ({ data, include = {} }) => {
+        if (data.activeKey && state.lateFeeSetups.some((item) => item.schoolId === data.schoolId && item.academicYearId === data.academicYearId && item.classId === data.classId && item.activeKey === data.activeKey)) throw Object.assign(new Error("unique"), { code: "P2002" });
+        const row = { id: id(), createdAt: new Date(), updatedAt: new Date(), ...data }; state.lateFeeSetups.push(row);
+        return { ...row, ...(include.academicYear ? { academicYear: state.years.find((item) => item.id === row.academicYearId) || null } : {}), ...(include.schoolClass ? { schoolClass: state.classes.find((item) => item.id === row.classId) || null } : {}), ...(include.createdBy ? { createdBy: state.presenters.find((item) => item.id === row.createdById) || null } : {}), ...(include.updatedBy ? { updatedBy: state.presenters.find((item) => item.id === row.updatedById) || null } : {}) };
+      },
+      update: async ({ where, data, include = {} }) => {
+        const current = state.lateFeeSetups.find((item) => item.id === where.id);
+        if (data.activeKey && state.lateFeeSetups.some((item) => item.id !== where.id && item.schoolId === (data.schoolId || current.schoolId) && item.academicYearId === (data.academicYearId || current.academicYearId) && item.classId === (data.classId || current.classId) && item.activeKey === data.activeKey)) throw Object.assign(new Error("unique"), { code: "P2002" });
+        Object.assign(current, data, { updatedAt: new Date() });
+        return { ...current, ...(include.academicYear ? { academicYear: state.years.find((item) => item.id === current.academicYearId) || null } : {}), ...(include.schoolClass ? { schoolClass: state.classes.find((item) => item.id === current.classId) || null } : {}), ...(include.createdBy ? { createdBy: state.presenters.find((item) => item.id === current.createdById) || null } : {}), ...(include.updatedBy ? { updatedBy: state.presenters.find((item) => item.id === current.updatedById) || null } : {}) };
+      },
     },
     feeStructure: {
       findUnique: async ({ where }) => state.feeStructures.find((item) => item.id === where.id) || null,
@@ -148,10 +199,27 @@ function createSetupMemoryPrisma() {
     },
     feeReceipt: {
       findUnique: async ({ where }) => state.feeReceipts.find((item) => item.requestKey === where.requestKey || item.id === where.id) || null,
-      findFirst: async ({ where = {}, include = {} }) => { const row = state.feeReceipts.find((item) => matches(item, where)) || null; return row ? { ...row, ...(include.details ? { details: state.feeReceiptDetails.filter((item) => item.feeReceiptId === row.id) } : {}) } : null; },
-      create: async ({ data, include = {} }) => { const { details, ...fields } = data; const row = { id: id(), createdAt: new Date(), ...fields }; state.feeReceipts.push(row); for (const detail of details?.create || []) state.feeReceiptDetails.push({ id: id(), feeReceiptId: row.id, ...detail }); return { ...row, ...(include.details ? { details: state.feeReceiptDetails.filter((item) => item.feeReceiptId === row.id) } : {}) }; },
+      findFirst: async ({ where = {}, include = {} }) => hydrateReceipt(state.feeReceipts.find((item) => matches(item, where)) || null, include),
+      findMany: async ({ where = {}, include = {}, orderBy, skip = 0, take }) => {
+        const rows = state.feeReceipts.filter((item) => receiptMatches(item, where)).sort((a, b) => orderBy?.createdAt === "desc" ? new Date(b.createdAt) - new Date(a.createdAt) : 0);
+        return rows.slice(skip, take == null ? undefined : skip + take).map((item) => hydrateReceipt(item, include));
+      },
+      count: async ({ where = {} }) => state.feeReceipts.filter((item) => receiptMatches(item, where)).length,
+      create: async ({ data, include = {} }) => { const { details, ...fields } = data; const row = { id: id(), createdAt: new Date(), ...fields }; state.feeReceipts.push(row); for (const detail of details?.create || []) state.feeReceiptDetails.push({ id: id(), feeReceiptId: row.id, ...detail }); return hydrateReceipt(row, include); },
       update: async ({ where, data }) => Object.assign(state.feeReceipts.find((item) => item.id === where.id), data),
       updateMany: async ({ where = {}, data }) => { const rows = state.feeReceipts.filter((item) => matches(item, where)); for (const row of rows) Object.assign(row, data); return { count: rows.length }; },
+    },
+    feeReminder: {
+      findMany: async ({ where = {}, orderBy, include = {} }) => {
+        const rows = state.feeReminders.filter((item) => matches(item, where)).sort((a, b) => orderBy?.createdAt === "desc" ? new Date(b.createdAt) - new Date(a.createdAt) : new Date(a.createdAt) - new Date(b.createdAt));
+        return rows.map((row) => ({ ...row, ...(include.student ? { student: state.students.find((item) => item.id === row.studentId) || null } : {}), ...(include.academicYear ? { academicYear: state.years.find((item) => item.id === row.academicYearId) || null } : {}), ...(include.schoolClass ? { schoolClass: state.classes.find((item) => item.id === row.classId) || null } : {}), ...(include.createdBy ? { createdBy: state.presenters.find((item) => item.id === row.createdById) || null } : {}) }));
+      },
+      create: async ({ data, include = {} }) => {
+        if (state.feeReminders.some((item) => item.requestKey === data.requestKey)) throw Object.assign(new Error("unique"), { code: "P2002" });
+        const row = { id: id(), createdAt: new Date(), ...data };
+        state.feeReminders.push(row);
+        return { ...row, ...(include.student ? { student: state.students.find((item) => item.id === row.studentId) || null } : {}), ...(include.academicYear ? { academicYear: state.years.find((item) => item.id === row.academicYearId) || null } : {}), ...(include.schoolClass ? { schoolClass: state.classes.find((item) => item.id === row.classId) || null } : {}), ...(include.createdBy ? { createdBy: state.presenters.find((item) => item.id === row.createdById) || null } : {}) };
+      },
     },
     loginThrottle: {
       findUnique: async ({where}) => state.throttles.find((item)=>item.keyHash===where.keyHash)||null,
@@ -344,7 +412,7 @@ test("school setup persists an empty-start hierarchy and versioned admission rul
   assert.deepEqual((await agent.get("/api/schools")).body, []);
   const createdSchool = (await agent.post("/api/schools").send({ name: "Example School", slug: "example-school" }).expect(201)).body;
   const school = createdSchool.school; await useSchoolAdmin(agent, createdSchool);
-  const year = (await agent.post(`/api/schools/${school.id}/years`).send({ name: "2026–2027", startsOn: "2026-04-01", endsOn: "2027-03-31", isActive: true }).expect(201)).body;
+  const year = (await agent.post(`/api/schools/${school.id}/years`).send({ name: "2026â€“2027", startsOn: "2026-04-01", endsOn: "2027-03-31", isActive: true }).expect(201)).body;
   const schoolClass = (await agent.post(`/api/schools/${school.id}/classes`).send({ name: "Class 6", sortOrder: 1 }).expect(201)).body;
   const section = (await agent.post(`/api/classes/${schoolClass.id}/sections`).send({ name: "Section A", seatLimit: 24 }).expect(201)).body;
   const rules = { requiredFields: ["Previous school"], documentTypes: ["Birth certificate"], entranceExamEnabled: true, examMaximumScore: 100, interviewEnabled: true, interviewRequired: false, admissionFee: 5000 };
@@ -591,7 +659,10 @@ test("Fee Structure Configuration scopes, totals, versions, and protects histori
   assert.equal(masterData.classRecords.find((item) => item.className === "Class 1" && item.academicYearId === yearOne.id).id, classOne.id);
   assert.ok(masterData.classRecords.find((item) => item.className === "Class 1" && item.academicYearId === yearOne.id).mappingId);
   const eligibleHeads = (await presenter.get("/api/fee-heads?status=ACTIVE&page=1&pageSize=100").expect(200)).body.items;
-  assert.deepEqual(eligibleHeads.map((item) => item.id).sort(), [headOne.id, headTwo.id].sort());
+  assert.deepEqual(eligibleHeads.filter((item) => item.code !== "LATE").map((item) => item.id).sort(), [headOne.id, headTwo.id].sort());
+  const lateFeeHead = eligibleHeads.find((item) => item.code === "LATE");
+  assert.equal(lateFeeHead.name, "LATE FEES");
+  await presenter.post("/api/fee-structures").send({ academicYearId: yearTwo.id, classId: classTwo.id, items: [{ feeHeadId: lateFeeHead.id, amount: 20 }] }).expect(409);
 
   await presenter.post("/api/fee-structures").send({ academicYearId: yearOne.id, classId: classOne.id, items: [{ feeHeadId: headOne.id, amount: -1 }] }).expect(400);
   await presenter.post("/api/fee-structures").send({ academicYearId: yearOne.id, classId: classOne.id, items: [{ feeHeadId: headOne.id, amount: 1 }, { feeHeadId: headOne.id, amount: 2 }] }).expect(400);
@@ -674,17 +745,17 @@ test("Fee Head Master validates, persists, filters, edits, and changes status wi
   const detail = (await presenter.get(`/api/fee-heads/${created.id}`).expect(200)).body;
   assert.equal(detail.createdBy.username, school.adminCredentials.username);
   const edited = (await presenter.patch(`/api/fee-heads/${created.id}`).send({ name: "Tuition Fee Revised", code: "IGNORED", description: "Updated reference", defaultAmount: 0, isActive: true }).expect(200)).body;
-  assert.equal(edited.name, "Tuition Fee Revised");
+  assert.equal(edited.name, "TUITION FEE REVISED");
   assert.equal(edited.code, "TUIT");
   assert.equal(edited.defaultAmount, 0);
   assert.equal((await presenter.get("/api/fee-heads?search=revised&status=ACTIVE").expect(200)).body.total, 1);
   await presenter.patch(`/api/fee-heads/${created.id}/status`).send({ isActive: false }).expect(200);
-  assert.equal((await presenter.get("/api/fee-heads?status=ACTIVE").expect(200)).body.total, 0);
+  assert.equal((await presenter.get("/api/fee-heads?status=ACTIVE").expect(200)).body.total, 1);
   assert.equal((await presenter.get("/api/fee-heads?search=TUIT&status=INACTIVE").expect(200)).body.items[0].id, created.id);
   await presenter.patch(`/api/fee-heads/${created.id}/status`).send({ isActive: true }).expect(200);
   await useSchoolAdmin(otherAdmin, otherSchool);
   await otherAdmin.get(`/api/fee-heads/${created.id}`).expect(404);
-  assert.equal(await database.feeHead.count({ where: { schoolId: school.school.id } }), 1);
+  assert.equal(await database.feeHead.count({ where: { schoolId: school.school.id } }), 2);
 });
 
 test("standard document rules, optional Aadhaar, form-fee non-refundability, parent receipts, dashboard parent tab, and printable application form work", async () => {
@@ -793,7 +864,7 @@ test("standard document rules, optional Aadhaar, form-fee non-refundability, par
   const formHtml = (await staff.get(`/api/applications/${reg1.id}/form`).expect(200)).text;
   assert.ok(!formHtml.includes("Reset password"));
   assert.ok(!formHtml.includes("Parent portal username"));
-  assert.ok(!/aadhaar/i.test(formHtml.replace("DEMO APPLICATION FORM · AADHAAR EXCLUDED", "")));
+  assert.ok(!/aadhaar/i.test(formHtml.replace("DEMO APPLICATION FORM Â· AADHAAR EXCLUDED", "")));
 
   // Enquiry printable form
   const enq = (await staff.post("/api/enquiries").send({ schoolId: school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: "Enquiry Form Child", guardianName: "Enquiry Guardian", phone: "9876543210" }).expect(201)).body.enquiry;
@@ -878,9 +949,19 @@ test("fee assignment options, installment approval, missing structures, and dupl
   assert.equal(qrReceipt.isDemo, true);
   assert.equal(qrReceipt.amount, 125);
   assert.match(qrReceipt.receiptNumber, /^FEES-/);
+  const replayedQr = (await staff.post(`/api/student-fee-collections/${approved.feeAssignment.id}/receipts`).send({ requestKey: "quarterly-demo-qr-001", paymentMode: "ONLINE_QR_DEMO", installmentCount: 1, transactionDate: "2027-01-15", demoReference: "QR-DEMO-001" }).expect(200)).body;
+  assert.equal(replayedQr.duplicate, true);
+  assert.equal(replayedQr.id, qrReceipt.id);
+  assert.equal(database.testState.feeReceipts.filter((row) => row.requestKey === "quarterly-demo-qr-001").length, 1);
+  const secondQr = (await staff.post(`/api/student-fee-collections/${approved.feeAssignment.id}/receipts`).send({ requestKey: "quarterly-demo-qr-002", paymentMode: "ONLINE_QR_DEMO", installmentCount: 1, transactionDate: "2027-04-15", demoReference: "QR-DEMO-002" }).expect(201)).body;
+  assert.notEqual(secondQr.id, qrReceipt.id);
+  assert.notEqual(secondQr.receiptNumber, qrReceipt.receiptNumber);
+  assert.equal(secondQr.amount, 125);
   const quarterlyAfterQr = (await staff.get(`/api/student-fee-collections/${approved.feeAssignment.id}`).expect(200)).body;
-  assert.equal(quarterlyAfterQr.paidAmount, 125);
+  assert.equal(quarterlyAfterQr.paidAmount, 250);
   assert.equal(quarterlyAfterQr.installments[0].status, "PAID");
+  assert.equal(quarterlyAfterQr.installments[1].status, "PAID");
+  assert.equal(quarterlyAfterQr.receipts.filter((row) => row.status === "SUCCESS").length, 2);
   assert.equal(database.testState.students.length, 1);
   await staff.post(`/api/applications/${application.id}/decision`).send({ decision: "APPROVED", remarks: "Duplicate.", feeAssignment }).expect(409);
   assert.equal(database.testState.feeAssignments.length, 1);
@@ -901,6 +982,26 @@ test("fee assignment options, installment approval, missing structures, and dupl
   assert.equal(monthlyDetails.installments.length, 12);
   const chequeReceipt = (await staff.post(`/api/student-fee-collections/${monthlyApproved.feeAssignment.id}/receipts`).send({ requestKey: "monthly-cheque-pending-01", paymentMode: "CHEQUE", installmentCount: 1, chequeNumber: "CHQ-101", chequeDate: "2027-01-15", bankName: "Demo Bank", remarks: "Test pending cheque" }).expect(201)).body;
   assert.equal(chequeReceipt.status, "PENDING");
+  const pendingReceipt = (await staff.get(`/api/fee-receipts/${chequeReceipt.id}`).expect(200)).body;
+  assert.equal(pendingReceipt.status, "PENDING");
+  assert.equal(pendingReceipt.referenceValue.includes("CHQ-101"), true);
+  const monthlyStudent = database.testState.students.find((item) => item.applicationId === monthlyApp.id);
+  assert.equal(database.testState.feeReceipts.find((item) => item.id === chequeReceipt.id).paymentData.chequeDate, "2027-01-15");
+  await staff.get("/api/fee-receipts?studentName=Monthly").expect(400);
+  const receiptsByYearAndClass = (await staff.get(`/api/fee-receipts?academicYearId=${year.id}&classId=${schoolClass.id}`).expect(200)).body;
+  assert.equal(receiptsByYearAndClass.items.some((item) => item.id === chequeReceipt.id), true);
+  const receiptsByStudentName = (await staff.get(`/api/fee-receipts?academicYearId=${year.id}&classId=${schoolClass.id}&studentName=Monthly`).expect(200)).body;
+  assert.equal(receiptsByStudentName.total, 1);
+  assert.equal(receiptsByStudentName.items[0].id, chequeReceipt.id);
+  const receiptsByAdmissionNumber = (await staff.get(`/api/fee-receipts?academicYearId=${year.id}&classId=${schoolClass.id}&admissionNo=${monthlyStudent.admissionNo}`).expect(200)).body;
+  assert.equal(receiptsByAdmissionNumber.total, 1);
+  const receiptSearch = (await staff.get(`/api/fee-receipts?academicYearId=${year.id}&classId=${schoolClass.id}&studentName=Monthly&admissionNo=${monthlyStudent.admissionNo}&paymentMode=CHEQUE&receiptDate=2027-01-15&status=PENDING`).expect(200)).body;
+  assert.equal(receiptSearch.total, 1);
+  assert.equal(receiptSearch.items[0].id, chequeReceipt.id);
+  assert.equal(receiptSearch.items[0].statusLabel, "Pending");
+  const receiptCountWhilePending = database.testState.feeReceipts.length;
+  await staff.get(`/api/fee-receipts/${chequeReceipt.id}/pdf`).expect(200);
+  assert.equal(database.testState.feeReceipts.length, receiptCountWhilePending);
   const monthlyPending = (await staff.get(`/api/student-fee-collections/${monthlyApproved.feeAssignment.id}`).expect(200)).body;
   assert.equal(monthlyPending.paidAmount, 0);
   assert.equal(monthlyPending.pendingAmount, 41.63);
@@ -959,6 +1060,345 @@ test("fee assignment options, installment approval, missing structures, and dupl
   await staff.get(`/api/applications/${noStructureApp.id}/fee-assignment-options`).expect(409);
   await staff.post(`/api/applications/${noStructureApp.id}/decision`).send({ decision: "APPROVED", remarks: "Missing fee configuration.", feeAssignment: fullFeeApproval }).expect(409);
   assert.equal(database.testState.students.length, 4);
+});
+
+test("late fee setup charges once from the server date, stays outside fee balance, and rechecks after failed cheque", async () => {
+  const database = createSetupMemoryPrisma();
+  const staff = supertest.agent(createApp({ prisma: database, sessionSecret: "late-fee-integration-secret" }));
+  await staff.post("/api/auth/setup").send({ username: "late-fee-presenter", password: "late-fee-password-123" }).expect(201);
+  const createdSchool = (await staff.post("/api/schools").send({ name: "Late Fee School", slug: "late-fee-school" }).expect(201)).body;
+  await useSchoolAdmin(staff, createdSchool);
+  const year = (await staff.post(`/api/schools/${createdSchool.school.id}/years`).send({ name: "2026-2027", startsOn: "2026-04-01", endsOn: "2027-03-31", isActive: true }).expect(201)).body;
+  const schoolClass = (await staff.post(`/api/schools/${createdSchool.school.id}/classes`).send({ name: "Nursery", sortOrder: 1 }).expect(201)).body;
+  database.testState.classYearMappings.push({ id: "late-fee-active-map", schoolId: createdSchool.school.id, academicYearId: year.id, classId: schoolClass.id, isActive: true });
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const [yearText, monthText, dayText] = today.split("-").map(Number);
+  const applicableFrom = new Date(Date.UTC(yearText, monthText - 1, dayText - 1)).toISOString().slice(0, 10);
+  const setup = (await staff.post("/api/late-fee-setups").send({ academicYearId: year.id, classId: schoolClass.id, amount: 20, applicableFrom, isActive: true }).expect(201)).body;
+  assert.equal(setup.amount, 20);
+  await staff.post("/api/late-fee-setups").send({ academicYearId: year.id, classId: schoolClass.id, amount: 25, applicableFrom, isActive: true }).expect(409);
+
+  async function applicant(name, paymentType = "FULL") {
+    const application = (await staff.post("/api/applications").send({ schoolId: createdSchool.school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: name, guardian: { name: `${name} Parent` } }).expect(201)).body;
+    await staff.post(`/api/applications/${application.id}/register`).send({}).expect(200);
+    await uploadAndApproveStandardDocs(staff, application.id);
+    const feeAssignment = paymentType === "FULL" ? fullFeeApproval : { paymentType: "INSTALLMENT", installmentFrequency: "MONTHLY", installments: [{ amount: 250, dueDate: "2026-12-28" }, { amount: 250, dueDate: "2027-01-28" }] };
+    const approved = (await staff.post(`/api/applications/${application.id}/decision`).send({ decision: "APPROVED", remarks: "Late fee test.", feeAssignment }).expect(200)).body;
+    return { application, assignmentId: approved.feeAssignment.id };
+  }
+
+  const installment = await applicant("Installment Late Fee Student", "INSTALLMENT");
+  const firstInstallment = (await staff.post(`/api/student-fee-collections/${installment.assignmentId}/receipts`).send({ requestKey: "late-installment-first-001", paymentMode: "CASH", installmentCount: 1, receiptDate: today }).expect(201)).body;
+  assert.equal(firstInstallment.amount, 270);
+  assert.equal(firstInstallment.lateFeeAmount, 20);
+  const installmentAfterFirst = (await staff.get(`/api/student-fee-collections/${installment.assignmentId}`).expect(200)).body;
+  assert.equal(installmentAfterFirst.paidAmount, 250);
+  assert.equal(installmentAfterFirst.balance, 250);
+  assert.equal(installmentAfterFirst.lateFeePaid, 20);
+  assert.equal(installmentAfterFirst.installments[0].paidAmount, 250);
+  const secondInstallment = (await staff.post(`/api/student-fee-collections/${installment.assignmentId}/receipts`).send({ requestKey: "late-installment-second-001", paymentMode: "CASH", installmentCount: 1, receiptDate: today }).expect(201)).body;
+  assert.equal(secondInstallment.amount, 250);
+  assert.equal(secondInstallment.lateFeeAmount, 0);
+
+  const failedChequeStudent = await applicant("Failed Cheque Late Fee Student");
+  const pending = (await staff.post(`/api/student-fee-collections/${failedChequeStudent.assignmentId}/receipts`).send({ requestKey: "late-cheque-pending-001", paymentMode: "CHEQUE", chequeNumber: "CHQ-LATE-1", chequeDate: today, bankName: "Demo Bank" }).expect(201)).body;
+  assert.equal(pending.status, "PENDING");
+  assert.equal(pending.amount, 520);
+  assert.equal(pending.lateFeeAmount, 20);
+  const failedReceipt = (await staff.post(`/api/student-fee-collections/receipts/${pending.id}/resolve`).send({ decision: "FAILED" }).expect(200)).body;
+  assert.equal(failedReceipt.status, "FAILED");
+  const retryQuote = (await staff.get(`/api/student-fee-collections/${failedChequeStudent.assignmentId}`).expect(200)).body;
+  assert.equal(retryQuote.lateFeeQuote, 20);
+  const retried = (await staff.post(`/api/student-fee-collections/${failedChequeStudent.assignmentId}/receipts`).send({ requestKey: "late-cheque-retry-001", paymentMode: "CASH", receiptDate: today }).expect(201)).body;
+  assert.equal(retried.amount, 520);
+
+  const earlyPaid = await applicant("Paid Before Late Fee Date Student");
+  database.testState.payments.push({ id: "late-fee-early-payment", applicationId: earlyPaid.application.id, purpose: "ADMISSION_FEE", status: "POSTED", amount: 50, createdAt: new Date(Date.parse(`${applicableFrom}T00:00:00.000Z`) - 86400000) });
+  const earlyQuote = (await staff.get(`/api/student-fee-collections/${earlyPaid.assignmentId}`).expect(200)).body;
+  assert.equal(earlyQuote.lateFeeQuote, 0);
+
+  await staff.patch(`/api/late-fee-setups/${setup.id}/status`).send({ isActive: false }).expect(200);
+  const inactive = await applicant("Inactive Late Fee Setup Student");
+  const inactiveQuote = (await staff.get(`/api/student-fee-collections/${inactive.assignmentId}`).expect(200)).body;
+  assert.equal(inactiveQuote.lateFeeQuote, 0);
+
+  const studentReport = (await staff.get(`/api/student-fees-report?academicYearId=${year.id}&classId=${schoolClass.id}`).expect(200)).body;
+  assert.equal(studentReport.rows.reduce((sum, row) => sum + row.lateFees, 0), 40);
+  const summaryReport = (await staff.get(`/api/fees-summary-report?academicYearId=${year.id}&classId=${schoolClass.id}`).expect(200)).body;
+  assert.equal(summaryReport.totalReceived, 1090);
+  assert.equal(summaryReport.lateFeesCollected, 40);
+  assert.equal(summaryReport.totalBalance, 950);
+  const dailyReport = (await staff.get(`/api/fee-collection-reports?academicYearId=${year.id}&classId=${schoolClass.id}`).expect(200)).body;
+  assert.equal(dailyReport.summary.totalAmountCollected, 1090);
+  assert.equal(dailyReport.rows.reduce((sum, row) => sum + row.lateFees, 0), 40);
+  const misReport = (await staff.get(`/api/financial-mis-reports?academicYearId=${year.id}`).expect(200)).body;
+  assert.equal(misReport.totalCollected, 1090);
+  assert.equal(misReport.totalLateFees, 40);
+  assert.equal(misReport.totalOutstanding, 950);
+});
+
+test("Fee Reminders search active balances and record retry-safe demo reminder history", async () => {
+  const database = createSetupMemoryPrisma();
+  const staff = supertest.agent(createApp({ prisma: database, sessionSecret: "fee-reminder-secret" }));
+  await staff.post("/api/auth/setup").send({ username: "reminder-presenter", password: "reminder-password-123" }).expect(201);
+  const createdSchool = (await staff.post("/api/schools").send({ name: "Reminder School", slug: "reminder-school" }).expect(201)).body;
+  await useSchoolAdmin(staff, createdSchool);
+  const year = (await staff.post(`/api/schools/${createdSchool.school.id}/years`).send({ name: "2026-2027", startsOn: "2026-04-01", endsOn: "2027-03-31", isActive: true }).expect(201)).body;
+  const schoolClass = (await staff.post(`/api/schools/${createdSchool.school.id}/classes`).send({ name: "Nursery", sortOrder: 1 }).expect(201)).body;
+  const application = (await staff.post("/api/applications").send({ schoolId: createdSchool.school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: "Reminder Student", guardian: { name: "Reminder Parent" } }).expect(201)).body;
+  await staff.post(`/api/applications/${application.id}/register`).send({}).expect(200);
+  await uploadAndApproveStandardDocs(staff, application.id);
+  const approved = (await staff.post(`/api/applications/${application.id}/decision`).send({ decision: "APPROVED", remarks: "Reminder test", feeAssignment: fullFeeApproval }).expect(200)).body;
+
+  await staff.get("/api/fee-reminders?studentName=Reminder").expect(400);
+  const list = (await staff.get(`/api/fee-reminders?academicYearId=${year.id}&classId=${schoolClass.id}`).expect(200)).body;
+  assert.equal(list.length, 1);
+  assert.equal(list[0].studentName, "Reminder Student");
+  assert.equal(list[0].pendingBalance, 500);
+  assert.match(list[0].reminderMessage, /â‚¹500\.00.*Reminder Student.*2026-2027/);
+  assert.equal((await staff.get(`/api/fee-reminders?academicYearId=${year.id}&classId=${schoolClass.id}&studentName=No%20Match`).expect(200)).body.length, 0);
+  const student = database.testState.students.find((item) => item.applicationId === application.id);
+  const byAdmission = (await staff.get(`/api/fee-reminders?academicYearId=${year.id}&classId=${schoolClass.id}&admissionNo=${encodeURIComponent(student.admissionNo)}`).expect(200)).body;
+  assert.equal(byAdmission.length, 1);
+
+  const body = { assignmentIds: [approved.feeAssignment.id], pendingAmounts: [{ assignmentId: approved.feeAssignment.id, amount: 500 }], requestKey: "demo-reminder-request-01" };
+  const sent = (await staff.post("/api/fee-reminders").send(body).expect(201)).body;
+  assert.equal(sent.message, "Reminder marked as sent successfully (Demo â€“ No SMS was sent).");
+  assert.equal(sent.reminders[0].statusLabel, "Demo");
+  assert.equal(sent.reminders[0].pendingAmount, 500);
+  assert.equal(sent.reminders[0].sentBy, createdSchool.adminCredentials.username);
+  const repeated = (await staff.post("/api/fee-reminders").send(body).expect(200)).body;
+  assert.equal(repeated.duplicate, true);
+  assert.equal(database.testState.feeReminders.length, 1);
+  const history = (await staff.get(`/api/fee-reminders/${approved.feeAssignment.id}/history`).expect(200)).body;
+  assert.equal(history.length, 1);
+  assert.match(history[0].message, /Reminder Student/);
+  assert.equal(history[0].sentBy, createdSchool.adminCredentials.username);
+  assert.ok(history[0].createdAt);
+});
+
+test("Fee Collection Reports filter transactions and exclude non-successful payments from collected totals", async () => {
+  const database = createSetupMemoryPrisma();
+  const staff = supertest.agent(createApp({ prisma: database, sessionSecret: "fee-report-secret" }));
+  await staff.post("/api/auth/setup").send({ username: "report-presenter", password: "report-password-123" }).expect(201);
+  const createdSchool = (await staff.post("/api/schools").send({ name: "Report School", slug: "report-school" }).expect(201)).body;
+  await useSchoolAdmin(staff, createdSchool);
+  const year = (await staff.post(`/api/schools/${createdSchool.school.id}/years`).send({ name: "2026-2027", startsOn: "2026-04-01", endsOn: "2027-03-31", isActive: true }).expect(201)).body;
+  const schoolClass = (await staff.post(`/api/schools/${createdSchool.school.id}/classes`).send({ name: "Nursery", sortOrder: 1 }).expect(201)).body;
+  const application = (await staff.post("/api/applications").send({ schoolId: createdSchool.school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: "Report Student", guardian: { name: "Report Parent" } }).expect(201)).body;
+  await staff.post(`/api/applications/${application.id}/register`).send({}).expect(200);
+  await uploadAndApproveStandardDocs(staff, application.id);
+  const approved = (await staff.post(`/api/applications/${application.id}/decision`).send({ decision: "APPROVED", remarks: "Report test", feeAssignment: fullFeeApproval }).expect(200)).body;
+  const assignment = database.testState.feeAssignments.find((item) => item.id === approved.feeAssignment.id);
+  const student = database.testState.students.find((item) => item.id === assignment.studentId);
+  const rows = [
+    { id: "report-cash-01", amount: 100, paymentMode: "CASH", status: "SUCCESS", isDemo: false, paymentData: { receiptDate: "2027-01-10" }, receiptNumber: "FEES-REPORT-1", feeHeadNameSnapshot: "Admission Fee" },
+    { id: "report-qr-01", amount: 200, paymentMode: "ONLINE_QR_DEMO", status: "SUCCESS", isDemo: true, paymentData: { transactionDate: "2027-02-10" }, receiptNumber: "FEES-REPORT-2", feeHeadNameSnapshot: "Tuition Fee" },
+    { id: "report-cheque-01", amount: 50, paymentMode: "CHEQUE", status: "PENDING", isDemo: false, paymentData: { chequeDate: "2027-02-12" }, receiptNumber: "FEES-REPORT-3", feeHeadNameSnapshot: "Admission Fee" },
+    { id: "report-dd-01", amount: 25, paymentMode: "DD", status: "FAILED", isDemo: false, paymentData: { ddDate: "2027-02-15" }, receiptNumber: "FEES-REPORT-4", feeHeadNameSnapshot: "Admission Fee" },
+  ];
+  for (const [index, row] of rows.entries()) {
+    database.testState.feeReceipts.push({ id: row.id, schoolId: createdSchool.school.id, assignmentId: assignment.id, applicationId: application.id, studentId: student.id, receiptNumber: row.receiptNumber, amount: row.amount, paymentMode: row.paymentMode, status: row.status, isDemo: row.isDemo, paymentData: row.paymentData, createdAt: new Date(Date.UTC(2027, index, 15)) });
+    database.testState.feeReceiptDetails.push({ id: `report-detail-${index}`, feeReceiptId: row.id, feeHeadNameSnapshot: row.feeHeadNameSnapshot, amount: row.amount });
+  }
+  database.testState.payments.push({ id: "report-reversed-legacy", applicationId: application.id, amount: 75, purpose: "ADMISSION_FEE", status: "REVERSED", methodLabel: "Demo cash", createdAt: new Date("2027-02-16T00:00:00.000Z") });
+
+  await staff.get("/api/fee-collection-reports").expect(400);
+  await staff.get(`/api/fee-collection-reports?academicYearId=${year.id}`).expect(400);
+  const all = (await staff.get(`/api/fee-collection-reports?academicYearId=${year.id}&classId=${schoolClass.id}`).expect(200)).body;
+  assert.equal(all.summary.totalFeeAssigned, 500);
+  assert.equal(all.summary.totalAmountCollected, 300);
+  assert.equal(all.summary.totalOutstanding, 200);
+  assert.equal(all.summary.totalSuccessfulTransactions, 2);
+  assert.equal(all.summary.pendingPaymentAmount, 50);
+  assert.equal(all.breakdowns.classWise[0].collected, 300);
+  assert.equal(all.rows.length, 2);
+  assert.equal(new Set(all.rows.map((item) => item.receiptNumber)).size, 2);
+  assert.equal(all.rows.every((item) => item.totalFees === 500), true);
+  assert.equal(all.rows.reduce((sum, item) => sum + item.paymentAmount, 0), 300);
+  assert.equal(all.rows.find((item) => item.receiptNumber === "FEES-REPORT-2").isDemo, true);
+  assert.equal(all.rows.find((item) => item.receiptNumber === "FEES-REPORT-2").paymentModeLabel, "Online QR (Demo)");
+  assert.equal(all.rows[0].receiptNumber, "FEES-REPORT-2");
+  assert.equal(all.breakdowns.feeHeadWise.reduce((sum, item) => sum + item.amount, 0), 300);
+  const dateFiltered = (await staff.get(`/api/fee-collection-reports?academicYearId=${year.id}&classId=${schoolClass.id}&fromDate=2027-02-01&toDate=2027-02-28`).expect(200)).body;
+  assert.equal(dateFiltered.rows.length, 1);
+  assert.equal(dateFiltered.summary.totalAmountCollected, 200);
+  assert.equal(dateFiltered.summary.totalFeeAssigned, all.summary.totalFeeAssigned);
+  assert.equal(dateFiltered.summary.totalOutstanding, all.summary.totalOutstanding);
+  assert.equal(dateFiltered.breakdowns.classWise[0].collected, 200);
+  await staff.get(`/api/fee-collection-reports?academicYearId=${year.id}&classId=${schoolClass.id}&fromDate=2027-03-01&toDate=2027-02-01`).expect(400);
+});
+
+test("Student Fees Report returns one name-sorted row per approved assignment with successful payments only", async () => {
+  const database = createSetupMemoryPrisma();
+  const staff = supertest.agent(createApp({ prisma: database, sessionSecret: "student-fees-report-secret" }));
+  await staff.post("/api/auth/setup").send({ username: "student-fees-presenter", password: "student-fees-password-123" }).expect(201);
+  const createdSchool = (await staff.post("/api/schools").send({ name: "Student Fees School", slug: "student-fees-school" }).expect(201)).body;
+  await useSchoolAdmin(staff, createdSchool);
+  const year = (await staff.post(`/api/schools/${createdSchool.school.id}/years`).send({ name: "2026-2027", startsOn: "2026-04-01", endsOn: "2027-03-31", isActive: true }).expect(201)).body;
+  const schoolClass = (await staff.post(`/api/schools/${createdSchool.school.id}/classes`).send({ name: "Nursery", sortOrder: 1 }).expect(201)).body;
+
+  async function approveApplicant(name) {
+    const application = (await staff.post("/api/applications").send({ schoolId: createdSchool.school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: name, guardian: { name: `${name} Parent` } }).expect(201)).body;
+    await staff.post(`/api/applications/${application.id}/register`).send({}).expect(200);
+    await uploadAndApproveStandardDocs(staff, application.id);
+    const approved = (await staff.post(`/api/applications/${application.id}/decision`).send({ decision: "APPROVED", remarks: "Student fee report test.", feeAssignment: fullFeeApproval }).expect(200)).body;
+    return database.testState.feeAssignments.find((item) => item.id === approved.feeAssignment.id);
+  }
+
+  const zaraAssignment = await approveApplicant("Zara Student");
+  const amyAssignment = await approveApplicant("Amy Student");
+  for (const [index, receipt] of [
+    { amount: 125, status: "SUCCESS" },
+    { amount: 75, status: "SUCCESS" },
+    { amount: 50, status: "PENDING" },
+    { amount: 25, status: "FAILED" },
+    { amount: 30, status: "CANCELLED" },
+  ].entries()) {
+    database.testState.feeReceipts.push({ id: `student-fees-report-receipt-${index}`, schoolId: createdSchool.school.id, assignmentId: amyAssignment.id, amount: receipt.amount, paymentMode: "CASH", status: receipt.status, paymentData: {}, createdAt: new Date(Date.UTC(2027, index, 1)) });
+  }
+
+  await staff.get("/api/student-fees-report").expect(400);
+  await staff.get(`/api/student-fees-report?academicYearId=${year.id}`).expect(400);
+  const result = (await staff.get(`/api/student-fees-report?academicYearId=${year.id}&classId=${schoolClass.id}`).expect(200)).body;
+  assert.equal(result.rows.length, 2);
+  assert.deepEqual(result.rows.map((row) => row.studentName), ["Amy Student", "Zara Student"]);
+  assert.deepEqual(result.rows.map((row) => [row.totalFees, row.paidFees, row.pendingFees]), [[500, 200, 300], [500, 0, 500]]);
+  assert.equal(new Set(result.rows.map((row) => row.id)).size, 2);
+  assert.ok(zaraAssignment);
+  await staff.get("/api/balance-fees-report").expect(400);
+  await staff.get(`/api/balance-fees-report?academicYearId=${year.id}`).expect(400);
+  database.testState.feeReceipts.push({ id: "balance-fees-paid-in-full", schoolId: createdSchool.school.id, assignmentId: zaraAssignment.id, amount: 500, paymentMode: "CASH", status: "SUCCESS", paymentData: {}, createdAt: new Date() });
+  const balanceReport = (await staff.get(`/api/balance-fees-report?academicYearId=${year.id}&classId=${schoolClass.id}`).expect(200)).body;
+  assert.deepEqual(balanceReport.rows.map((row) => [row.studentName, row.totalFees, row.paidFees, row.balanceFees]), [["Amy Student", 500, 200, 300]]);
+  assert.deepEqual(balanceReport.totals, { totalFees: 500, paidFees: 200, balanceFees: 300 });
+});
+
+test("Fees Summary Report groups saved fee snapshots and successful receipt modes without double-counting", async () => {
+  const database = createSetupMemoryPrisma();
+  const staff = supertest.agent(createApp({ prisma: database, sessionSecret: "fees-summary-report-secret" }));
+  await staff.post("/api/auth/setup").send({ username: "fees-summary-presenter", password: "fees-summary-password-123" }).expect(201);
+  const createdSchool = (await staff.post("/api/schools").send({ name: "Fees Summary School", slug: "fees-summary-school" }).expect(201)).body;
+  await useSchoolAdmin(staff, createdSchool);
+  const year = (await staff.post(`/api/schools/${createdSchool.school.id}/years`).send({ name: "2026-2027", startsOn: "2026-04-01", endsOn: "2027-03-31", isActive: true }).expect(201)).body;
+  const schoolClass = (await staff.post(`/api/schools/${createdSchool.school.id}/classes`).send({ name: "Nursery", sortOrder: 1 }).expect(201)).body;
+
+  async function approveApplicant(name) {
+    const application = (await staff.post("/api/applications").send({ schoolId: createdSchool.school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: name, guardian: { name: `${name} Parent` } }).expect(201)).body;
+    await staff.post(`/api/applications/${application.id}/register`).send({}).expect(200);
+    await uploadAndApproveStandardDocs(staff, application.id);
+    const approved = (await staff.post(`/api/applications/${application.id}/decision`).send({ decision: "APPROVED", remarks: "Fees summary test.", feeAssignment: fullFeeApproval }).expect(200)).body;
+    return { applicationId: application.id, assignment: database.testState.feeAssignments.find((item) => item.id === approved.feeAssignment.id) };
+  }
+
+  const first = await approveApplicant("First Student");
+  const second = await approveApplicant("Second Student");
+  for (const assignment of [first.assignment, second.assignment]) {
+    assignment.feeSnapshot = [
+      { feeHeadId: "saved-admission-head", name: "Admission Fee", amount: 300 },
+      { feeHeadId: "saved-tuition-head", name: "Tuition Fee", amount: 200 },
+    ];
+  }
+  const firstStudent = database.testState.students.find((student) => student.applicationId === first.applicationId);
+  const secondStudent = database.testState.students.find((student) => student.applicationId === second.applicationId);
+  const feeReceipts = [
+    { student: firstStudent, assignment: first.assignment, number: "SUMMARY-CASH-1", mode: "CASH", status: "SUCCESS", amount: 100 },
+    { student: firstStudent, assignment: first.assignment, number: "SUMMARY-CHQ-PENDING", mode: "CHEQUE", status: "PENDING", amount: 50 },
+    { student: firstStudent, assignment: first.assignment, number: "SUMMARY-DD-1", mode: "DD", status: "SUCCESS", amount: 75 },
+    { student: firstStudent, assignment: first.assignment, number: "SUMMARY-QR-1", mode: "ONLINE_QR_DEMO", status: "SUCCESS", amount: 125 },
+    { student: firstStudent, assignment: first.assignment, number: "SUMMARY-FAILED-1", mode: "CASH", status: "FAILED", amount: 40 },
+    { student: firstStudent, assignment: first.assignment, number: "SUMMARY-CANCELLED-1", mode: "DD", status: "CANCELLED", amount: 30 },
+    { student: secondStudent, assignment: second.assignment, number: "SUMMARY-CASH-2", mode: "CASH", status: "SUCCESS", amount: 100 },
+  ];
+  for (const [index, item] of feeReceipts.entries()) database.testState.feeReceipts.push({ id: `fees-summary-receipt-${index}`, schoolId: createdSchool.school.id, assignmentId: item.assignment.id, applicationId: item.assignment.applicationId, studentId: item.student.id, receiptNumber: item.number, amount: item.amount, paymentMode: item.mode, status: item.status, paymentData: {}, createdAt: new Date(Date.UTC(2027, index, 1)) });
+  const legacyPaymentId = "fees-summary-legacy-posted";
+  database.testState.payments.push({ id: legacyPaymentId, applicationId: first.applicationId, requestKey: "fees-summary-legacy-request", amount: 50, purpose: "ADMISSION_FEE", status: "POSTED", methodLabel: "Cash", createdAt: new Date("2027-02-01T00:00:00.000Z") });
+  database.testState.receipts.push({ id: "fees-summary-legacy-receipt-id", paymentId: legacyPaymentId, number: "SUMMARY-LEGACY-CASH", issuedAt: new Date("2027-02-01T00:00:00.000Z") });
+
+  const studentReport = (await staff.get(`/api/student-fees-report?academicYearId=${year.id}&classId=${schoolClass.id}`).expect(200)).body;
+  const summary = (await staff.get(`/api/fees-summary-report?academicYearId=${year.id}&classId=${schoolClass.id}`).expect(200)).body;
+  await staff.get("/api/fees-summary-report").expect(400);
+  assert.equal(studentReport.rows.length, 2);
+  assert.equal(studentReport.rows.reduce((total, row) => total + row.totalFees, 0), summary.grandTotal);
+  assert.equal(studentReport.rows.reduce((total, row) => total + row.paidFees, 0), summary.totalReceived);
+  assert.equal(studentReport.rows.reduce((total, row) => total + row.pendingFees, 0), summary.totalBalance);
+  assert.equal(summary.grandTotal, 1000);
+  assert.equal(summary.totalReceived, 450);
+  assert.equal(summary.totalBalance, 550);
+  assert.equal(summary.totalStudents, 2);
+  assert.deepEqual(summary.feeHeadRows.map((row) => [row.feeType, row.amount, row.students, row.total]), [["Admission Fee", 300, 2, 600], ["Tuition Fee", 200, 2, 400]]);
+  assert.equal(summary.paymentModeRows.find((row) => row.mode === "Cash").receiptCount, 3);
+  assert.equal(summary.paymentModeRows.find((row) => row.mode === "Cash").amount, 250);
+  assert.equal(summary.paymentModeRows.at(-1).amount, summary.totalReceived);
+  assert.equal(summary.receiptNumbers.length, 5);
+  assert.equal(summary.receiptNumbers.includes("SUMMARY-CHQ-PENDING"), false);
+  assert.equal(summary.pendingChequeDd, 50);
+});
+
+test("Financial MIS Reports reconcile with Student Fees Report and exclude non-success payments", async () => {
+  const database = createSetupMemoryPrisma();
+  const staff = supertest.agent(createApp({ prisma: database, sessionSecret: "financial-mis-report-secret" }));
+  await staff.post("/api/auth/setup").send({ username: "financial-mis-presenter", password: "financial-mis-password-123" }).expect(201);
+  const createdSchool = (await staff.post("/api/schools").send({ name: "Financial MIS School", slug: "financial-mis-school" }).expect(201)).body;
+  await useSchoolAdmin(staff, createdSchool);
+  const year = (await staff.post(`/api/schools/${createdSchool.school.id}/years`).send({ name: "2026-2027", startsOn: "2026-04-01", endsOn: "2027-03-31", isActive: true }).expect(201)).body;
+  const schoolClass = (await staff.post(`/api/schools/${createdSchool.school.id}/classes`).send({ name: "Nursery", sortOrder: 1 }).expect(201)).body;
+
+  async function approveApplicant(name) {
+    const application = (await staff.post("/api/applications").send({ schoolId: createdSchool.school.id, academicYearId: year.id, classId: schoolClass.id, applicantName: name, guardian: { name: `${name} Parent` } }).expect(201)).body;
+    await staff.post(`/api/applications/${application.id}/register`).send({}).expect(200);
+    await uploadAndApproveStandardDocs(staff, application.id);
+    const approved = (await staff.post(`/api/applications/${application.id}/decision`).send({ decision: "APPROVED", remarks: "Financial MIS test.", feeAssignment: fullFeeApproval }).expect(200)).body;
+    return { applicationId: application.id, assignment: database.testState.feeAssignments.find((item) => item.id === approved.feeAssignment.id) };
+  }
+
+  const full = await approveApplicant("Full Payment Student");
+  const installment = await approveApplicant("Installment Student");
+  for (const { assignment } of [full, installment]) assignment.feeSnapshot = [
+    { feeHeadId: "mis-admission-head", name: "Admission Fee", amount: 300 },
+    { feeHeadId: "mis-tuition-head", name: "Tuition Fee", amount: 200 },
+  ];
+  full.assignment.paymentType = "FULL";
+  installment.assignment.paymentType = "INSTALLMENT";
+  database.testState.feeInstallments.push(
+    { id: "mis-installment-1", assignmentId: installment.assignment.id, installmentNumber: 1, amount: 250, paidAmount: 200, dueAt: new Date("2026-01-15T00:00:00.000Z") },
+    { id: "mis-installment-2", assignmentId: installment.assignment.id, installmentNumber: 2, amount: 250, paidAmount: 0, dueAt: new Date("2027-12-15T00:00:00.000Z") },
+  );
+  const fullStudent = database.testState.students.find((student) => student.applicationId === full.applicationId);
+  const installmentStudent = database.testState.students.find((student) => student.applicationId === installment.applicationId);
+  const transactions = [
+    { student: fullStudent, assignment: full.assignment, mode: "CASH", status: "SUCCESS", amount: 100, headId: "mis-admission-head", headName: "Admission Fee" },
+    { student: fullStudent, assignment: full.assignment, mode: "ONLINE_QR_DEMO", status: "SUCCESS", amount: 50, headId: "mis-tuition-head", headName: "Tuition Fee", isDemo: true },
+    { student: installmentStudent, assignment: installment.assignment, mode: "DD", status: "SUCCESS", amount: 200, headId: "mis-tuition-head", headName: "Tuition Fee" },
+    { student: installmentStudent, assignment: installment.assignment, mode: "CHEQUE", status: "PENDING", amount: 50 },
+    { student: installmentStudent, assignment: installment.assignment, mode: "CASH", status: "FAILED", amount: 40 },
+    { student: installmentStudent, assignment: installment.assignment, mode: "DD", status: "CANCELLED", amount: 30 },
+  ];
+  for (const [index, transaction] of transactions.entries()) {
+    const id = `mis-report-receipt-${index}`;
+    database.testState.feeReceipts.push({ id, schoolId: createdSchool.school.id, assignmentId: transaction.assignment.id, applicationId: transaction.assignment.applicationId, studentId: transaction.student.id, receiptNumber: `MIS-${index + 1}`, amount: transaction.amount, paymentMode: transaction.mode, status: transaction.status, isDemo: transaction.isDemo || false, paymentData: {}, createdAt: new Date(Date.UTC(2026, index, 1)) });
+    if (transaction.headId) database.testState.feeReceiptDetails.push({ id: `mis-report-detail-${index}`, feeReceiptId: id, feeHeadId: transaction.headId, feeHeadNameSnapshot: transaction.headName, amount: transaction.amount });
+  }
+
+  await staff.get("/api/financial-mis-reports").expect(400);
+  const studentReport = (await staff.get(`/api/student-fees-report?academicYearId=${year.id}&classId=${schoolClass.id}`).expect(200)).body;
+  const report = (await staff.get(`/api/financial-mis-reports?academicYearId=${year.id}`).expect(200)).body;
+  assert.equal(studentReport.rows.reduce((sum, row) => sum + row.totalFees, 0), report.totalExpected);
+  assert.equal(studentReport.rows.reduce((sum, row) => sum + row.paidFees, 0), report.totalCollected);
+  assert.equal(studentReport.rows.reduce((sum, row) => sum + row.pendingFees, 0), report.totalOutstanding);
+  assert.equal(report.totalExpected, 1000);
+  assert.equal(report.totalCollected, 350);
+  assert.equal(report.totalOutstanding, 650);
+  assert.equal(report.totalOverdue, 50);
+  assert.equal(report.fullPaymentMissingDueDateBalance, 350);
+  assert.equal(report.demoCollected, 50);
+  assert.equal(report.classes.length, 1);
+  assert.deepEqual([report.classes[0].students, report.classes[0].expected, report.classes[0].collected, report.classes[0].outstanding, report.classes[0].collectionPercent], [2, 1000, 350, 650, 35]);
+  assert.deepEqual(report.feeHeads.map((row) => [row.feeHeadName, row.expected, row.collected, row.outstanding]), [["Admission Fee", 600, 100, 500], ["Tuition Fee", 400, 250, 150]]);
+  assert.deepEqual(report.studentStatuses.map((row) => [row.status, row.count, row.outstanding]), [["Fully Paid", 0, 0], ["Partly Paid", 2, 650], ["Not Paid", 0, 0], ["Total", 2, 650]]);
+  const filtered = (await staff.get(`/api/financial-mis-reports?academicYearId=${year.id}&classId=${schoolClass.id}`).expect(200)).body;
+  assert.equal(filtered.totalExpected, report.totalExpected);
+  assert.equal(filtered.totalCollected, report.totalCollected);
 });
 
 test("local application import preserves the application number and is retry-safe", async () => {

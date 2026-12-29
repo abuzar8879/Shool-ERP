@@ -25,6 +25,8 @@ const ForcePasswordChange = lazy(() => import("./pages/SuperAdminPage.jsx").then
 const ApplicationFormViewPage = lazy(() => import("./pages/ApplicationFormViewPage.jsx"));
 const StudentRegistrationPage = lazy(() => import("./pages/StudentRegistrationPage.jsx"));
 const OfflineAddStudentPage = lazy(() => import("./pages/OfflineAddStudentPage.jsx"));
+const StudentFeePaymentPage = lazy(() => import("./pages/StudentFeePaymentPage.jsx"));
+const FeeReceiptDocumentPage = lazy(() => import("./pages/FeeReceiptDocumentPage.jsx"));
 
 function Field({ label, hint, children }) {
   return (
@@ -331,6 +333,17 @@ function App() {
   }
   if (presenter.role === "SUPER_ADMIN") {
     return <Suspense fallback={PageLoader}><SuperAdminPage presenter={presenter} schools={schools} refresh={refresh} logout={logout} /></Suspense>;
+  }
+  if (location.pathname.startsWith("/fee-payment/") || location.pathname.startsWith("/fee-receipts/")) {
+    return (
+      <Suspense fallback={PageLoader}>
+        <Routes>
+          <Route path="/fee-payment/:assignmentId" element={<StudentFeePaymentPage />} />
+          <Route path="/fee-receipts/:receiptId" element={<FeeReceiptDocumentPage />} />
+          <Route path="*" element={<Navigate to="/workspace/fee-collection" replace />} />
+        </Routes>
+      </Suspense>
+    );
   }
 
   const workspaceElement = (

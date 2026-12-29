@@ -66,6 +66,7 @@ async function createVersion(tx, { schoolId, academicYearId, classId, items, act
   for (const item of items) {
     const head = byId.get(item.feeHeadId);
     if (!head) throw Object.assign(new Error("One or more Fee Heads were not found in your school."), { status: 404 });
+    if (head.code?.toUpperCase() === "LATE" || head.name?.toUpperCase() === "LATE FEES") throw Object.assign(new Error("LATE FEES is managed through Late Fee Setup and cannot be added to a Fee Structure."), { status: 409 });
     const old = existingDetails.get(item.feeHeadId);
     if (!head.isActive) {
       if (!old) throw Object.assign(new Error(`${head.name} is inactive and cannot be added to a fee structure.`), { status: 409 });

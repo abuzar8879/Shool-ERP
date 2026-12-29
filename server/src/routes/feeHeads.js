@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ensureLateFeeHead } from "../domain/lateFee.js";
 
 const feeHeadInput = z.object({
   name: z.string().trim().min(1, "Fee Head Name is required.").max(120),
@@ -38,6 +39,7 @@ export function registerFeeHeadRoutes(app, prisma) {
       ...(search ? { OR: [{ name: { contains: search } }, { code: { contains: search } }] } : {}),
     };
     try {
+      await ensureLateFeeHead(prisma, req.auth.schoolId, req.auth.id);
       const [rows, total] = await Promise.all([
         prisma.feeHead.findMany({ where, orderBy: [{ name: "asc" }, { code: "asc" }], skip: (page - 1) * pageSize, take: pageSize }),
         prisma.feeHead.count({ where }),
@@ -57,11 +59,12 @@ export function registerFeeHeadRoutes(app, prisma) {
   app.post("/api/fee-heads", async (req, res, next) => {
     const data = readInput(req, res, { includeStatus: true });
     if (!data) return;
+    const name = data.name.trim().toUpperCase();
     const code = data.code.toUpperCase();
     try {
       if (await prisma.feeHead.findFirst({ where: { schoolId: req.auth.schoolId, code } })) return fail(res, 409, "A Fee Head with this code already exists.");
-      if (await prisma.feeHead.findFirst({ where: { schoolId: req.auth.schoolId, name: data.name } })) return fail(res, 409, "A Fee Head with this name already exists.");
-      const row = await prisma.feeHead.create({ data: { schoolId: req.auth.schoolId, name: data.name, code, description: data.description || null, defaultAmount: data.defaultAmount ?? null, isActive: data.isActive ?? true, createdById: req.auth.id } });
+      if (await prisma.feeHead.findFirst({ where: { schoolId: req.auth.schoolId, name } })) return fail(res, 409, "A Fee Head with this name already exists.");
+      const row = await prisma.feeHead.create({ data: { schoolId: req.auth.schoolId, name, code, description: data.description || null, defaultAmount: data.defaultAmount ?? null, isActive: data.isActive ?? true, createdById: req.auth.id } });
       res.status(201).json(serialize(row));
     } catch (error) {
       if (error.code === "P2002") return fail(res, 409, "A Fee Head with this code or name already exists.");
@@ -75,9 +78,11 @@ export function registerFeeHeadRoutes(app, prisma) {
     try {
       const current = await prisma.feeHead.findFirst({ where: { id: req.params.id, schoolId: req.auth.schoolId } });
       if (!current) return fail(res, 404, "Fee Head not found.");
-      const sameName = await prisma.feeHead.findFirst({ where: { schoolId: req.auth.schoolId, name: data.name } });
+      if (current.code === "LATE") return fail(res, 409, "LATE FEES is managed through Late Fee Setup and cannot be edited here.");
+      const name = data.name.trim().toUpperCase();
+      const sameName = await prisma.feeHead.findFirst({ where: { schoolId: req.auth.schoolId, name } });
       if (sameName && sameName.id !== current.id) return fail(res, 409, "A Fee Head with this name already exists.");
-      const row = await prisma.feeHead.update({ where: { id: current.id }, data: { name: data.name, description: data.description || null, defaultAmount: data.defaultAmount ?? null, isActive: data.isActive ?? current.isActive, updatedById: req.auth.id } });
+      const row = await prisma.feeHead.update({ where: { id: current.id }, data: { name, description: data.description || null, defaultAmount: data.defaultAmount ?? null, isActive: data.isActive ?? current.isActive, updatedById: req.auth.id } });
       res.json(serialize(row));
     } catch (error) { next(error); }
   });
@@ -88,6 +93,7 @@ export function registerFeeHeadRoutes(app, prisma) {
     try {
       const current = await prisma.feeHead.findFirst({ where: { id: req.params.id, schoolId: req.auth.schoolId } });
       if (!current) return fail(res, 404, "Fee Head not found.");
+      if (current.code === "LATE") return fail(res, 409, "LATE FEES is managed through Late Fee Setup and cannot be deactivated.");
       const row = await prisma.feeHead.update({ where: { id: current.id }, data: { isActive: parsed.data.isActive, updatedById: req.auth.id } });
       res.json(serialize(row));
     } catch (error) { next(error); }
