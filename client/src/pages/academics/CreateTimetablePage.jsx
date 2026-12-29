@@ -296,7 +296,7 @@ export default function CreateTimetablePage({
       setPublishOpen(false);
       setToast({
         type: "success",
-        message: `Published ${loadedKey.className}-${loadedKey.sectionName} timetable! Now live in Period-wise Attendance.`,
+        message: "Timetable published successfully.",
       });
     } catch (err) {
       setPublishOpen(false);
@@ -358,12 +358,42 @@ export default function CreateTimetablePage({
             Create Timetable
           </h1>
           {loadedKey && (
-            <span style={{ padding: "3px 10px", borderRadius: 999, fontSize: 12, fontWeight: 700, background: existingRecord?.status === "Published" && !dirty ? "#dcfce7" : "#fef3c7", color: existingRecord?.status === "Published" && !dirty ? "#166534" : "#92400e" }}>
-              {existingRecord?.status === "Published" && !dirty ? `Published (v${existingRecord.version})` : "Draft"}
+            <span
+              style={{
+                padding: "3px 10px",
+                borderRadius: 999,
+                fontSize: 12,
+                fontWeight: 700,
+                background:
+                  existingRecord?.status === "Published" && !dirty
+                    ? "#dcfce7"
+                    : existingRecord?.status === "Published" && dirty
+                    ? "#ffedd5"
+                    : "#fef3c7",
+                color:
+                  existingRecord?.status === "Published" && !dirty
+                    ? "#166534"
+                    : existingRecord?.status === "Published" && dirty
+                    ? "#9a3412"
+                    : "#92400e",
+              }}
+            >
+              {existingRecord?.status === "Published" && !dirty
+                ? `Published (v${existingRecord.version})`
+                : existingRecord?.status === "Published" && dirty
+                ? "Unpublished Changes"
+                : "Draft"}
             </span>
           )}
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {loadedKey && existingRecord?.status === "Published" && (
+            <Link
+              to={`/workspace/academics/timetable/class?class=${encodeURIComponent(loadedKey.className)}&section=${encodeURIComponent(loadedKey.sectionName)}&date=${encodeURIComponent(effectiveFrom)}`}
+            >
+              <Button variant="secondary">View Class Timetable</Button>
+            </Link>
+          )}
           <Button variant="secondary" onClick={openPeriodSettings}>
             <Settings size={14} /> Period Settings
           </Button>

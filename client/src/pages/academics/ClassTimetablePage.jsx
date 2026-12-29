@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Calendar,
   ChevronDown,
@@ -93,17 +93,26 @@ export default function ClassTimetablePage({
   activeYear = null,
   academicYears = [],
 }) {
+  const [searchParams] = useSearchParams();
   const [ttTick, setTtTick] = useState(0);
   const [calTick, setCalTick] = useState(0);
 
   const todayIso = useMemo(() => toIso(new Date()), []);
-  const [selectedYearId, setSelectedYearId] = useState(activeYear?.id || "ay-2026-27");
-  const [classInput, setClassInput] = useState("");
-  const [sectionInput, setSectionInput] = useState("");
-  const [effectiveDate, setEffectiveDate] = useState(todayIso);
+  const qpClass = searchParams.get("class") || "";
+  const qpSection = searchParams.get("section") || "";
+  const qpDate = searchParams.get("date") || "";
 
-  const [loaded, setLoaded] = useState(null); // { yearId, className, sectionName }
-  const [weekStart, setWeekStart] = useState(() => getMonday(todayIso));
+  const [selectedYearId, setSelectedYearId] = useState(activeYear?.id || "ay-2026-27");
+  const [classInput, setClassInput] = useState(qpClass);
+  const [sectionInput, setSectionInput] = useState(qpSection);
+  const [effectiveDate, setEffectiveDate] = useState(qpDate || todayIso);
+
+  const [loaded, setLoaded] = useState(() =>
+    qpClass && qpSection
+      ? { yearId: activeYear?.id || "ay-2026-27", className: qpClass, sectionName: qpSection }
+      : null
+  ); // { yearId, className, sectionName }
+  const [weekStart, setWeekStart] = useState(() => getMonday(qpDate || todayIso));
   const [historyVersionOverride, setHistoryVersionOverride] = useState(null);
 
   const [summaryOpen, setSummaryOpen] = useState(true);
@@ -159,17 +168,38 @@ export default function ClassTimetablePage({
     return `${formatFullDate(weekDates[0].date)} – ${formatFullDate(weekDates[weekDates.length - 1].date)}`;
   }, [weekDates]);
 
+  // Resolve published timetable PER DATE in the visible week so a timetable
+  // effective mid-week (e.g. Tuesday 29 Dec) still appears on Tue–Sat of that week!
+  const timetableByDateMap = useMemo(() => {
+    const map = {};
+    if (!loaded) return map;
+    weekDates.forEach((wd) => {
+      map[wd.iso] = historyVersionOverride
+        ? historyVersionOverride
+        : getTimetableByDate({
+            className: loaded.className,
+            sectionName: loaded.sectionName,
+            dateIso: wd.iso,
+            scope,
+          });
+    });
+    return map;
+  }, [loaded, historyVersionOverride, weekDates, scope, ttTick]);
+
   const activeTimetable = useMemo(() => {
     if (!loaded) return null;
     if (historyVersionOverride) return historyVersionOverride;
-    const refIso = weekDates[0]?.iso || effectiveDate;
-    return getTimetableByDate({
+    // Prefer the timetable effective on the user's selected effectiveDate, or
+    // the latest date in the viewed week that has a published timetable.
+    const forSelectedDate = getTimetableByDate({
       className: loaded.className,
       sectionName: loaded.sectionName,
-      dateIso: refIso,
+      dateIso: effectiveDate,
       scope,
     });
-  }, [loaded, historyVersionOverride, weekDates, effectiveDate, scope, ttTick]);
+    const inWeek = [...weekDates].reverse().map((wd) => timetableByDateMap[wd.iso]).find(Boolean);
+    return inWeek || forSelectedDate || null;
+  }, [loaded, historyVersionOverride, effectiveDate, weekDates, timetableByDateMap, scope, ttTick]);
 
   const publishedHistory = useMemo(() => {
     if (!loaded) return [];
@@ -471,8 +501,14 @@ export default function ClassTimetablePage({
                               </td>
                             );
                           }
-                          const entry = (activeTimetable.entries || []).find((e) => e.day === wd.dayName && e.periodId === p.id);
+                          const dayTimetable = timetableByDateMap[wd.iso];
+                          const entry = dayTimetable
+                            ? (dayTimetable.entries || []).find((e) => e.day === wd.dayName && e.periodId === p.id)
+                            : null;
                           const isRunning = wd.iso === todayIso && nowMins >= pStart && nowMins < pEnd;
+                          if (!dayTimetable) {
+                            return <td key={wd.iso} style={{ textAlign: "center", color: "#94a3b8", fontSize: 10.5 }} title="Not effective on this date">—</td>;
+                          }
                           if (!entry) return <td key={wd.iso} style={{ textAlign: "center", color: "#cbd5e1" }}>—</td>;
 
                           const sub = getSubjectById(entry.subjectId);
