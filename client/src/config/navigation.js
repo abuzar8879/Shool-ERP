@@ -389,6 +389,13 @@ export const WORKSPACE_NAV_GROUPS = [
         roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
       },
       {
+        id: "academics/calendar",
+        label: "Academic Calendar",
+        icon: "CalendarDays",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+
+      {
         id: "academics/assignments-group",
         label: "Assignments & Quizzes",
         icon: "GraduationCap",
@@ -414,12 +421,7 @@ export const WORKSPACE_NAV_GROUPS = [
           },
         ],
       },
-      {
-        id: "academics/calendar",
-        label: "Academic Calendar",
-        icon: "CalendarDays",
-        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
-      },
+
       {
         id: "academics/reports",
         label: "Reports",
