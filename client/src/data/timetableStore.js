@@ -159,7 +159,9 @@ export function getPeriodSettings(scope = {}, className = "") {
   const cfg = state.periodConfigs.find(
     (c) =>
       matchesScope(c, scope) &&
-      (!className || !c.classNames?.length || c.classNames.includes(className))
+      (!className || !c.classNames?.length || c.classNames.includes(className)) &&
+      Array.isArray(c.periods) &&
+      c.periods.length > 0
   );
   if (cfg) return JSON.parse(JSON.stringify(cfg));
   return {
@@ -183,6 +185,10 @@ export function savePeriodSettings(scope = {}, config = {}) {
     sequence: idx + 1,
     duration: Math.max(1, timeToMinutes(p.endTime) - timeToMinutes(p.startTime)),
   }));
+
+  if (periods.length === 0) {
+    throw new Error("Add at least one period before saving Period Settings.");
+  }
 
   for (let i = 0; i < periods.length; i += 1) {
     const s = timeToMinutes(periods[i].startTime);
