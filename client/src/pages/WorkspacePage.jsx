@@ -858,7 +858,13 @@ export default function WorkspacePage({
             </Suspense>
           ) : certificateSubpage === "documents" ? (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>
-              <DocumentRepositoryPage />
+              <DocumentRepositoryPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+              />
             </Suspense>
           ) : certificateSubpage === "history" ? (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>
