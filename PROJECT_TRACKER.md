@@ -182,7 +182,7 @@
   - Created 15 heading-only dedicated pages under `client/src/pages/academics/`:
     - `[ ]` Subject Management (`/workspace/academics/subjects`)
     - `[x]` Subject Teacher Allocation (`/workspace/academics/teacher-allocation`) — completed (frontend-only with shared `teacherStore.js` [demo], `subjectManagementStore.js`, & `subjectTeacherAllocationStore.js`, 4 clickable summary cards, multi-section assignment + workload card, edit/reassign/remove preserving history, unassigned subjects panel, integrated with `demoTimetableStore.js` / Period-wise Attendance; Subject Management UI & backend Staff/Allocation APIs pending)
-    - `[ ]` Create Timetable (`/workspace/academics/timetable/create`)
+    - `[x]` Create Timetable (`/workspace/academics/timetable/create`) — completed (frontend-only with `timetableStore.js`, Period Settings modal with overlap validation & auto-calculate timings, interactive weekly grid, SearchableSelect class/section/subject, real-time minute-level teacher conflict detection, Auto Generator [Fill Empty / Regenerate Unlocked], Move/Swap click mode, Weekly Period Allocation table, Draft/Publish workflow, integrated into `demoTimetableStore.js` / Period-wise Attendance; drag-and-drop & backend API pending)
     - `[ ]` Class Timetable (`/workspace/academics/timetable/class`)
     - `[ ]` Teacher Timetable (`/workspace/academics/timetable/teacher`)
     - `[ ]` Substitution Management (`/workspace/academics/timetable/substitution`)

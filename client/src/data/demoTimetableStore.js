@@ -4,6 +4,9 @@
  */
 
 import { getTeacherBySubject } from "./subjectTeacherAllocationStore.js";
+import { getTimetableByDate, getPeriodSettings } from "./timetableStore.js";
+import { getSubjectById } from "./subjectManagementStore.js";
+import { getTeacherById } from "./teacherStore.js";
 
 const PERIOD_TIMINGS = [
   { periodNo: 1, periodId: "P1", label: "Period 1", startTime: "09:00 AM", endTime: "09:45 AM" },
@@ -47,6 +50,38 @@ export function getAllSubjects() {
 
 export function getPeriodsForSchedule({ className = "Class 1", section = "A", date = "", scope = {} }) {
   const day = getDayNameFromDate(date);
+
+  // Use published timetable when available!
+  const published = getTimetableByDate({ className, sectionName: section, dateIso: date, scope });
+  if (published && Array.isArray(published.entries)) {
+    const cfg = getPeriodSettings(scope, className);
+    const dayPeriods = cfg.periods
+      .filter((p) => !["Short Break", "Lunch Break"].includes(p.type))
+      .map((p, idx) => {
+        const entry = published.entries.find((e) => e.day === day && e.periodId === p.id);
+        if (!entry) return null;
+        const sub = getSubjectById(entry.subjectId);
+        const tch = getTeacherById(entry.teacherId);
+        return {
+          className,
+          section,
+          day,
+          periodNo: idx + 1,
+          periodId: p.id,
+          label: p.name,
+          startTime: p.startTime,
+          endTime: p.endTime,
+          subjectId: entry.subjectId,
+          subject: sub?.name || entry.subjectId,
+          teacherId: entry.teacherId,
+          teacherName: tch?.name || entry.teacherId,
+          source: "PUBLISHED_TIMETABLE",
+        };
+      })
+      .filter(Boolean);
+    if (dayPeriods.length > 0) return dayPeriods;
+  }
+
   const offset = stableHash(`${className}-${section}-${day}`);
   return PERIOD_TIMINGS.map((slot, idx) => {
     const sub = SUBJECT_POOL[(idx + offset) % SUBJECT_POOL.length];

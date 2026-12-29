@@ -902,7 +902,14 @@ export default function WorkspacePage({
             ) : academicSubId === "substitution" ? (
               <Suspense fallback={<LoadingSkeleton rows={2} />}><SubstitutionManagementPage /></Suspense>
             ) : (
-              <Suspense fallback={<LoadingSkeleton rows={2} />}><CreateTimetablePage /></Suspense>
+              <Suspense fallback={<LoadingSkeleton rows={2} />}>
+                <CreateTimetablePage
+                  activeSchool={headerSchool}
+                  activeBranch={activeBranch}
+                  activeYear={viewedYear}
+                  user={presenter}
+                />
+              </Suspense>
             )
           ) : academicSubpage === "planning" ? (
             <Suspense fallback={<LoadingSkeleton rows={2} />}><AcademicPlanningPage /></Suspense>
