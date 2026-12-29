@@ -896,13 +896,34 @@ export default function WorkspacePage({
             </Suspense>
           ) : academicSubpage === "timetable" ? (
             academicSubId === "class" ? (
-              <Suspense fallback={<LoadingSkeleton rows={2} />}><ClassTimetablePage /></Suspense>
+              <Suspense fallback={<LoadingSkeleton rows={2} />}>
+                <ClassTimetablePage
+                  activeSchool={headerSchool}
+                  activeBranch={activeBranch}
+                  activeYear={viewedYear}
+                  academicYears={visibleHeaderYears}
+                />
+              </Suspense>
             ) : academicSubId === "teacher" ? (
-              <Suspense fallback={<LoadingSkeleton rows={2} />}><TeacherTimetablePage /></Suspense>
+              <Suspense fallback={<LoadingSkeleton rows={2} />}>
+                <TeacherTimetablePage
+                  activeSchool={headerSchool}
+                  activeBranch={activeBranch}
+                  activeYear={viewedYear}
+                  academicYears={visibleHeaderYears}
+                />
+              </Suspense>
             ) : academicSubId === "substitution" ? (
               <Suspense fallback={<LoadingSkeleton rows={2} />}><SubstitutionManagementPage /></Suspense>
             ) : (
-              <Suspense fallback={<LoadingSkeleton rows={2} />}><CreateTimetablePage /></Suspense>
+              <Suspense fallback={<LoadingSkeleton rows={2} />}>
+                <CreateTimetablePage
+                  activeSchool={headerSchool}
+                  activeBranch={activeBranch}
+                  activeYear={viewedYear}
+                  user={presenter}
+                />
+              </Suspense>
             )
           ) : academicSubpage === "planning" ? (
             <Suspense fallback={<LoadingSkeleton rows={2} />}><AcademicPlanningPage /></Suspense>
