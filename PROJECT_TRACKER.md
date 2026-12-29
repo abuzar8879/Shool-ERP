@@ -173,7 +173,7 @@
     - `[x]` Leaving Certificate (`/workspace/certificates/leaving`) — completed (frontend-only with shared `certificateStore.js`, live A4 preview, Promotion & Transfer integration, duplicate guard, snapshot persistence, print & PDF; backend integration pending)
     - `[x]` Transfer Certificate (`/workspace/certificates/transfer`) — completed (frontend-only reusing `certificateStore.js`, transfer history & live attendance integration, live A4 preview, duplicate guard per transfer event, print & PDF; backend integration pending)
     - `[x]` Character Certificate (`/workspace/certificates/character`) — completed (frontend-only reusing `certificateStore.js`, explicit Character/Conduct selection, editable template with placeholder validation, live A4 preview, reissuance preserving history, print & PDF; backend integration pending)
-    - `[x]` Template Formats (`/workspace/certificates/templates`)
+    - `[x]` Template Formats (`/workspace/certificates/templates`) — completed (frontend-only with `certificateTemplateStore.js` & shared `CertificateTemplatePreview.jsx`, 4 default templates, miniature previews, Create/Preview/Rename/Duplicate/Set Default/Archive/Restore, integrated into all 4 certificate generation pages; Design Editor & backend pending)
     - `[x]` Design Editor (`/workspace/certificates/design-editor`)
     - `[x]` Document Repository (`/workspace/certificates/documents`)
     - `[x]` Certificate History (`/workspace/certificates/history`)

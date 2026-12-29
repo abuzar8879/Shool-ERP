@@ -34,6 +34,11 @@ import {
   previewNextCertificateNo,
   subscribeCertificateStore,
 } from "../../data/certificateStore.js";
+import {
+  getActiveTemplatesForType,
+  getDefaultTemplateForType,
+  subscribeTemplateStore,
+} from "../../data/certificateTemplateStore.js";
 
 const REASONS = [
   "Parent Request",
@@ -171,7 +176,18 @@ export default function LeavingCertificatePage({ activeSchool, activeBranch, act
   const [certTick, setCertTick] = useState(0);
 
   useEffect(() => subscribeStudentStore(() => setStuTick((t) => t + 1)), []);
+  const [tplTick, setTplTick] = useState(0);
   useEffect(() => subscribeCertificateStore(() => setCertTick((t) => t + 1)), []);
+  useEffect(() => subscribeTemplateStore(() => setTplTick((t) => t + 1)), []);
+
+  const availableTemplates = useMemo(
+    () => getActiveTemplatesForType("LEAVING", activeSchool?.id || ""),
+    [tplTick, activeSchool?.id]
+  );
+  const defaultTemplateId = useMemo(
+    () => getDefaultTemplateForType("LEAVING", activeSchool?.id || "")?.id || "tpl-leaving-std",
+    [tplTick, activeSchool?.id]
+  );
 
   const schoolCtx = useMemo(
     () => ({
@@ -622,7 +638,13 @@ export default function LeavingCertificatePage({ activeSchool, activeBranch, act
             <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>
               <span style={{ fontSize: 11.5, fontWeight: 600 }}>Certificate Template</span>
               <Select value={form.templateId} onChange={(e) => setForm((f) => ({ ...f, templateId: e.target.value }))}>
-                <option value="standard-a4">Standard A4 Leaving Certificate</option>
+                {availableTemplates.length > 0 ? (
+                  availableTemplates.map((t) => (
+                    <option key={t.id} value={t.id}>{t.name}{t.isDefault ? " (Default)" : ""}</option>
+                  ))
+                ) : (
+                  <option value={defaultTemplateId}>Standard Leaving</option>
+                )}
               </Select>
             </label>
           </CollapsibleSection>

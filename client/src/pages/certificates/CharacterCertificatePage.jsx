@@ -27,6 +27,11 @@ import {
   previewNextCertificateNo,
   subscribeCertificateStore,
 } from "../../data/certificateStore.js";
+import {
+  getActiveTemplatesForType,
+  getDefaultTemplateForType,
+  subscribeTemplateStore,
+} from "../../data/certificateTemplateStore.js";
 
 const RATING_OPTIONS = ["Excellent", "Very Good", "Good", "Satisfactory", "Other"];
 const PURPOSE_OPTIONS = [
@@ -169,7 +174,18 @@ export default function CharacterCertificatePage({ activeSchool, activeBranch, a
   const [certTick, setCertTick] = useState(0);
 
   useEffect(() => subscribeStudentStore(() => setStuTick((t) => t + 1)), []);
+  const [tplTick, setTplTick] = useState(0);
   useEffect(() => subscribeCertificateStore(() => setCertTick((t) => t + 1)), []);
+  useEffect(() => subscribeTemplateStore(() => setTplTick((t) => t + 1)), []);
+
+  const availableTemplates = useMemo(
+    () => getActiveTemplatesForType("CHARACTER", activeSchool?.id || ""),
+    [tplTick, activeSchool?.id]
+  );
+  const defaultTemplateId = useMemo(
+    () => getDefaultTemplateForType("CHARACTER", activeSchool?.id || "")?.id || "tpl-character-std",
+    [tplTick, activeSchool?.id]
+  );
 
   const schoolCtx = useMemo(
     () => ({
@@ -458,6 +474,40 @@ export default function CharacterCertificatePage({ activeSchool, activeBranch, a
             <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>
               <span style={{ fontSize: 11.5, fontWeight: 600 }}>Academic Year</span>
               <Input value={form.academicYear} readOnly />
+            </label>
+            <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+              <span style={{ fontSize: 11.5, fontWeight: 600 }}>Certificate Template</span>
+              <Select
+                value={form.templateId}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  const tpl = availableTemplates.find((t) => t.id === nextId);
+                  setForm((f) => ({
+                    ...f,
+                    templateId: nextId,
+                    ...(tpl?.content
+                      ? {
+                          contentTemplate: tpl.content
+                            .replace(/\{\{student_name\}\}/g, "[Student Name]")
+                            .replace(/\{\{admission_number\}\}/g, "[Admission Number]")
+                            .replace(/\{\{school_name\}\}/g, "[School Name]")
+                            .replace(/\{\{character\}\}/g, "[Character]")
+                            .replace(/\{\{conduct\}\}/g, "[Conduct]")
+                            .replace(/\{\{purpose\}\}/g, "[Purpose]")
+                            .replace(/\{\{remarks\}\}/g, "[Additional Remarks]"),
+                        }
+                      : {}),
+                  }));
+                }}
+              >
+                {availableTemplates.length > 0 ? (
+                  availableTemplates.map((t) => (
+                    <option key={t.id} value={t.id}>{t.name}{t.isDefault ? " (Default)" : ""}</option>
+                  ))
+                ) : (
+                  <option value={defaultTemplateId}>Standard Character</option>
+                )}
+              </Select>
             </label>
             <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>
               <span style={{ fontSize: 11.5, fontWeight: 600 }}>Certificate No. (Auto)</span>

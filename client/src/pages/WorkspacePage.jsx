@@ -843,7 +843,11 @@ export default function WorkspacePage({
             </Suspense>
           ) : certificateSubpage === "templates" ? (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>
-              <CertificateTemplatesPage />
+              <CertificateTemplatesPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                user={presenter}
+              />
             </Suspense>
           ) : certificateSubpage === "design-editor" ? (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>

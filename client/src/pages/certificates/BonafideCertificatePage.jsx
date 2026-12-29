@@ -28,6 +28,11 @@ import {
   renderCertificateTemplate,
   subscribeCertificateStore,
 } from "../../data/certificateStore.js";
+import {
+  getActiveTemplatesForType,
+  getDefaultTemplateForType,
+  subscribeTemplateStore,
+} from "../../data/certificateTemplateStore.js";
 
 const PURPOSE_OPTIONS = [
   "Scholarship Application",
@@ -311,13 +316,14 @@ export default function BonafideCertificatePage({
 }) {
   const [studentsVersion, setStudentsVersion] = useState(0);
   const [certVersion, setCertVersion] = useState(0);
+  const [tplVersion, setTplVersion] = useState(0);
 
   const [studentQuery, setStudentQuery] = useState("");
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [selectedStudentId, setSelectedStudentId] = useState("");
 
   const [selectedYearId, setSelectedYearId] = useState(activeYear?.id || "");
-  const [templateId, setTemplateId] = useState("standard-bonafide");
+  const [templateId, setTemplateId] = useState(() => getDefaultTemplateForType("BONAFIDE", activeSchool?.id || "")?.id || "tpl-bonafide-std");
   const [issueDate, setIssueDate] = useState(getTodayIso);
   const [purpose, setPurpose] = useState("");
   const [customPurpose, setCustomPurpose] = useState("");
@@ -335,6 +341,7 @@ export default function BonafideCertificatePage({
 
   useEffect(() => subscribeStudentStore(() => setStudentsVersion((v) => v + 1)), []);
   useEffect(() => subscribeCertificateStore(() => setCertVersion((v) => v + 1)), []);
+  useEffect(() => subscribeTemplateStore(() => setTplVersion((v) => v + 1)), []);
 
   useEffect(() => {
     if (activeYear?.id && !selectedYearId) {
@@ -417,9 +424,22 @@ export default function BonafideCertificatePage({
     return allBranchStudents.find((s) => String(s.id) === String(selectedStudentId)) || null;
   }, [allBranchStudents, selectedStudentId]);
 
+  const availableTemplates = useMemo(() => {
+    const active = getActiveTemplatesForType("BONAFIDE", activeSchool?.id || "");
+    if (active.length > 0) return active;
+    return BONAFIDE_TEMPLATES.map((t) => ({ id: t.id, name: t.name, content: t.getBody(false), isDefault: t.id === "standard-bonafide" }));
+  }, [tplVersion, activeSchool?.id]);
+
+  useEffect(() => {
+    if (!availableTemplates.some((t) => t.id === templateId)) {
+      const def = getDefaultTemplateForType("BONAFIDE", activeSchool?.id || "") || availableTemplates[0];
+      if (def) setTemplateId(def.id);
+    }
+  }, [availableTemplates, templateId, activeSchool?.id]);
+
   const selectedTemplate = useMemo(
-    () => BONAFIDE_TEMPLATES.find((t) => t.id === templateId) || BONAFIDE_TEMPLATES[0],
-    [templateId]
+    () => availableTemplates.find((t) => t.id === templateId) || availableTemplates[0] || BONAFIDE_TEMPLATES[0],
+    [availableTemplates, templateId]
   );
 
   const effectivePurpose = purpose === "Other" ? customPurpose.trim() : purpose;
@@ -491,7 +511,10 @@ export default function BonafideCertificatePage({
   }, [selectedStudent, selectedYearObj?.name, schoolMeta, activeCertificateNo, issueDate, effectivePurpose, signatoryObj]);
 
   const templateResult = useMemo(() => {
-    const raw = selectedTemplate.getBody(isPreviousYear);
+    let raw = selectedTemplate?.content || (selectedTemplate?.getBody ? selectedTemplate.getBody(isPreviousYear) : BONAFIDE_TEMPLATES[0].getBody(isPreviousYear));
+    if (isPreviousYear && typeof raw === "string") {
+      raw = raw.replace(/\bis a bonafide student\b/gi, "was a bonafide student");
+    }
     return renderCertificateTemplate(raw, templateData);
   }, [selectedTemplate, isPreviousYear, templateData]);
 
@@ -534,7 +557,7 @@ export default function BonafideCertificatePage({
     setSelectedStudentId("");
     setStudentQuery("");
     setSelectedYearId(activeYear?.id || yearOptions[0]?.id || "");
-    setTemplateId("standard-bonafide");
+    setTemplateId(getDefaultTemplateForType("BONAFIDE", activeSchool?.id || "")?.id || availableTemplates[0]?.id || "tpl-bonafide-std");
     setIssueDate(getTodayIso());
     setPurpose("");
     setCustomPurpose("");
@@ -956,9 +979,9 @@ export default function BonafideCertificatePage({
                 value={templateId}
                 onChange={(e) => setTemplateId(e.target.value)}
               >
-                {BONAFIDE_TEMPLATES.map((t) => (
+                {availableTemplates.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.name}
+                    {t.name}{t.isDefault ? " (Default)" : ""}
                   </option>
                 ))}
               </Select>
