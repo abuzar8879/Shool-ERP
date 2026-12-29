@@ -229,9 +229,9 @@ export default function ParentQuizzesSection({ onToast }) {
               <div style={{ fontSize: 15, fontWeight: 700, color: "#17365D" }}>{q.title}</div>
               <div style={{ fontSize: 12, color: "var(--muted)" }}>{getSubjectById(q.subjectId)?.name} · {q.questions?.length || 0} Qs · {q.totalMarks} marks · {q.durationMinutes} min</div>
               <div style={{ fontSize: 11.5, color: "var(--muted)" }}>Ends: {(q.endAt || "").replace("T", " ")}</div>
-              {q.latestAttempt?.status === "Submitted" && q.showResultImmediately && q.latestAttempt.result && (
+              {q.latestAttempt?.status === "Submitted" && (q.latestAttempt.resultReleased || (q.showResultImmediately && !q.latestAttempt.result?.needsManual)) && q.latestAttempt.result && (
                 <div style={{ background: "#F0FDF4", border: "1px solid #BBF7D0", borderRadius: 8, padding: 8, fontSize: 12 }}>
-                  <strong>{q.latestAttempt.evaluationStatus}:</strong>{" "}
+                  <strong>{q.latestAttempt.resultReleased ? "Result Released" : q.latestAttempt.evaluationStatus}:</strong>{" "}
                   {q.latestAttempt.result.needsManual ? "Awaiting teacher evaluation" : `${q.latestAttempt.result.obtainedMarks}/${q.latestAttempt.result.totalMarks} (${q.latestAttempt.result.percentage}%)`}
                 </div>
               )}

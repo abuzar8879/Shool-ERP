@@ -129,7 +129,10 @@ export default function ParentAssignmentsSection({ onToast }) {
           {assignments.map((a) => {
             const sub = a.submission;
             const isOpen = openId === a.id;
-            const canSubmit = a.derivedStatus !== "Closed" && (!sub || a.allowResubmission) && (a.derivedStatus !== "Overdue" || a.allowLateSubmission);
+            const canSubmit =
+              a.derivedStatus !== "Closed" &&
+              (!sub || a.allowResubmission || sub.evaluationStatus === "Resubmission Requested") &&
+              (a.derivedStatus !== "Overdue" || a.allowLateSubmission || sub?.evaluationStatus === "Resubmission Requested");
             return (
               <div key={a.id} style={{ background: "#fff", border: "1px solid var(--border)", borderRadius: 12, padding: 16 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
@@ -153,9 +156,14 @@ export default function ParentAssignmentsSection({ onToast }) {
                     ))}
                   </div>
                 )}
-                {sub && sub.evaluationStatus === "Evaluated" && (
+                {sub && sub.evaluationStatus === "Resubmission Requested" && (
+                  <div style={{ background: "#FEF2F2", border: "1px solid #FECACA", borderRadius: 8, padding: 10, fontSize: 12.5, marginBottom: 10, color: "#B91C1C" }}>
+                    <strong>Resubmission Requested</strong>{sub.resubmissionDeadline ? ` · Deadline: ${sub.resubmissionDeadline.replace("T", " ")}` : ""}{sub.feedback ? ` · Feedback: ${sub.feedback}` : ""}
+                  </div>
+                )}
+                {sub && sub.resultReleased && (
                   <div style={{ background: "#F0FDF4", border: "1px solid #BBF7D0", borderRadius: 8, padding: 10, fontSize: 12.5, marginBottom: 10 }}>
-                    <strong>Marks Released:</strong> {sub.marksAwarded}/{a.maxMarks} {sub.feedback ? `· Feedback: ${sub.feedback}` : ""}
+                    <strong>Marks Released:</strong> {sub.marksAwarded != null ? `${sub.marksAwarded}/${a.maxMarks}` : "Completed"} {sub.feedback ? `· Feedback: ${sub.feedback}` : ""}
                   </div>
                 )}
                 {canSubmit && !isOpen && (

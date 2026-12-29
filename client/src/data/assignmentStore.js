@@ -435,7 +435,8 @@ export function submitStudentAssignment({
   const existing = state.submissions.find(
     (s) => s.assignmentId === assignmentId && s.studentId === studentId
   );
-  if (existing && !a.allowResubmission) {
+  const resubAuthorized = existing?.evaluationStatus === "Resubmission Requested";
+  if (existing && !a.allowResubmission && !resubAuthorized) {
     throw new Error("Resubmission is not permitted for this assignment.");
   }
 
@@ -455,10 +456,11 @@ export function submitStudentAssignment({
     studentId,
     textResponse: String(textResponse || "").trim(),
     attachments: Array.isArray(attachments) ? attachments : [],
-    status: isLate ? "Late Submitted" : "Submitted",
-    evaluationStatus: existing?.evaluationStatus || "Pending",
-    marksAwarded: existing?.marksAwarded ?? null,
-    feedback: existing?.feedback || "",
+    status: existing ? "Resubmitted" : isLate ? "Late Submission" : "Submitted",
+    evaluationStatus: "Pending Evaluation",
+    resultReleased: false,
+    marksAwarded: null,
+    feedback: "",
     submittedAt: now,
     history: nextHistory,
   };
@@ -472,6 +474,147 @@ export function submitStudentAssignment({
   persist();
   notify();
   return sub;
+}
+
+/**
+ * Evaluates an existing submission (separate from releasing results).
+ */
+export function evaluateAssignmentSubmission({
+  assignmentId,
+  studentId,
+  marksAwarded = null,
+  feedback = "",
+  requestResubmission = false,
+  resubmissionDeadline = "",
+  isDraft = false,
+  evaluatedBy = "School Admin",
+}) {
+  const a = state.assignments.find((x) => x.id === assignmentId);
+  if (!a) throw new Error("Assignment not found.");
+  const existing = state.submissions.find(
+    (s) => s.assignmentId === assignmentId && s.studentId === studentId
+  );
+  if (!existing) throw new Error("Cannot evaluate an unsubmitted online assignment.");
+
+  let cleanMarks = marksAwarded === "" || marksAwarded == null ? null : Number(marksAwarded);
+  if (a.isGraded && !requestResubmission && !isDraft) {
+    if (cleanMarks == null || !Number.isFinite(cleanMarks)) {
+      throw new Error("Enter obtained marks before completing evaluation.");
+    }
+    if (cleanMarks < 0) throw new Error("Marks cannot be negative.");
+    if (cleanMarks > Number(a.maxMarks)) {
+      throw new Error(`Marks (${cleanMarks}) cannot exceed maximum marks (${a.maxMarks}).`);
+    }
+  } else if (cleanMarks != null && (cleanMarks < 0 || (a.isGraded && cleanMarks > Number(a.maxMarks)))) {
+    throw new Error(`Marks must be between 0 and ${a.maxMarks}.`);
+  }
+
+  const now = new Date().toISOString();
+  const nextEvalStatus = requestResubmission
+    ? "Resubmission Requested"
+    : isDraft
+    ? "Evaluation Draft"
+    : "Evaluated";
+  const prevEvalHist = Array.isArray(existing.evalHistory) ? existing.evalHistory : [];
+  const nextEvalHist =
+    existing.marksAwarded != null && existing.marksAwarded !== cleanMarks
+      ? [{ marksAwarded: existing.marksAwarded, feedback: existing.feedback, evaluatedAt: existing.evaluatedAt || now }, ...prevEvalHist].slice(0, 10)
+      : prevEvalHist;
+
+  const updated = {
+    ...existing,
+    marksAwarded: requestResubmission ? null : cleanMarks,
+    feedback: String(feedback || "").trim(),
+    evaluationStatus: nextEvalStatus,
+    resubmissionDeadline: requestResubmission ? resubmissionDeadline : "",
+    resultReleased: requestResubmission || isDraft ? false : Boolean(existing.resultReleased),
+    evaluatedBy,
+    evaluatedAt: now,
+    evalHistory: nextEvalHist,
+  };
+
+  state = {
+    ...state,
+    submissions: state.submissions.map((s) => (s.id === existing.id ? updated : s)),
+  };
+  persist();
+  notify();
+  return updated;
+}
+
+/**
+ * Records a physical/offline submission without requiring an uploaded file.
+ */
+export function recordOfflineSubmission({
+  assignmentId,
+  studentId,
+  submissionDate,
+  marksAwarded = null,
+  feedback = "",
+  evaluatedBy = "School Admin",
+}) {
+  const a = state.assignments.find((x) => x.id === assignmentId);
+  if (!a) throw new Error("Assignment not found.");
+  if (a.submissionMode === "Online") {
+    throw new Error("This assignment accepts online submissions only.");
+  }
+  const cleanMarks = marksAwarded === "" || marksAwarded == null ? null : Number(marksAwarded);
+  if (cleanMarks != null && (cleanMarks < 0 || (a.isGraded && cleanMarks > Number(a.maxMarks)))) {
+    throw new Error(`Marks must be between 0 and ${a.maxMarks}.`);
+  }
+
+  const existing = state.submissions.find(
+    (s) => s.assignmentId === assignmentId && s.studentId === studentId
+  );
+  const now = new Date().toISOString();
+  const rec = {
+    ...existing,
+    id: existing?.id || uid("sub"),
+    assignmentId,
+    studentId,
+    textResponse: "Offline / notebook submission recorded by teacher.",
+    attachments: existing?.attachments || [],
+    status: "Offline Submission",
+    submittedAt: submissionDate ? new Date(`${submissionDate}T12:00:00`).toISOString() : now,
+    marksAwarded: cleanMarks,
+    feedback: String(feedback || "").trim(),
+    evaluationStatus: cleanMarks != null ? "Evaluated" : "Pending Evaluation",
+    resultReleased: Boolean(existing?.resultReleased),
+    evaluatedBy,
+    evaluatedAt: now,
+    history: existing?.history || [],
+  };
+
+  state = {
+    ...state,
+    submissions: existing
+      ? state.submissions.map((s) => (s.id === existing.id ? rec : s))
+      : [rec, ...state.submissions],
+  };
+  persist();
+  notify();
+  return rec;
+}
+
+/**
+ * Releases completed assignment evaluations to the Student Portal.
+ */
+export function releaseAssignmentResults({ assignmentId, studentIds = [] }) {
+  const set = new Set(studentIds);
+  const now = new Date().toISOString();
+  let count = 0;
+  const nextSubs = state.submissions.map((s) => {
+    if (s.assignmentId !== assignmentId) return s;
+    if (set.size > 0 && !set.has(s.studentId)) return s;
+    if (s.evaluationStatus !== "Evaluated" && s.evaluationStatus !== "Result Released") return s;
+    count += 1;
+    return { ...s, evaluationStatus: "Result Released", resultReleased: true, releasedAt: now };
+  });
+  if (count === 0) throw new Error("No completed evaluations selected to release.");
+  state = { ...state, submissions: nextSubs };
+  persist();
+  notify();
+  return count;
 }
 
 /** Ready for upcoming Submissions & Evaluation and Academic Reports */

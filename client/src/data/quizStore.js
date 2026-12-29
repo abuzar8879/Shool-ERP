@@ -447,23 +447,65 @@ export function submitQuizAttempt(attemptId, { autoSubmitted = false } = {}) {
   return updated;
 }
 
-/** Hook for upcoming Submissions & Evaluation page */
-export function evaluateAttemptManualQuestions(attemptId, manualMarksMap = {}) {
+/** Hook for Submissions & Evaluation page */
+export function evaluateAttemptManualQuestions(attemptId, manualMarksMap = {}, { isDraft = false, feedbackMap = null } = {}) {
   const attempt = state.attempts.find((a) => a.id === attemptId);
   if (!attempt) return null;
   const quiz = state.quizzes.find((q) => q.id === attempt.quizId);
   if (!quiz) return null;
-  const merged = { ...attempt, manualMarks: { ...(attempt.manualMarks || {}), ...manualMarksMap } };
+  for (const [qId, val] of Object.entries(manualMarksMap)) {
+    const q = (quiz.questions || []).find((x) => x.id === qId);
+    if (!q || val === "" || val == null) continue;
+    const num = Number(val);
+    if (!Number.isFinite(num) || num < 0) throw new Error("Manual marks cannot be negative.");
+    if (num > Number(q.marks)) throw new Error(`Marks for "${q.text.slice(0, 30)}" cannot exceed ${q.marks}.`);
+  }
+  const now = new Date().toISOString();
+  const prevHist = Array.isArray(attempt.evalHistory) ? attempt.evalHistory : [];
+  const nextHist = attempt.result
+    ? [{ obtainedMarks: attempt.result.obtainedMarks, evaluatedAt: attempt.evaluatedAt || now }, ...prevHist].slice(0, 10)
+    : prevHist;
+
+  const merged = {
+    ...attempt,
+    manualMarks: { ...(attempt.manualMarks || {}), ...manualMarksMap },
+    manualFeedback: feedbackMap ? { ...(attempt.manualFeedback || {}), ...feedbackMap } : attempt.manualFeedback || {},
+    evaluatedAt: now,
+    evalHistory: nextHist,
+  };
   const result = computeAttemptResult(quiz, merged);
   const updated = {
     ...merged,
-    evaluationStatus: result.needsManual ? "Pending Evaluation" : "Evaluated",
+    evaluationStatus: isDraft
+      ? "Evaluation Draft"
+      : result.needsManual
+      ? "Pending Evaluation"
+      : "Evaluated",
     result,
   };
   state = { ...state, attempts: state.attempts.map((a) => (a.id === attemptId ? updated : a)) };
   persist();
   notify();
   return updated;
+}
+
+/** Releases completed quiz evaluations to the Student Portal */
+export function releaseQuizResults({ quizId, attemptIds = [] }) {
+  const set = new Set(attemptIds);
+  const now = new Date().toISOString();
+  let count = 0;
+  const nextAttempts = state.attempts.map((a) => {
+    if (a.quizId !== quizId) return a;
+    if (set.size > 0 && !set.has(a.id)) return a;
+    if (a.evaluationStatus !== "Evaluated" && a.evaluationStatus !== "Result Released") return a;
+    count += 1;
+    return { ...a, evaluationStatus: "Result Released", resultReleased: true, releasedAt: now };
+  });
+  if (count === 0) throw new Error("No completed quiz evaluations selected to release.");
+  state = { ...state, attempts: nextAttempts };
+  persist();
+  notify();
+  return count;
 }
 
 export function getQuizPerformanceReport(scope = {}) {
