@@ -185,7 +185,33 @@ export default function GenerateContentPage({
       setGenerated(result);
       setIsDirty(false);
       setVariationSeed(seed);
-      setToast({ type: "success", message: "Demo AI content generated. Please review before publishing." });
+      // Automatically record each successful generation (re-uses same ID on Save Draft)
+      const autoSaved = saveAiContent({
+        id: seed === 1 && draftId ? draftId : undefined,
+        schoolId: scope.schoolId,
+        branchId: scope.branchId,
+        academicYearId: scope.academicYearId,
+        teacherId: user?.id || "",
+        teacherName: user?.name || user?.username || "School Admin",
+        className: cls,
+        subjectId,
+        unitId,
+        chapterName: activeUnit?.unitName || "",
+        topicId,
+        topicName: activeTopic?.name || "",
+        title: result.title,
+        contentType,
+        language,
+        difficulty,
+        settings: { questionCount: effectiveCount, contentLength, includeAnswerKey, includeExplanations, includeExamples, includeObjectives, includeWordProblems },
+        instructions,
+        generatedContent: result,
+        editedContent: null,
+        status: "Generated",
+        generationMode: "Demo",
+      });
+      setDraftId(autoSaved.id);
+      setToast({ type: "success", message: "Demo AI content generated and logged to History." });
     } catch (e) {
       if (e.name !== "AbortError") setFormError(e.message || "Generation failed.");
     } finally {

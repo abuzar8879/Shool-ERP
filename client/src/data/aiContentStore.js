@@ -105,7 +105,38 @@ export function markAiContentLinked(id, destKey, destId) {
   notify();
 }
 
+export function archiveAiContent(id) {
+  state = {
+    records: state.records.map((r) =>
+      r.id === id ? { ...r, status: "Archived", updatedAt: new Date().toISOString() } : r
+    ),
+  };
+  persist();
+  notify();
+}
+
+export function duplicateAiContent(id) {
+  const src = state.records.find((r) => r.id === id);
+  if (!src) return null;
+  return saveAiContent({
+    ...src,
+    id: undefined,
+    title: `${src.title} (Copy)`,
+    status: "Draft",
+    linkedDestinationIds: {},
+  });
+}
+
 export function deleteAiContent(id) {
+  const target = state.records.find((r) => r.id === id);
+  if (!target) return;
+  const hasLinks = target.linkedDestinationIds && Object.keys(target.linkedDestinationIds).length > 0;
+  if (target.status !== "Draft" && target.status !== "Generated") {
+    throw new Error("Only unlinked drafts or generated records can be deleted. Archive published records instead.");
+  }
+  if (hasLinks) {
+    throw new Error("Cannot delete a record linked to published destination materials.");
+  }
   state = { records: state.records.filter((r) => r.id !== id) };
   persist();
   notify();
