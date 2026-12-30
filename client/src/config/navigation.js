@@ -431,6 +431,60 @@ export const WORKSPACE_NAV_GROUPS = [
     ],
   },
   {
+    id: "learning",
+    label: "LEARNING MANAGEMENT",
+    collapsible: true,
+    icon: "BookOpen",
+    items: [
+      {
+        id: "learning/content-group",
+        label: "Course Content",
+        icon: "FolderOpen",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+        children: [
+          {
+            id: "learning/content/add",
+            label: "Add Content",
+            icon: "FilePlus2",
+            roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+          },
+          {
+            id: "learning/content/manage",
+            label: "Manage Content",
+            icon: "Layers",
+            roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+          },
+        ],
+      },
+      {
+        id: "learning/ai-group",
+        label: "AI Content",
+        icon: "Sparkles",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+        children: [
+          {
+            id: "learning/ai/generate",
+            label: "Generate Content",
+            icon: "Sparkles",
+            roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+          },
+          {
+            id: "learning/ai/history",
+            label: "Generated Content History",
+            icon: "History",
+            roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+          },
+        ],
+      },
+      {
+        id: "learning/reports",
+        label: "Reports",
+        icon: "BarChart3",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+    ],
+  },
+  {
     id: "fee-management",
     label: "FEE MANAGEMENT",
     collapsible: true,

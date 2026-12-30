@@ -195,6 +195,15 @@
     - `[x]` Submissions & Evaluation (`/workspace/academics/submissions`) — completed (frontend-only reusing `assignmentStore.js` & `quizStore.js`, 4 dynamic summary cards, Assignment & Quiz Evaluation tabs, separate Evaluation vs Result Release workflow, offline submission recording, resubmission requests + Student Portal visibility gating, Save & Next sequential grading, live quiz negative-marking preview, bulk release, Print & Excel export; Academic Reports UI & backend auth pending)
     - `[x]` Academic Calendar (`/workspace/academics/calendar`) — completed (frontend-only with shared `academicCalendarStore.js`, Monthly & Yearly views, List view, Add/Edit/Remove events, Weekly Holiday & Saturday policy settings, Excel export, Print, and Daily Attendance holiday/special-working-day/half-day integration; Period-wise/RFID/Notifications/Leave/Reports/Analysis deeper hooks & backend API pending)
     - `[x]` Reports (`/workspace/academics/reports`) — completed (frontend-only live Academic Reports hub with 8 selectable report cards [Timetable, Teacher Workload, Substitution, Academic Planning, Syllabus Completion, Lesson Plan & Work Diary, Assignment, Quiz Performance], on-demand Generate Report loading, dynamic filters, Recharts graphs, Columns picker dropdown, pagination, Syllabus drill-down modal, Print, PDF, and formatted `.xlsx` export with metadata; Subject Management UI & backend APIs pending)
+- **2026-12-30**: **Module 6 — Learning Management (Sidebar, Routing & Blank Page Structure)** added immediately below `ACADEMICS` (no functionality, forms, tables, dummy data, AI integration, or backend/DB changes yet):
+  - Nested submenus added under **`LEARNING MANAGEMENT`**: **`Course Content`** (`Add Content`, `Manage Content`) and **`AI Content`** (`Generate Content`, `Generated Content History`), plus **`Reports`**.
+  - Workspace routes (all receiving `activeSchool`, `activeBranch`, `activeYear`, `academicYears`, `user`, `permissions` props):
+    - `[ ]` Add Content (`/workspace/learning/content/add`) — `AddContentPage.jsx`
+    - `[ ]` Manage Content (`/workspace/learning/content/manage`) — `ManageContentPage.jsx`
+    - `[ ]` Generate Content (`/workspace/learning/ai/generate`) — `GenerateContentPage.jsx`
+    - `[ ]` Generated Content History (`/workspace/learning/ai/history`) — `GeneratedContentHistoryPage.jsx`
+    - `[ ]` Reports (`/workspace/learning/reports`) — `LearningReportsPage.jsx`
+  - Student Portal collapsible group **`MY LEARNING`** added (`Study Materials` → `StudentStudyMaterialsSection.jsx`, `My Progress` → `StudentMyProgressSection.jsx`).
   - No push/deploy.
   - No push/deploy.
   - Existing Admission Test & Interview attendance functionality and all other modules remain untouched. No push/deploy.

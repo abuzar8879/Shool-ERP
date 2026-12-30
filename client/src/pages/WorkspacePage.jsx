@@ -74,6 +74,11 @@ const QuizzesPage = lazy(() => import("./academics/QuizzesPage.jsx"));
 const SubmissionsEvaluationPage = lazy(() => import("./academics/SubmissionsEvaluationPage.jsx"));
 const AcademicCalendarPage = lazy(() => import("./academics/AcademicCalendarPage.jsx"));
 const AcademicReportsPage = lazy(() => import("./academics/AcademicReportsPage.jsx"));
+const AddContentPage = lazy(() => import("./learning/AddContentPage.jsx"));
+const ManageContentPage = lazy(() => import("./learning/ManageContentPage.jsx"));
+const GenerateContentPage = lazy(() => import("./learning/GenerateContentPage.jsx"));
+const GeneratedContentHistoryPage = lazy(() => import("./learning/GeneratedContentHistoryPage.jsx"));
+const LearningReportsPage = lazy(() => import("./learning/LearningReportsPage.jsx"));
 const DashboardPage = lazy(() => import("./DashboardPage.jsx"));
 const SchoolBranchesPage = lazy(() => import("./SchoolBranchesPage.jsx"));
 const AcademicYearsPage = lazy(() => import("./AcademicYearsPage.jsx"));
@@ -104,7 +109,7 @@ const PurchaseOrdersPage = lazy(() => import("./PurchaseOrdersPage.jsx"));
 const GoodsReceiptPage = lazy(() => import("./GoodsReceiptPage.jsx"));
 const InventoryOperationsPage = lazy(() => import("./InventoryOperationsPage.jsx"));
 
-const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "certificates", "academics", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "late-fee-setups", "fee-collection", "fee-receipts", "fee-reminders", "fee-collection-reports", "student-fees-report", "balance-fees-report", "fees-summary-report", "financial-mis-reports", "inventory-dashboard", "inventory-categories", "inventory-items", "inventory-units", "inventory-stores", "inventory-departments", "inventory-vendors", "inventory-requisitions", "inventory-purchase-orders", "inventory-grn", "inventory-stock", "inventory-consumables", "inventory-assets", "inventory-alerts", "inventory-reports"]);
+const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "certificates", "academics", "learning", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "late-fee-setups", "fee-collection", "fee-receipts", "fee-reminders", "fee-collection-reports", "student-fees-report", "balance-fees-report", "fees-summary-report", "financial-mis-reports", "inventory-dashboard", "inventory-categories", "inventory-items", "inventory-units", "inventory-stores", "inventory-departments", "inventory-vendors", "inventory-requisitions", "inventory-purchase-orders", "inventory-grn", "inventory-stock", "inventory-consumables", "inventory-assets", "inventory-alerts", "inventory-reports"]);
 
 const INVENTORY_PLACEHOLDERS = {};
 
@@ -313,6 +318,8 @@ export default function WorkspacePage({
   const certificateSubpage = section === "certificates" ? (routeItemId || "") : "";
   const academicSubpage = section === "academics" ? (routeItemId || "") : "";
   const academicSubId = section === "academics" ? (routeSubId || "") : "";
+  const learningSubpage = section === "learning" ? (routeItemId || "") : "";
+  const learningSubId = section === "learning" ? (routeSubId || "") : "";
   const activeNavSection =
     section === "verify" || section === "edit-student"
       ? "applications"
@@ -356,6 +363,12 @@ export default function WorkspacePage({
               ? academicSubpage
               : "subjects"
           }`
+      : section === "learning"
+      ? learningSubpage === "content" && ["add", "manage"].includes(learningSubId)
+        ? `learning/content/${learningSubId}`
+        : learningSubpage === "ai" && ["generate", "history"].includes(learningSubId)
+        ? `learning/ai/${learningSubId}`
+        : "learning/reports"
       : section;
   const setSection = (nextSection) => {
     if (
@@ -364,7 +377,8 @@ export default function WorkspacePage({
       String(nextSection || "").startsWith("students/") ||
       String(nextSection || "").startsWith("attendance/") ||
       String(nextSection || "").startsWith("certificates/") ||
-      String(nextSection || "").startsWith("academics/")
+      String(nextSection || "").startsWith("academics/") ||
+      String(nextSection || "").startsWith("learning/")
     ) {
       navigate(`/workspace/${nextSection}`);
       return;
@@ -1044,6 +1058,63 @@ export default function WorkspacePage({
                 activeBranch={activeBranch}
                 activeYear={viewedYear}
                 academicYears={visibleHeaderYears}
+              />
+            </Suspense>
+          )
+        ) : section === "learning" ? (
+          learningSubpage === "content" && learningSubId === "add" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <AddContentPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+                permissions={presenter?.permissions || null}
+              />
+            </Suspense>
+          ) : learningSubpage === "content" && learningSubId === "manage" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <ManageContentPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+                permissions={presenter?.permissions || null}
+              />
+            </Suspense>
+          ) : learningSubpage === "ai" && learningSubId === "generate" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <GenerateContentPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+                permissions={presenter?.permissions || null}
+              />
+            </Suspense>
+          ) : learningSubpage === "ai" && learningSubId === "history" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <GeneratedContentHistoryPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+                permissions={presenter?.permissions || null}
+              />
+            </Suspense>
+          ) : (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <LearningReportsPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+                permissions={presenter?.permissions || null}
               />
             </Suspense>
           )
