@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   Bold,
@@ -68,9 +68,12 @@ export default function AddContentPage({
   user = null,
 }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const editorRef = useRef(null);
   const fileInputRef = useRef(null);
+  const loadedKeyRef = useRef("");
+  const [editorSyncTick, setEditorSyncTick] = useState(0);
   const [editingId, setEditingId] = useState("");
 
   // Academic Information
@@ -199,23 +202,27 @@ export default function AddContentPage({
     }
   };
 
-  // Load existing content when opened via ?editId=... or ?duplicateId=...
+  // Load existing content when opened via ?editId=... or ?duplicateId=... (or router state)
   useEffect(() => {
     const editId = searchParams.get("editId");
     const duplicateId = searchParams.get("duplicateId");
     const targetId = editId || duplicateId;
-    if (!targetId) return;
-    const item = getLearningContentById(targetId);
+    const prefillFromState = location.state?.prefillContent || null;
+    const loadKey = targetId ? `${editId ? "edit" : "dup"}:${targetId}` : prefillFromState?.id ? `state:${prefillFromState.id}` : "";
+    if (!loadKey || loadedKeyRef.current === loadKey) return;
+
+    const item = (targetId ? getLearningContentById(targetId) : null) || prefillFromState;
     if (!item) return;
 
-    setEditingId(editId ? item.id : "");
+    loadedKeyRef.current = loadKey;
+    setEditingId(editId || prefillFromState?.id ? item.id : "");
     setCls(item.className || "");
     setSections(Array.isArray(item.sectionNames) ? item.sectionNames : []);
     setSubjectId(item.subjectId || "");
     setUnitId(item.unitId || "");
     setTopicId(item.topicId || "");
     setLessonPlanId(item.lessonPlanId || "");
-    setTitle(editId ? item.title || "" : `${item.title || ""} (Copy)`);
+    setTitle(duplicateId ? `${item.title || ""} (Copy)` : item.title || "");
     setContentType(item.contentType || "PDF Notes");
     setDescription(item.description || "");
     setLanguage(item.language || "English");
@@ -223,7 +230,7 @@ export default function AddContentPage({
     setResourceUrl(item.resourceUrl || "");
     setResourceTitle(item.resourceTitle || "");
     setTextContent(item.textContent || "");
-    if (editorRef.current) editorRef.current.innerHTML = item.textContent || "";
+    setEditorSyncTick((t) => t + 1);
     setAllowDownload(item.allowDownload !== false);
     setExpiryDate(item.expiryDate || "");
     setNotifyStudents(item.notifyStudents !== false);
@@ -231,9 +238,18 @@ export default function AddContentPage({
       setFileMeta(item.fileMeta);
       loadBlobPreview(item.fileMeta);
     }
-    setSearchParams({}, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
+  }, [searchParams, location.state]);
+
+  // Keep contentEditable editor HTML in sync when switching into Text-based Lesson on prefill/load
+  useEffect(() => {
+    if (contentType === "Text-based Lesson" && editorRef.current) {
+      if (editorRef.current.innerHTML !== (textContent || "")) {
+        editorRef.current.innerHTML = textContent || "";
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contentType, editorSyncTick]);
 
   const handleFilePick = async (file) => {
     if (!file) return;
@@ -276,6 +292,10 @@ export default function AddContentPage({
   };
 
   const resetForm = () => {
+    loadedKeyRef.current = "";
+    if (searchParams.get("editId") || searchParams.get("duplicateId")) {
+      setSearchParams({}, { replace: true });
+    }
     setEditingId("");
     setCls("");
     setSections([]);

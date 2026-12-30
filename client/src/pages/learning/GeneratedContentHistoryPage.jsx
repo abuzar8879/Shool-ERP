@@ -242,7 +242,9 @@ export default function GeneratedContentHistoryPage({
       createdBy: user?.name || "School Admin",
     });
     markAiContentLinked(rec.id, "courseContentId", cc.id);
-    navigate(`/workspace/learning/content/add?editId=${cc.id}`);
+    navigate(`/workspace/learning/content/add?editId=${encodeURIComponent(cc.id)}`, {
+      state: { prefillContent: cc },
+    });
   };
 
   const handleSaveToQuestionBank = (rec) => {

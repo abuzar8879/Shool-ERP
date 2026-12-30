@@ -318,7 +318,9 @@ export default function GenerateContentPage({
     });
     if (savedDraft) markAiContentLinked(savedDraft.id, "courseContentId", cc.id);
     setPublishOpen(false);
-    navigate(`/workspace/learning/content/add?editId=${cc.id}`);
+    navigate(`/workspace/learning/content/add?editId=${encodeURIComponent(cc.id)}`, {
+      state: { prefillContent: cc },
+    });
   };
 
   const handleSaveToQuestionBank = () => {
