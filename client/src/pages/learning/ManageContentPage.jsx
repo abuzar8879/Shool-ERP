@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import * as XLSX from "xlsx";
 import {
@@ -106,7 +107,7 @@ export default function ManageContentPage({
 
   // Row selection & menus
   const [selectedIds, setSelectedIds] = useState([]);
-  const [menuOpenId, setMenuOpenId] = useState("");
+  const [menuState, setMenuState] = useState(null); // { id, item, status, top, left }
 
   // Modals / Drawers
   const [viewItem, setViewItem] = useState(null);
@@ -122,13 +123,19 @@ export default function ManageContentPage({
   useEffect(() => subscribeLearningContentStore(() => setTick((v) => v + 1)), []);
   useEffect(() => { if (activeYear?.id) setFilterYear(activeYear.id); }, [activeYear?.id]);
 
-  // Close row dropdown menu on outside click
+  // Close row dropdown menu on outside click, resize, or scroll
   useEffect(() => {
-    if (!menuOpenId) return undefined;
-    const onDoc = () => setMenuOpenId("");
-    window.addEventListener("click", onDoc);
-    return () => window.removeEventListener("click", onDoc);
-  }, [menuOpenId]);
+    if (!menuState) return undefined;
+    const onClose = () => setMenuState(null);
+    window.addEventListener("click", onClose);
+    window.addEventListener("scroll", onClose, true);
+    window.addEventListener("resize", onClose);
+    return () => {
+      window.removeEventListener("click", onClose);
+      window.removeEventListener("scroll", onClose, true);
+      window.removeEventListener("resize", onClose);
+    };
+  }, [menuState]);
 
   // Load IndexedDB blob preview for View modal
   useEffect(() => {
@@ -444,23 +451,36 @@ export default function ManageContentPage({
                     <td style={{ padding: "10px 12px" }}>
                       <span style={{ fontSize: 11.5, fontWeight: 600, padding: "2px 8px", borderRadius: 99, background: pill.bg, color: pill.color, border: `1px solid ${pill.border}` }}>{st}</span>
                     </td>
-                    <td style={{ padding: "10px 12px", textAlign: "right", whiteSpace: "nowrap", position: "relative" }}>
+                    <td style={{ padding: "10px 12px", textAlign: "right", whiteSpace: "nowrap" }}>
                       <div style={{ display: "inline-flex", gap: 4 }}>
                         <button type="button" title="View" onClick={() => setViewItem(item)} style={iconBtnStyle}><Eye size={13} /></button>
                         <button type="button" title="Edit" onClick={() => navigate(`/workspace/learning/content/add?editId=${item.id}`)} style={iconBtnStyle}><Pencil size={13} /></button>
-                        <button type="button" title="More" onClick={(e) => { e.stopPropagation(); setMenuOpenId((p) => p === item.id ? "" : item.id); }} style={iconBtnStyle}><MoreVertical size={13} /></button>
+                        <button
+                          type="button"
+                          title="More"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (menuState?.id === item.id) {
+                              setMenuState(null);
+                              return;
+                            }
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            const menuW = 190;
+                            const estH = 210;
+                            const flipUp = window.innerHeight - rect.bottom < estH && rect.top > estH;
+                            setMenuState({
+                              id: item.id,
+                              item,
+                              status: st,
+                              top: flipUp ? rect.top - estH - 6 : rect.bottom + 6,
+                              left: Math.max(12, Math.min(window.innerWidth - menuW - 12, rect.right - menuW)),
+                            });
+                          }}
+                          style={iconBtnStyle}
+                        >
+                          <MoreVertical size={13} />
+                        </button>
                       </div>
-                      {menuOpenId === item.id && (
-                        <div onClick={(e) => e.stopPropagation()} style={{ position: "absolute", right: 12, top: "82%", zIndex: 40, background: "#fff", border: "1px solid var(--border)", borderRadius: 10, padding: 6, minWidth: 175, boxShadow: "0 12px 32px rgba(15,23,42,0.16)", textAlign: "left" }}>
-                          {(st === "Draft" || st === "Unpublished") && <button type="button" style={menuItemStyle} onClick={() => { publishContentNow(item.id); setMenuOpenId(""); setToast({ type: "success", message: "Content published." }); }}><Send size={13} /> Publish</button>}
-                          {st === "Published" && <button type="button" style={menuItemStyle} onClick={() => { toggleContentPublishState(item.id, true); setMenuOpenId(""); setToast({ type: "success", message: "Content unpublished." }); }}><X size={13} /> Unpublish</button>}
-                          <button type="button" style={menuItemStyle} onClick={() => { setRescheduleItem(item); setRescheduleDate(""); setMenuOpenId(""); }}><CalendarClock size={13} /> Reschedule</button>
-                          <button type="button" style={menuItemStyle} onClick={() => { setMenuOpenId(""); navigate(`/workspace/learning/content/add?duplicateId=${item.id}`); }}><Copy size={13} /> Duplicate</button>
-                          {item.fileMeta?.fileId && <button type="button" style={menuItemStyle} onClick={() => { downloadLearningFile(item.fileMeta); setMenuOpenId(""); }}><Download size={13} /> Download</button>}
-                          <button type="button" style={menuItemStyle} onClick={() => { setActivityItem(item); setActivityFilter("ALL"); setMenuOpenId(""); }}><Users size={13} /> View Student Activity</button>
-                          {st === "Draft" && <button type="button" style={{ ...menuItemStyle, color: "#DC2626" }} onClick={() => { try { deleteDraftContent(item.id); setMenuOpenId(""); setToast({ type: "success", message: "Draft deleted." }); } catch (err) { setToast({ type: "error", message: err.message }); } }}><Trash2 size={13} /> Delete Draft</button>}
-                        </div>
-                      )}
                     </td>
                   </tr>
                 );
@@ -591,6 +611,58 @@ export default function ManageContentPage({
       )}
 
       {toast && <ToastNotification type={toast.type} message={toast.message} onClose={() => setToast(null)} />}
+
+      {/* Portal row action menu so it is never clipped inside the table scroll container */}
+      {menuState &&
+        createPortal(
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: "fixed",
+              top: menuState.top,
+              left: menuState.left,
+              zIndex: 1200,
+              background: "#fff",
+              border: "1px solid var(--border)",
+              borderRadius: 10,
+              padding: 6,
+              width: 190,
+              boxShadow: "0 14px 36px rgba(15,23,42,0.18)",
+              textAlign: "left",
+            }}
+          >
+            {(menuState.status === "Draft" || menuState.status === "Unpublished") && (
+              <button type="button" style={menuItemStyle} onClick={() => { publishContentNow(menuState.item.id); setMenuState(null); setToast({ type: "success", message: "Content published." }); }}>
+                <Send size={13} /> Publish
+              </button>
+            )}
+            {menuState.status === "Published" && (
+              <button type="button" style={menuItemStyle} onClick={() => { toggleContentPublishState(menuState.item.id, true); setMenuState(null); setToast({ type: "success", message: "Content unpublished." }); }}>
+                <X size={13} /> Unpublish
+              </button>
+            )}
+            <button type="button" style={menuItemStyle} onClick={() => { setRescheduleItem(menuState.item); setRescheduleDate(""); setMenuState(null); }}>
+              <CalendarClock size={13} /> Reschedule
+            </button>
+            <button type="button" style={menuItemStyle} onClick={() => { const id = menuState.item.id; setMenuState(null); navigate(`/workspace/learning/content/add?duplicateId=${id}`); }}>
+              <Copy size={13} /> Duplicate
+            </button>
+            {menuState.item.fileMeta?.fileId && (
+              <button type="button" style={menuItemStyle} onClick={() => { downloadLearningFile(menuState.item.fileMeta); setMenuState(null); }}>
+                <Download size={13} /> Download
+              </button>
+            )}
+            <button type="button" style={menuItemStyle} onClick={() => { setActivityItem(menuState.item); setActivityFilter("ALL"); setMenuState(null); }}>
+              <Users size={13} /> View Student Activity
+            </button>
+            {menuState.status === "Draft" && (
+              <button type="button" style={{ ...menuItemStyle, color: "#DC2626" }} onClick={() => { try { deleteDraftContent(menuState.item.id); setMenuState(null); setToast({ type: "success", message: "Draft deleted." }); } catch (err) { setToast({ type: "error", message: err.message }); } }}>
+                <Trash2 size={13} /> Delete Draft
+              </button>
+            )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
