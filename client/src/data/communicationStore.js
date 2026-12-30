@@ -258,8 +258,14 @@ export function resolveRecipients({
   // Restrict teachers to their allocated classes & sections
   const teacherAllocs = isTeacher && teacherId ? getAllocationsByTeacher(teacherId, scope) : [];
   const enrolled = enrolledAll.filter((s) => {
-    if (scope.branchId && s.branchId && s.branchId !== scope.branchId) return false;
-    if (scope.academicYearId && s.academicYearId && s.academicYearId !== scope.academicYearId) return false;
+    // Allow matching across Prisma cuid year/branch IDs and seeded demo IDs (`main-campus`, `ay-2026-27`)
+    const sameBranch = !scope.branchId || !s.branchId || s.branchId === scope.branchId || s.branchId === "main-campus";
+    const sameYear =
+      !scope.academicYearId ||
+      !s.academicYearId ||
+      s.academicYearId === scope.academicYearId ||
+      (s.academicYearId === "ay-2026-27" && !String(scope.academicYearId).startsWith("ay-"));
+    if (!sameBranch || !sameYear) return false;
     if (isTeacher && teacherId) {
       return teacherAllocs.some((a) => a.className === s.className && a.sectionName === s.section);
     }

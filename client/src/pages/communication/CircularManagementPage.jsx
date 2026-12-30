@@ -346,7 +346,7 @@ export default function CircularManagementPage({
       (cls?.sections || []).forEach((s) => availableSecs.push({ key: `${cn}::${s.name}`, label: `${cn} - ${s.name}` }));
     });
     return (
-      <div style={{ display: "flex", flexDirection: "column", gap: 16, paddingBottom: 92 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 16, paddingBottom: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <Button variant="secondary" onClick={() => setMode("list")}><ArrowLeft size={14} /> Back</Button>
@@ -482,7 +482,7 @@ export default function CircularManagementPage({
         </div>
 
         {/* Sticky Action Bar */}
-        <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 40, background: "#fff", borderTop: "1px solid var(--border)", padding: "12px 24px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, boxShadow: "0 -6px 20px rgba(15,23,42,0.06)" }}>
+        <div style={{ position: "sticky", bottom: 0, zIndex: 20, marginTop: 4, background: "#fff", border: "1px solid var(--border)", borderRadius: 12, padding: "12px 18px", display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10, boxShadow: "0 -6px 20px rgba(15,23,42,0.06)" }}>
           <span style={{ fontSize: 13, color: "#334155" }}>Audience: <strong>{audienceScope}</strong> · Eligible: <strong>{draftResolved.counts.total}</strong></span>
           <div style={{ display: "flex", gap: 8 }}>
             <Button variant="secondary" onClick={() => openCreate(null)}><RotateCcw size={13} /> Reset</Button>

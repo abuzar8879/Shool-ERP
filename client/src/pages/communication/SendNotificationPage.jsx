@@ -347,7 +347,7 @@ export default function SendNotificationPage({
   }, [resolved.recipients, drawerSearch]);
 
   return (
-    <div className="sn-page" style={{ display: "flex", flexDirection: "column", gap: 16, paddingBottom: 92 }}>
+    <div className="sn-page" style={{ display: "flex", flexDirection: "column", gap: 16, paddingBottom: 16 }}>
       <style>{`
         .sn-page .sn-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
         .sn-page .sn-main-grid { display: grid; grid-template-columns: minmax(0, 65fr) minmax(0, 35fr); gap: 16px; align-items: start; }
@@ -582,7 +582,7 @@ export default function SendNotificationPage({
             <div style={{ marginBottom: 10 }}>
               <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 4 }}>
                 <label style={{ ...labelStyle, margin: 0 }}>Message Body * (English / Hindi / Marathi supported)</label>
-                <Select value="" onChange={(e) => insertVariable(e.target.value)} style={{ width: 175, height: 30, fontSize: 12 }}>
+                <Select value="" onChange={(e) => insertVariable(e.target.value)} style={{ width: 195, minHeight: 36, fontSize: 12.5 }}>
                   <option value="">+ Insert Variable</option>
                   {MESSAGE_VARIABLES.map((v) => <option key={v} value={v}>{v}</option>)}
                 </Select>
@@ -714,7 +714,7 @@ export default function SendNotificationPage({
       </div>
 
       {/* Sticky Bottom Action Bar */}
-      <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 40, background: "#fff", borderTop: "1px solid var(--border)", padding: "12px 24px", display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10, boxShadow: "0 -6px 20px rgba(15,23,42,0.06)" }}>
+      <div style={{ position: "sticky", bottom: 0, zIndex: 20, marginTop: 4, background: "#fff", border: "1px solid var(--border)", borderRadius: 12, padding: "12px 18px", display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10, boxShadow: "0 -6px 20px rgba(15,23,42,0.06)" }}>
         <div style={{ fontSize: 13, fontWeight: 600, color: "#334155" }}>
           Recipients: <strong style={{ color: "#17365D" }}>{resolved.counts.total}</strong> · Channels: <strong style={{ color: "#17365D" }}>{channels.length}</strong> · <span style={{ color: "#B45309" }}>Demo Mode</span>
         </div>

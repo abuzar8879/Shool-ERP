@@ -142,8 +142,13 @@ export function getCircularEligibleParents(c) {
   if (!includesParents) return [];
   const enrolled = getEnrolledStudents().filter((s) => {
     if (s.status !== "Active") return false;
-    if (c.branchId && s.branchId && s.branchId !== c.branchId) return false;
-    if (c.academicYearId && s.academicYearId && s.academicYearId !== c.academicYearId) return false;
+    const sameBranch = !c.branchId || !s.branchId || s.branchId === c.branchId || s.branchId === "main-campus";
+    const sameYear =
+      !c.academicYearId ||
+      !s.academicYearId ||
+      s.academicYearId === c.academicYearId ||
+      (s.academicYearId === "ay-2026-27" && !String(c.academicYearId).startsWith("ay-"));
+    if (!sameBranch || !sameYear) return false;
     if (c.audienceScope === "Selected Classes" && (c.classNames || []).length) {
       return c.classNames.includes(s.className);
     }
