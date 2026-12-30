@@ -1597,7 +1597,12 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
           )}
 
           {activeTab === "study-materials" && (
-            <StudentStudyMaterialsSection />
+            <StudentStudyMaterialsSection
+              studentSession={demoStudentSession}
+              selectedApp={selectedApp}
+              presenter={presenter}
+              onToast={showToast}
+            />
           )}
 
           {activeTab === "my-progress" && (

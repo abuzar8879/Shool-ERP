@@ -535,36 +535,64 @@ export default function ManageContentPage({
           const actMap = getContentActivity(activityItem.id);
           const rows = eligible.map((s) => ({ student: s, act: actMap[s.id] || {} }));
           const viewedCount = rows.filter((r) => Boolean(r.act.firstViewedAt)).length;
+          const inProgressCount = rows.filter((r) => !r.act.completedAt && (r.act.inProgress || (r.act.videoPercent > 0 && r.act.videoPercent < 100))).length;
           const completedCount = rows.filter((r) => Boolean(r.act.completedAt)).length;
           const shown = rows.filter((r) => {
             if (activityFilter === "Viewed") return Boolean(r.act.firstViewedAt);
             if (activityFilter === "Not Viewed") return !r.act.firstViewedAt;
+            if (activityFilter === "In Progress") return !r.act.completedAt && (r.act.inProgress || (r.act.videoPercent > 0 && r.act.videoPercent < 100));
             if (activityFilter === "Completed") return Boolean(r.act.completedAt);
             return true;
           });
           return (
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 8 }}>
-                {[["Eligible", eligible.length, "#EFF6FF", "#1D4ED8"], ["Viewed", viewedCount, "#DBEAFE", "#1E40AF"], ["Not Viewed", eligible.length - viewedCount, "#FEF3C7", "#B45309"], ["Completed", completedCount, "#DCFCE7", "#15803D"]].map(([l, v, bg, c]) => (
+                {[["Eligible", eligible.length, "#EFF6FF", "#1D4ED8"], ["Viewed", viewedCount, "#DBEAFE", "#1E40AF"], ["In Progress", inProgressCount, "#FEF3C7", "#B45309"], ["Completed", completedCount, "#DCFCE7", "#15803D"]].map(([l, v, bg, c]) => (
                   <div key={l} style={{ background: bg, borderRadius: 8, padding: "10px 12px" }}><div style={{ fontSize: 11.5, color: "var(--muted)" }}>{l}</div><div style={{ fontSize: 20, fontWeight: 700, color: c }}>{v}</div></div>
                 ))}
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                {["ALL", "Viewed", "Not Viewed", "Completed"].map((f) => (
+                {["ALL", "Viewed", "Not Viewed", "In Progress", "Completed"].map((f) => (
                   <button key={f} type="button" onClick={() => setActivityFilter(f)} style={{ padding: "4px 10px", borderRadius: 99, fontSize: 12, fontWeight: 600, background: activityFilter === f ? "#2563EB" : "#F1F5F9", color: activityFilter === f ? "#fff" : "#334155", border: "none", cursor: "pointer" }}>{f}</button>
                 ))}
               </div>
-              <div style={{ maxHeight: 360, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 8 }}>
+              <div style={{ maxHeight: 420, overflowY: "auto", overflowX: "auto", border: "1px solid var(--border)", borderRadius: 8 }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
-                  <thead><tr style={{ background: "#F8FAFC", textAlign: "left" }}><th style={{ padding: 7 }}>Student</th><th style={{ padding: 7 }}>Viewed</th><th style={{ padding: 7 }}>Completed</th></tr></thead>
+                  <thead>
+                    <tr style={{ background: "#F8FAFC", textAlign: "left" }}>
+                      <th style={{ padding: 7 }}>Student</th>
+                      <th style={{ padding: 7 }}>Last Viewed</th>
+                      <th style={{ padding: 7 }}>Views</th>
+                      <th style={{ padding: 7 }}>Download</th>
+                      <th style={{ padding: 7 }}>Status</th>
+                    </tr>
+                  </thead>
                   <tbody>
-                    {shown.map(({ student: s, act }) => (
-                      <tr key={s.id} style={{ borderTop: "1px solid var(--border)" }}>
-                        <td style={{ padding: 7 }}><strong>{s.fullName}</strong><div style={{ fontSize: 11, color: "var(--muted)" }}>{s.admissionNo} · {s.className}-{s.section}</div></td>
-                        <td style={{ padding: 7 }}>{act.firstViewedAt ? act.firstViewedAt.slice(0, 10) : "Not Viewed"}</td>
-                        <td style={{ padding: 7 }}>{act.completedAt ? "Completed" : "Pending"}</td>
-                      </tr>
-                    ))}
+                    {shown.map(({ student: s, act }) => {
+                      const statusText = act.completedAt
+                        ? "Completed"
+                        : act.inProgress || (act.videoPercent > 0 && act.videoPercent < 100)
+                        ? `In Progress${act.videoPercent ? ` (${act.videoPercent}%)` : ""}`
+                        : act.firstViewedAt
+                        ? "Viewed"
+                        : "Not Viewed";
+                      return (
+                        <tr key={s.id} style={{ borderTop: "1px solid var(--border)" }}>
+                          <td style={{ padding: 7 }}>
+                            <strong>{s.fullName}</strong>
+                            <div style={{ fontSize: 11, color: "var(--muted)" }}>{s.admissionNo} · {s.className}-{s.section}</div>
+                          </td>
+                          <td style={{ padding: 7, whiteSpace: "nowrap" }}>
+                            {act.lastViewedAt ? new Date(act.lastViewedAt).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" }) : "—"}
+                          </td>
+                          <td style={{ padding: 7 }}>{act.viewCount || (act.firstViewedAt ? 1 : 0)}</td>
+                          <td style={{ padding: 7 }}>{act.downloadedAt ? "Downloaded" : "—"}</td>
+                          <td style={{ padding: 7, fontWeight: 600, color: act.completedAt ? "#15803D" : act.firstViewedAt ? "#1D4ED8" : "#64748B" }}>
+                            {statusText}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

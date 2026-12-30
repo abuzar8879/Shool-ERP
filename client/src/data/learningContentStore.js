@@ -10,6 +10,7 @@
  */
 
 import { getEnrolledStudents } from "./studentDirectoryStore.js";
+import { getActiveSubjectsForClass, getSubjectById } from "./subjectManagementStore.js";
 
 const STORAGE_KEY = "ps_learning_content_v1";
 const ACTIVITY_KEY = "ps_learning_activity_v1";
@@ -428,36 +429,164 @@ export function rescheduleContent(id, publishAt) {
   notify();
 }
 
-// ---------- Shared Student Activity Tracking (Student Portal <-> Manage Content <-> Reports) ----------
-export function recordStudentContentActivity({ contentId, studentId, action = "VIEW" }) {
+// ---------- Cross-tab sync ----------
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key === STORAGE_KEY) {
+      state = readStorage();
+      notify();
+    } else if (e.key === ACTIVITY_KEY) {
+      activityMap = readActivityStorage();
+      notify();
+    }
+  });
+}
+
+// ---------- Student Access & Copy Sanitization ----------
+/**
+ * Strips any internal/teacher-only fields before returning material to Student Portal.
+ */
+function sanitizeForStudent(item) {
+  if (!item) return null;
+  const {
+    teacherInstructions: _ti,
+    answerKey: _ak,
+    aiSettings: _ai,
+    settings: _s,
+    internalNotes: _in,
+    ...safe
+  } = item;
+  return safe;
+}
+
+function checkStudentAccess(item, { student, schoolId, branchId, academicYearId, nowMs = Date.now() } = {}) {
+  if (!item || !student) return false;
+  if (deriveContentStatus(item, nowMs) !== "Published") return false;
+  if (schoolId && item.schoolId && String(item.schoolId) !== String(schoolId)) return false;
+  if (branchId && item.branchId && String(item.branchId) !== String(branchId)) return false;
+  if (academicYearId && item.academicYearId && String(item.academicYearId) !== String(academicYearId)) return false;
+  if (item.className !== student.className) return false;
+  if (!Array.isArray(item.sectionNames) || !item.sectionNames.includes(student.section)) return false;
+  // Subject enrolment check (when class has configured active subjects)
+  const enrolledSubjects = getActiveSubjectsForClass(student.className, academicYearId || item.academicYearId);
+  if (enrolledSubjects.length > 0 && item.subjectId) {
+    const isEnrolled = enrolledSubjects.some((s) => s.id === item.subjectId);
+    if (!isEnrolled) return false;
+  }
+  return true;
+}
+
+export function getEligibleStudentContents({ student, schoolId, branchId, academicYearId } = {}) {
+  if (!student) return [];
+  const nowMs = Date.now();
+  return [...state.items]
+    .filter((i) => checkStudentAccess(i, { student, schoolId, branchId, academicYearId, nowMs }))
+    .map(sanitizeForStudent)
+    .sort((a, b) => new Date(b.publishAt || b.publishedAt || b.createdAt).getTime() - new Date(a.publishAt || a.publishedAt || a.createdAt).getTime());
+}
+
+export function isStudentEligibleForContent(contentId, ctx = {}) {
+  const item = state.items.find((i) => i.id === contentId);
+  if (!item) return false;
+  return checkStudentAccess(item, ctx);
+}
+
+// ---------- Shared Student Activity Tracking (Student Portal <-> Manage Content <-> My Progress <-> Reports) ----------
+export function recordStudentContentActivity({
+  contentId,
+  studentId,
+  action = "VIEW",
+  videoPosition = null,
+  videoDuration = null,
+  videoPercent = null,
+}) {
   if (!contentId || !studentId) return;
   const now = new Date().toISOString();
   const byContent = { ...(activityMap[contentId] || {}) };
   const prev = byContent[studentId] || {};
+
   if (action === "VIEW") {
     byContent[studentId] = {
       ...prev,
+      studentId,
+      contentId,
       firstViewedAt: prev.firstViewedAt || now,
       lastViewedAt: now,
+      viewCount: (prev.viewCount || 0) + 1,
+    };
+  } else if (action === "VIDEO_PROGRESS") {
+    const safePos = Number.isFinite(videoPosition) ? Math.max(0, Math.round(videoPosition)) : prev.videoPosition || 0;
+    const safeDur = Number.isFinite(videoDuration) ? Math.max(0, Math.round(videoDuration)) : prev.videoDuration || 0;
+    const safePct = Number.isFinite(videoPercent)
+      ? Math.min(100, Math.max(0, Math.round(videoPercent)))
+      : safeDur > 0
+      ? Math.min(100, Math.round((safePos / safeDur) * 100))
+      : prev.videoPercent || 0;
+    byContent[studentId] = {
+      ...prev,
+      studentId,
+      contentId,
+      firstViewedAt: prev.firstViewedAt || now,
+      lastViewedAt: now,
+      videoPosition: safePos,
+      videoDuration: safeDur,
+      videoPercent: safePct,
+      inProgress: safePct > 0 && !prev.completedAt,
     };
   } else if (action === "DOWNLOAD") {
     byContent[studentId] = {
       ...prev,
+      studentId,
+      contentId,
       firstViewedAt: prev.firstViewedAt || now,
       lastViewedAt: now,
       downloadedAt: now,
+      downloadCount: (prev.downloadCount || 0) + 1,
     };
   } else if (action === "COMPLETE") {
     byContent[studentId] = {
       ...prev,
+      studentId,
+      contentId,
       firstViewedAt: prev.firstViewedAt || now,
       lastViewedAt: now,
       completedAt: prev.completedAt || now,
+      inProgress: false,
+      ...(prev.videoDuration ? { videoPercent: 100 } : {}),
+    };
+  } else if (action === "UNCOMPLETE") {
+    byContent[studentId] = {
+      ...prev,
+      studentId,
+      contentId,
+      lastViewedAt: now,
+      completedAt: "",
     };
   }
+
   activityMap = { ...activityMap, [contentId]: byContent };
   persist();
   notify();
+}
+
+export function getStudentContentProgress(contentId, studentId) {
+  const act = (contentId && studentId && activityMap[contentId]?.[studentId]) || {};
+  let status = "New";
+  if (act.completedAt) status = "Completed";
+  else if (act.inProgress || (act.videoPercent > 0 && act.videoPercent < 100)) status = "In Progress";
+  else if (act.firstViewedAt) status = "Viewed";
+  return {
+    status,
+    firstViewedAt: act.firstViewedAt || "",
+    lastViewedAt: act.lastViewedAt || "",
+    viewCount: act.viewCount || 0,
+    downloadedAt: act.downloadedAt || "",
+    downloadCount: act.downloadCount || 0,
+    videoPosition: act.videoPosition || 0,
+    videoDuration: act.videoDuration || 0,
+    videoPercent: act.videoPercent || 0,
+    completedAt: act.completedAt || "",
+  };
 }
 
 export function getContentActivity(contentId) {
@@ -465,15 +594,70 @@ export function getContentActivity(contentId) {
 }
 
 export function getContentActivitySummary(item) {
-  if (!item) return { eligibleCount: 0, viewedCount: 0, completedCount: 0, percent: 0 };
+  if (!item) return { eligibleCount: 0, viewedCount: 0, inProgressCount: 0, completedCount: 0, percent: 0 };
   const eligible = getEligibleStudentsForSections(item.className, item.sectionNames || []);
   const act = activityMap[item.id] || {};
   const viewedCount = eligible.filter((s) => Boolean(act[s.id]?.firstViewedAt)).length;
+  const inProgressCount = eligible.filter(
+    (s) => !act[s.id]?.completedAt && (act[s.id]?.inProgress || (act[s.id]?.videoPercent > 0 && act[s.id]?.videoPercent < 100))
+  ).length;
   const completedCount = eligible.filter((s) => Boolean(act[s.id]?.completedAt)).length;
   return {
     eligibleCount: eligible.length,
     viewedCount,
+    inProgressCount,
     completedCount,
     percent: eligible.length > 0 ? Math.round((viewedCount / eligible.length) * 100) : 0,
+  };
+}
+
+/**
+ * Shared progress summary prepared for Student Portal -> My Progress.
+ */
+export function getStudentLearningProgressSummary({ student, schoolId, branchId, academicYearId } = {}) {
+  const items = getEligibleStudentContents({ student, schoolId, branchId, academicYearId });
+  const withProg = items.map((item) => ({ item, progress: getStudentContentProgress(item.id, student?.id) }));
+  const totalEligible = withProg.length;
+  const viewedCount = withProg.filter((x) => Boolean(x.progress.firstViewedAt)).length;
+  const notViewedCount = withProg.filter((x) => x.progress.status === "New").length;
+  const inProgressCount = withProg.filter((x) => x.progress.status === "In Progress").length;
+  const completedCount = withProg.filter((x) => x.progress.status === "Completed").length;
+  const pendingCount = totalEligible - completedCount;
+
+  const subjectMap = new Map();
+  withProg.forEach(({ item, progress }) => {
+    const sid = item.subjectId || "general";
+    const cur = subjectMap.get(sid) || {
+      subjectId: sid,
+      subjectName: getSubjectById(sid)?.name || sid,
+      total: 0,
+      viewed: 0,
+      completed: 0,
+    };
+    cur.total += 1;
+    if (progress.firstViewedAt) cur.viewed += 1;
+    if (progress.status === "Completed") cur.completed += 1;
+    subjectMap.set(sid, cur);
+  });
+  const bySubject = Array.from(subjectMap.values()).map((s) => ({
+    ...s,
+    completionPercent: s.total > 0 ? Math.round((s.completed / s.total) * 100) : 0,
+  }));
+
+  const recentlyAccessed = withProg
+    .filter((x) => Boolean(x.progress.lastViewedAt))
+    .sort((a, b) => new Date(b.progress.lastViewedAt).getTime() - new Date(a.progress.lastViewedAt).getTime())
+    .slice(0, 8);
+
+  return {
+    totalEligible,
+    viewedCount,
+    notViewedCount,
+    inProgressCount,
+    completedCount,
+    pendingCount,
+    overallPercent: totalEligible > 0 ? Math.round((completedCount / totalEligible) * 100) : 0,
+    bySubject,
+    recentlyAccessed,
   };
 }
