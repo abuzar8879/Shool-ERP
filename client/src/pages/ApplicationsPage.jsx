@@ -75,8 +75,11 @@ function fromDatabaseApplication(row) {
     guardianName: guardian.name || "",
     mobile: guardian.phone || "",
     email: guardian.email || "",
+    classId: row.classId || row.schoolClass?.id || "",
     className: row.schoolClass?.name || "",
+    sectionId: row.sectionId || row.section?.id || "",
     sectionName: row.section?.name || "",
+    academicYearId: row.academicYearId || row.academicYear?.id || "",
     academicYear: row.academicYear?.name || "",
     applicationDate: row.registeredAt ? new Date(row.registeredAt).toISOString().slice(0, 10) : new Date(row.createdAt).toISOString().slice(0, 10),
     status: row.status,
@@ -217,6 +220,11 @@ export default function ApplicationsPage() {
   const [feeCollectAmount, setFeeCollectAmount] = useState("");
 
   const [receiptApp, setReceiptApp] = useState(null);
+  const [confirmApp, setConfirmApp] = useState(null);
+  const [confirmSections, setConfirmSections] = useState([]);
+  const [confirmSectionId, setConfirmSectionId] = useState("");
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [confirmError, setConfirmError] = useState("");
   const [formPreviewApp, setFormPreviewApp] = useState(null);
   const [formModal, setFormModal] = useState(null); // { mode: 'create' | 'edit', data }
   const [toast, setToast] = useState(() => location.state?.toast || "");
@@ -441,6 +449,65 @@ export default function ApplicationsPage() {
     setFormModal(null);
   }
 
+  async function openConfirmModal(app) {
+    setConfirmApp(app);
+    setConfirmError("");
+    setConfirmSectionId(app.sectionId || "");
+    setConfirmSections([]);
+    try {
+      const classes = await request("/api/classes");
+      const matchedClass = (Array.isArray(classes) ? classes : []).find(
+        (c) => (app.classId && c.id === app.classId) || c.name === app.className
+      );
+      const secs = (matchedClass?.sections || []).filter((s) => !s.isArchived);
+      setConfirmSections(secs);
+      if (!app.sectionId && secs.length > 0) setConfirmSectionId(secs[0].id);
+    } catch (e) {
+      setConfirmError(e.message || "Could not load sections.");
+    }
+  }
+
+  async function submitConfirmAdmission() {
+    if (!confirmApp || confirmBusy) return;
+    if (!confirmSectionId) {
+      setConfirmError("Please select a section before confirming.");
+      return;
+    }
+    setConfirmBusy(true);
+    setConfirmError("");
+    try {
+      const res = await request(`/api/applications/${encodeURIComponent(confirmApp.id)}/confirm`, {
+        method: "POST",
+        body: JSON.stringify({ sectionId: confirmSectionId }),
+      });
+      const admNo = res?.student?.admissionNo || "";
+      const secName = res?.application?.section?.name || "";
+      setConfirmApp(null);
+      setToast(`Admission confirmed for ${confirmApp.applicantName}${admNo ? ` (${admNo})` : ""}${secName ? ` · Section ${secName}` : ""}.`);
+      const rows = await request("/api/applications");
+      if (Array.isArray(rows)) {
+        const databaseApps = rows.map(fromDatabaseApplication);
+        const databaseIds = new Set(databaseApps.map((a) => a.id));
+        const databaseAppNos = new Set(databaseApps.map((a) => String(a.applicationNo || "").trim().toUpperCase()).filter(Boolean));
+        const importedIds = new Set(getLocallySubmittedApplications().map((a) => a.databaseBackedId).filter(Boolean));
+        const importedLocalIds = new Set(getLocallySubmittedApplications().filter((a) => a.databaseBackedId).map((a) => a.id));
+        setAllDemoApps([
+          ...databaseApps,
+          ...readVisibleApps().filter((a) => {
+            const appNo = String(a.applicationNo || "").trim().toUpperCase();
+            if (databaseIds.has(a.id) || importedIds.has(a.id) || importedLocalIds.has(a.id)) return false;
+            if (appNo && databaseAppNos.has(appNo)) return false;
+            return true;
+          }),
+        ]);
+      }
+    } catch (e) {
+      setConfirmError(e.message || "Could not confirm admission.");
+    } finally {
+      setConfirmBusy(false);
+    }
+  }
+
   function renderQuickAction(app) {
     const hasRejectedDocs = (app.documents || []).some(
       (d) => String(d.status || "").toLowerCase() === "rejected"
@@ -471,6 +538,16 @@ export default function ApplicationsPage() {
         {app.status === "WAITLISTED" && (
           <Button size="sm" variant="soft" icon={<ListChecks size={14} />} onClick={() => openDecisionModal(app, "APPROVED")}>
             Review Waiting List
+          </Button>
+        )}
+        {app.databaseBacked && app.status === "APPROVED" && (
+          <Button
+            size="sm"
+            variant="primary"
+            icon={<CheckCircle2 size={14} />}
+            onClick={() => openConfirmModal(app)}
+          >
+            Confirm Admission
           </Button>
         )}
         {app.status === "CONFIRMED" && (
@@ -1250,6 +1327,49 @@ export default function ApplicationsPage() {
                 <Button type="submit" variant="primary">{formModal.mode === "edit" ? "Save Changes" : "Register Application"}</Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {confirmApp && (
+        <div
+          onClick={() => !confirmBusy && setConfirmApp(null)}
+          style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.45)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ background: "#fff", borderRadius: 14, padding: 20, width: "100%", maxWidth: 440, boxShadow: "0 20px 50px rgba(15,23,42,0.22)" }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: "#17365D" }}>Confirm Admission</h3>
+              <button type="button" onClick={() => !confirmBusy && setConfirmApp(null)} style={{ background: "none", border: "none", cursor: "pointer", color: "#64748B" }}><X size={18} /></button>
+            </div>
+            <p style={{ margin: "0 0 12px", fontSize: 13, color: "#475569" }}>
+              Assign a section to confirm <strong>{confirmApp.applicantName}</strong> ({confirmApp.applicationNo} · {confirmApp.className}). This creates the enrolled Student record and issues an Admission Number.
+            </p>
+            <FormField label="Section" required>
+              <Select value={confirmSectionId} onChange={(e) => setConfirmSectionId(e.target.value)} disabled={confirmBusy || confirmSections.length === 0}>
+                {confirmSections.length === 0 ? (
+                  <option value="">No active sections found</option>
+                ) : (
+                  confirmSections.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      Section {s.name} (Capacity: {s.seatLimit})
+                    </option>
+                  ))
+                )}
+              </Select>
+            </FormField>
+            {confirmError && (
+              <div style={{ marginTop: 10, padding: "8px 12px", borderRadius: 8, background: "#FEF2F2", border: "1px solid #FECACA", color: "#B91C1C", fontSize: 12.5 }}>
+                {confirmError}
+              </div>
+            )}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+              <Button variant="secondary" disabled={confirmBusy} onClick={() => setConfirmApp(null)}>Cancel</Button>
+              <Button variant="primary" disabled={confirmBusy || !confirmSectionId} onClick={submitConfirmAdmission}>
+                {confirmBusy ? "Confirming..." : "Confirm Admission"}
+              </Button>
+            </div>
           </div>
         </div>
       )}
