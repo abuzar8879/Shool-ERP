@@ -1,0 +1,514 @@
+/**
+ * Shared frontend store for Module 8 — Communication Management.
+ * - Metadata persists in localStorage (`ps_communication_v1`).
+ * - Attachments persist in IndexedDB (`ps_communication_files_db`).
+ *
+ * NOTE: External SMS, WhatsApp, and Email delivery are simulated ("Demo" mode).
+ * Real provider APIs, background scheduling, delivery webhooks, and server-side
+ * RBAC enforcement require backend integration in a later phase.
+ */
+
+import { getEnrolledStudents } from "./studentDirectoryStore.js";
+import { getAllTeachers } from "./teacherStore.js";
+import { getAllocationsByTeacher } from "./subjectTeacherAllocationStore.js";
+
+const STORAGE_KEY = "ps_communication_v1";
+const IDB_NAME = "ps_communication_files_db";
+const IDB_STORE = "attachments";
+
+export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+export const ALLOWED_ATTACHMENT_EXTS = [".pdf", ".jpg", ".jpeg", ".png", ".docx", ".xlsx"];
+
+export const COMM_CHANNELS = [
+  { id: "SMS", label: "SMS", status: "Demo Simulation", supportsAttachments: false },
+  { id: "WHATSAPP", label: "WhatsApp", status: "Demo Simulation", supportsAttachments: true },
+  { id: "EMAIL", label: "Email", status: "Demo Simulation", supportsAttachments: true },
+  { id: "IN_APP", label: "In-app Notification", status: "Active (Browser-local)", supportsAttachments: true },
+];
+
+export const COMM_CATEGORIES = [
+  "General",
+  "Academic",
+  "Attendance",
+  "Fees",
+  "Examination",
+  "Holiday",
+  "Event",
+  "Emergency",
+  "Other",
+];
+
+export const COMM_PRIORITIES = ["Normal", "Important", "Urgent"];
+
+export const SEND_TO_OPTIONS = [
+  "All Parents",
+  "All Teachers",
+  "All Students",
+  "Class-wise",
+  "Section-wise",
+  "Selected Students",
+  "Selected Parents",
+  "Selected Teachers",
+];
+
+export const MESSAGE_VARIABLES = [
+  "{StudentName}",
+  "{ParentName}",
+  "{TeacherName}",
+  "{Class}",
+  "{Section}",
+  "{RollNo}",
+  "{AdmissionNo}",
+  "{SchoolName}",
+  "{BranchName}",
+  "{AcademicYear}",
+  "{Date}",
+];
+
+const listeners = new Set();
+
+function uid(prefix) {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function readStorage() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return { notifications: [], templates: [] };
+    const parsed = JSON.parse(raw);
+    return {
+      notifications: Array.isArray(parsed?.notifications) ? parsed.notifications : [],
+      templates: Array.isArray(parsed?.templates) ? parsed.templates : [],
+    };
+  } catch {
+    return { notifications: [], templates: [] };
+  }
+}
+
+let state = readStorage();
+
+function persist() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    throw new Error("Browser storage quota exceeded. Please clear old drafts and try again.");
+  }
+}
+
+function notify() {
+  listeners.forEach((fn) => fn(state));
+}
+
+export function subscribeCommunicationStore(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key === STORAGE_KEY) {
+      state = readStorage();
+      notify();
+    }
+  });
+}
+
+// ---------- IndexedDB attachments ----------
+function openDb() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") {
+      reject(new Error("IndexedDB is not available in this browser."));
+      return;
+    }
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(IDB_STORE)) {
+        db.createObjectStore(IDB_STORE, { keyPath: "fileId" });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error("Could not open attachment storage."));
+  });
+}
+
+export function validateCommAttachment(file) {
+  if (!file) return "No file selected.";
+  const lower = String(file.name || "").toLowerCase();
+  if (!ALLOWED_ATTACHMENT_EXTS.some((ext) => lower.endsWith(ext))) {
+    return `Unsupported file type. Allowed: ${ALLOWED_ATTACHMENT_EXTS.join(", ")}`;
+  }
+  if (file.size > MAX_ATTACHMENT_BYTES) {
+    return `"${file.name}" exceeds the 10 MB limit.`;
+  }
+  return "";
+}
+
+export async function saveCommAttachment(file) {
+  const err = validateCommAttachment(file);
+  if (err) throw new Error(err);
+  const fileId = uid("ca");
+  const data = await file.arrayBuffer();
+  const db = await openDb();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, "readwrite");
+    tx.objectStore(IDB_STORE).put({
+      fileId,
+      name: file.name,
+      type: file.type || "application/octet-stream",
+      size: file.size,
+      data,
+      uploadedAt: new Date().toISOString(),
+    });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error("Failed to save attachment."));
+  });
+  return { fileId, name: file.name, type: file.type || "application/octet-stream", size: file.size };
+}
+
+export async function getCommAttachmentBlob(fileId) {
+  if (!fileId) return null;
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, "readonly");
+    const req = tx.objectStore(IDB_STORE).get(fileId);
+    req.onsuccess = () => {
+      const r = req.result;
+      if (!r) return resolve(null);
+      resolve({ name: r.name, type: r.type, size: r.size, blob: new Blob([r.data], { type: r.type }) });
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function deleteCommAttachment(fileId) {
+  if (!fileId) return;
+  try {
+    const db = await openDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      tx.objectStore(IDB_STORE).delete(fileId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // ignore cleanup error
+  }
+}
+
+// ---------- SMS segment & variable helpers ----------
+export function estimateSmsSegments(text) {
+  const s = String(text || "");
+  if (!s.length) return { chars: 0, encoding: "GSM-7", segments: 0 };
+  const isUnicode = /[^\x00-\x7F]/.test(s);
+  if (isUnicode) {
+    const per = s.length <= 70 ? 70 : 67;
+    return { chars: s.length, encoding: "Unicode", segments: Math.ceil(s.length / per) };
+  }
+  const per = s.length <= 160 ? 160 : 153;
+  return { chars: s.length, encoding: "GSM-7", segments: Math.ceil(s.length / per) };
+}
+
+export function findUnsupportedVariables(text) {
+  const matches = String(text || "").match(/\{[A-Za-z0-9_]+\}/g) || [];
+  const validSet = new Set(MESSAGE_VARIABLES);
+  return Array.from(new Set(matches.filter((m) => !validSet.has(m))));
+}
+
+export function resolveMessageVariables(text, recipient = {}, meta = {}) {
+  const map = {
+    "{StudentName}": recipient.studentName || recipient.name || "",
+    "{ParentName}": recipient.parentName || "",
+    "{TeacherName}": recipient.teacherName || (recipient.kind === "TEACHER" ? recipient.name : "") || "",
+    "{Class}": recipient.className || "",
+    "{Section}": recipient.section || "",
+    "{RollNo}": recipient.rollNo || "",
+    "{AdmissionNo}": recipient.admissionNo || "",
+    "{SchoolName}": meta.schoolName || "Greenwood Public School",
+    "{BranchName}": meta.branchName || "Main Campus",
+    "{AcademicYear}": meta.academicYear || "2026-2027",
+    "{Date}": meta.date || new Date().toLocaleDateString("en-IN"),
+  };
+  return String(text || "").replace(/\{[A-Za-z0-9_]+\}/g, (tok) => (map[tok] !== undefined ? map[tok] : tok));
+}
+
+// ---------- Recipient resolution & deduplication ----------
+function isValidPhone(raw) {
+  const d = String(raw || "").replace(/\D/g, "");
+  return d.length >= 10;
+}
+
+function isValidEmail(raw) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(raw || "").trim());
+}
+
+export function resolveRecipients({
+  sendTo = "All Parents",
+  classNames = [],
+  sectionNames = [],
+  recipientType = "Parents", // Students | Parents | Both
+  selectedIds = [],
+  scope = {},
+  isTeacher = false,
+  teacherId = "",
+} = {}) {
+  const enrolledAll = getEnrolledStudents().filter((s) => s.status === "Active");
+  const teachersAll = getAllTeachers({ activeOnly: true });
+
+  // Restrict teachers to their allocated classes & sections
+  const teacherAllocs = isTeacher && teacherId ? getAllocationsByTeacher(teacherId, scope) : [];
+  const enrolled = enrolledAll.filter((s) => {
+    if (scope.branchId && s.branchId && s.branchId !== scope.branchId) return false;
+    if (scope.academicYearId && s.academicYearId && s.academicYearId !== scope.academicYearId) return false;
+    if (isTeacher && teacherId) {
+      return teacherAllocs.some((a) => a.className === s.className && a.sectionName === s.section);
+    }
+    return true;
+  });
+
+  const rawList = [];
+  const addStudent = (s, kind) => {
+    const mobile = String(s.mobile || "").trim();
+    const email = String(s.email || "").trim();
+    rawList.push({
+      id: kind === "PARENT" ? `parent:${s.id}` : `student:${s.id}`,
+      baseId: s.id,
+      kind,
+      name: kind === "PARENT" ? s.parentName || `Parent of ${s.name}` : s.name,
+      studentName: s.name,
+      parentName: s.parentName || "",
+      teacherName: "",
+      admissionNo: s.admissionNo || "",
+      rollNo: s.rollNo || "",
+      className: s.className || "",
+      section: s.section || "",
+      mobile: mobile === "—" ? "" : mobile,
+      email,
+      smsEligible: isValidPhone(mobile),
+      whatsappEligible: isValidPhone(mobile),
+      emailEligible: isValidEmail(email),
+      inAppEligible: true,
+    });
+  };
+  const addTeacher = (t) => {
+    const mobile = String(t.mobile || t.phone || "").trim();
+    const email = String(t.email || "").trim();
+    rawList.push({
+      id: `teacher:${t.id}`,
+      baseId: t.id,
+      kind: "TEACHER",
+      name: t.name,
+      studentName: "",
+      parentName: "",
+      teacherName: t.name,
+      admissionNo: t.employeeId || t.code || t.id,
+      rollNo: "",
+      className: "",
+      section: "",
+      mobile,
+      email,
+      smsEligible: isValidPhone(mobile),
+      whatsappEligible: isValidPhone(mobile),
+      emailEligible: isValidEmail(email),
+      inAppEligible: true,
+    });
+  };
+
+  if (sendTo === "All Parents") enrolled.forEach((s) => addStudent(s, "PARENT"));
+  else if (sendTo === "All Students") enrolled.forEach((s) => addStudent(s, "STUDENT"));
+  else if (sendTo === "All Teachers") {
+    if (!isTeacher) teachersAll.forEach(addTeacher);
+  } else if (sendTo === "Class-wise" || sendTo === "Section-wise") {
+    const filtered = enrolled.filter((s) => {
+      if (classNames.length && !classNames.includes(s.className)) return false;
+      if (sendTo === "Section-wise" && sectionNames.length && !sectionNames.includes(`${s.className}::${s.section}`)) return false;
+      return true;
+    });
+    filtered.forEach((s) => {
+      if (recipientType === "Students" || recipientType === "Both") addStudent(s, "STUDENT");
+      if (recipientType === "Parents" || recipientType === "Both") addStudent(s, "PARENT");
+    });
+  } else if (sendTo === "Selected Students") {
+    const idSet = new Set(selectedIds);
+    enrolled.filter((s) => idSet.has(s.id)).forEach((s) => addStudent(s, "STUDENT"));
+  } else if (sendTo === "Selected Parents") {
+    const idSet = new Set(selectedIds);
+    enrolled.filter((s) => idSet.has(s.id)).forEach((s) => addStudent(s, "PARENT"));
+  } else if (sendTo === "Selected Teachers") {
+    const idSet = new Set(selectedIds);
+    if (!isTeacher) teachersAll.filter((t) => idSet.has(t.id)).forEach(addTeacher);
+  }
+
+  // Deduplicate by recipient ID
+  const seen = new Set();
+  const deduped = [];
+  let duplicatesRemoved = 0;
+  for (const r of rawList) {
+    if (seen.has(r.id)) {
+      duplicatesRemoved += 1;
+      continue;
+    }
+    seen.add(r.id);
+    deduped.push(r);
+  }
+
+  const missingContactCount = deduped.filter((r) => !r.smsEligible || !r.emailEligible).length;
+  return {
+    recipients: deduped,
+    duplicatesRemoved,
+    missingContactCount,
+    counts: {
+      total: deduped.length,
+      SMS: deduped.filter((r) => r.smsEligible).length,
+      WHATSAPP: deduped.filter((r) => r.whatsappEligible).length,
+      EMAIL: deduped.filter((r) => r.emailEligible).length,
+      IN_APP: deduped.filter((r) => r.inAppEligible).length,
+    },
+  };
+}
+
+// ---------- Scoped Queries & CRUD ----------
+function matchesScope(rec, scope = {}) {
+  if (scope.schoolId && rec.schoolId && rec.schoolId !== scope.schoolId) return false;
+  if (scope.branchId && rec.branchId && rec.branchId !== scope.branchId) return false;
+  if (scope.academicYearId && rec.academicYearId && rec.academicYearId !== scope.academicYearId) return false;
+  return true;
+}
+
+export function getNotifications(scope = {}) {
+  return [...state.notifications]
+    .filter((n) => matchesScope(n, scope))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+
+export function getNotificationById(id) {
+  return state.notifications.find((n) => n.id === id) || null;
+}
+
+export function getTemplates(scope = {}) {
+  return [...state.templates].filter((t) => matchesScope(t, scope));
+}
+
+export function getNotificationSummary(scope = {}) {
+  const list = getNotifications(scope);
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const sentToday = list.filter((n) => n.status === "Sent" && String(n.sentAt || n.createdAt).slice(0, 10) === todayKey).length;
+  const scheduled = list.filter((n) => n.status === "Scheduled").length;
+  let totalRecipients = 0;
+  let failed = 0;
+  list.forEach((n) => {
+    totalRecipients += n.recipientCount || 0;
+    failed += (n.deliveryRecords || []).filter((d) => d.status === "Failed").length;
+  });
+  return { totalRecipients, sentToday, scheduled, failed, totalCount: list.length };
+}
+
+export function saveNotification({ data = {}, mode = "DRAFT", sender = {} }) {
+  // mode: "DRAFT" | "SCHEDULED" | "SEND_NOW"
+  const now = new Date().toISOString();
+  const status = mode === "SEND_NOW" ? "Sent" : mode === "SCHEDULED" ? "Scheduled" : "Draft";
+  const channels = Array.isArray(data.channels) ? data.channels : [];
+  const recipients = Array.isArray(data.recipients) ? data.recipients : [];
+
+  const deliveryRecords = [];
+  if (mode === "SEND_NOW" || mode === "SCHEDULED") {
+    recipients.forEach((r) => {
+      channels.forEach((ch) => {
+        const eligible =
+          ch === "SMS"
+            ? r.smsEligible
+            : ch === "WHATSAPP"
+            ? r.whatsappEligible
+            : ch === "EMAIL"
+            ? r.emailEligible
+            : true;
+        deliveryRecords.push({
+          recipientId: r.id,
+          baseId: r.baseId,
+          recipientName: r.name,
+          kind: r.kind,
+          channel: ch,
+          status: !eligible ? "Failed" : mode === "SCHEDULED" ? "Scheduled" : "Sent",
+          reason: !eligible ? "Missing contact detail" : "",
+          readAt: "",
+          updatedAt: now,
+        });
+      });
+    });
+  }
+
+  const saved = {
+    id: data.id || uid("comm"),
+    schoolId: String(data.schoolId || "default-school"),
+    branchId: String(data.branchId || "main-campus"),
+    academicYearId: String(data.academicYearId || "ay-2026-27"),
+    senderId: sender?.id || "",
+    senderName: sender?.name || sender?.username || "School Admin",
+    senderRole: sender?.role || "SCHOOL_ADMIN",
+    sendTo: data.sendTo || "All Parents",
+    recipientType: data.recipientType || "Parents",
+    recipientIds: recipients.map((r) => r.id),
+    recipientCount: recipients.length,
+    channels,
+    category: data.category || "General",
+    priority: data.priority || "Normal",
+    subject: String(data.subject || "").trim(),
+    message: String(data.message || "").trim(),
+    attachments: Array.isArray(data.attachments) ? data.attachments : [],
+    scheduledAt: mode === "SCHEDULED" ? data.scheduledAt || "" : "",
+    deliveryMode: "Demo",
+    status,
+    deliveryRecords,
+    createdAt: data.createdAt || now,
+    updatedAt: now,
+    ...(mode === "SEND_NOW" ? { sentAt: now } : {}),
+  };
+
+  const exists = state.notifications.some((n) => n.id === saved.id);
+  state = {
+    ...state,
+    notifications: exists
+      ? state.notifications.map((n) => (n.id === saved.id ? saved : n))
+      : [saved, ...state.notifications],
+  };
+  persist();
+  notify();
+  return saved;
+}
+
+// ---------- Future Parent Portal & Notification Bell Helpers ----------
+export function getRecipientInbox(baseStudentOrTeacherId) {
+  if (!baseStudentOrTeacherId) return [];
+  return state.notifications
+    .filter(
+      (n) =>
+        n.status === "Sent" &&
+        n.channels.includes("IN_APP") &&
+        (n.deliveryRecords || []).some((d) => d.baseId === baseStudentOrTeacherId && d.channel === "IN_APP")
+    )
+    .map((n) => {
+      const rec = (n.deliveryRecords || []).find((d) => d.baseId === baseStudentOrTeacherId && d.channel === "IN_APP");
+      return { ...n, readAt: rec?.readAt || "" };
+    })
+    .sort((a, b) => new Date(b.sentAt || b.createdAt).getTime() - new Date(a.sentAt || a.createdAt).getTime());
+}
+
+export function markRecipientNotificationRead(notificationId, baseStudentOrTeacherId) {
+  const now = new Date().toISOString();
+  state = {
+    ...state,
+    notifications: state.notifications.map((n) => {
+      if (n.id !== notificationId) return n;
+      return {
+        ...n,
+        deliveryRecords: (n.deliveryRecords || []).map((d) =>
+          d.baseId === baseStudentOrTeacherId && d.channel === "IN_APP" && !d.readAt
+            ? { ...d, status: "Read", readAt: now, updatedAt: now }
+            : d
+        ),
+      };
+    }),
+  };
+  persist();
+  notify();
+}
