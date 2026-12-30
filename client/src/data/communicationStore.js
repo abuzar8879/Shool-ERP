@@ -521,3 +521,81 @@ export function markRecipientNotificationRead(notificationId, baseStudentOrTeach
   persist();
   notify();
 }
+
+export function retryFailedDelivery({ notificationId, recipientId = null, channel = null, user = {} }) {
+  const now = new Date().toISOString();
+  let retriedCount = 0;
+  state = {
+    ...state,
+    notifications: state.notifications.map((n) => {
+      if (n.id !== notificationId) return n;
+      const nextRecords = (n.deliveryRecords || []).map((d) => {
+        if (d.status !== "Failed") return d;
+        if (recipientId && d.recipientId !== recipientId) return d;
+        if (channel && d.channel !== channel) return d;
+        retriedCount += 1;
+        return {
+          ...d,
+          previousFailureReason: d.reason || "Unknown error",
+          retriedBy: user?.name || user?.username || "School Admin",
+          lastRetriedAt: now,
+          retryCount: (d.retryCount || 0) + 1,
+          status: n.deliveryMode === "Live" ? "Sent" : "Simulated",
+          reason: "",
+          updatedAt: now,
+        };
+      });
+      return { ...n, deliveryRecords: nextRecords, updatedAt: now };
+    }),
+  };
+  persist();
+  notify();
+  return retriedCount;
+}
+
+export function cancelScheduledNotification(notificationId, user = {}) {
+  const now = new Date().toISOString();
+  state = {
+    ...state,
+    notifications: state.notifications.map((n) =>
+      n.id === notificationId && n.status === "Scheduled"
+        ? { ...n, status: "Cancelled", cancelledAt: now, cancelledBy: user?.name || user?.username || "School Admin", updatedAt: now }
+        : n
+    ),
+  };
+  persist();
+  notify();
+}
+
+export function rescheduleNotification(notificationId, scheduledAt) {
+  if (!scheduledAt || new Date(scheduledAt).getTime() <= Date.now()) {
+    throw new Error("Scheduled date and time must be in the future.");
+  }
+  const now = new Date().toISOString();
+  state = {
+    ...state,
+    notifications: state.notifications.map((n) =>
+      n.id === notificationId && n.status === "Scheduled"
+        ? { ...n, scheduledAt, updatedAt: now }
+        : n
+    ),
+  };
+  persist();
+  notify();
+}
+
+export function duplicateNotificationAsDraft(notificationId, user = {}) {
+  const src = state.notifications.find((n) => n.id === notificationId);
+  if (!src) return null;
+  return saveNotification({
+    data: {
+      ...src,
+      id: undefined,
+      subject: `${src.subject} (Copy)`,
+      recipients: [],
+      createdAt: new Date().toISOString(),
+    },
+    mode: "DRAFT",
+    sender: user,
+  });
+}
