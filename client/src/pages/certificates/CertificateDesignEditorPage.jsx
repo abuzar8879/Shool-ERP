@@ -978,18 +978,19 @@ export default function CertificateDesignEditorPage({ activeSchool = null, activ
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
-                        gap: 6,
-                        padding: "8px 10px",
-                        borderRadius: 7,
-                        border: "1.5px dashed #2563eb",
-                        background: "#eff6ff",
-                        color: "#1d4ed8",
-                        fontSize: 12,
-                        fontWeight: 600,
+                        gap: 7,
+                        padding: "10px 12px",
+                        borderRadius: 8,
+                        border: "1px solid #1d4ed8",
+                        background: "#2563eb",
+                        color: "#ffffff",
+                        fontSize: 12.5,
+                        fontWeight: 700,
                         cursor: "pointer",
+                        boxShadow: "0 2px 6px rgba(37, 99, 235, 0.25)",
                       }}
                     >
-                      <Upload size={14} />
+                      <Upload size={15} />
                       <span>{selectedElement.src ? "Replace Image" : "Upload Image"}</span>
                       <input type="file" accept="image/*" onChange={(e) => handleUploadImage(e, "element")} style={{ display: "none" }} />
                     </label>
