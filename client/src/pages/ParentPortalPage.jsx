@@ -33,7 +33,6 @@ import StudentMyProgressSection from "../components/portal/StudentMyProgressSect
 import ParentNotificationsSection from "../components/portal/communication/ParentNotificationsSection.jsx";
 import ParentCircularsSection from "../components/portal/communication/ParentCircularsSection.jsx";
 import ParentNoticeBoardSection from "../components/portal/communication/ParentNoticeBoardSection.jsx";
-import ParentCommunicationHistorySection from "../components/portal/communication/ParentCommunicationHistorySection.jsx";
 import {
   Button,
   FormField,
@@ -511,7 +510,6 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
         { id: "comm-notifications", label: "Notifications", Icon: CheckCircle2 },
         { id: "comm-circulars", label: "Circulars", Icon: FileText },
         { id: "comm-notice-board", label: "Notice Board", Icon: BookOpen },
-        { id: "comm-history", label: "Communication History", Icon: Receipt },
       ],
     },
   ];
@@ -1658,8 +1656,13 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
               onToast={showToast}
             />
           )}
-          {activeTab === "comm-notice-board" && <ParentNoticeBoardSection />}
-          {activeTab === "comm-history" && <ParentCommunicationHistorySection />}
+          {activeTab === "comm-notice-board" && (
+            <ParentNoticeBoardSection
+              studentSession={demoStudentSession}
+              selectedApp={selectedApp}
+              presenter={presenter}
+            />
+          )}
         </main>
       </div>
 
