@@ -48,6 +48,11 @@ import {
   saveNotification,
   subscribeCommunicationStore,
 } from "../../data/communicationStore.js";
+import {
+  getChannelEnabledMap,
+  getDefaultEnabledChannels,
+  subscribeCommunicationSettings,
+} from "../../data/communicationSettingsStore.js";
 
 function formatBytes(b) {
   if (!b) return "0 KB";
@@ -92,9 +97,9 @@ export default function SendNotificationPage({
   const [selectedRowIds, setSelectedRowIds] = useState([]);
   const [pickerSearch, setPickerSearch] = useState("");
 
-  // Channels
-  const [channels, setChannels] = useState(["IN_APP"]);
-  const [previewChannel, setPreviewChannel] = useState("IN_APP");
+  // Channels (preselect configured defaults)
+  const [channels, setChannels] = useState(() => getDefaultEnabledChannels(scope));
+  const [previewChannel, setPreviewChannel] = useState(() => getDefaultEnabledChannels(scope)[0] || "IN_APP");
 
   // Message details
   const [category, setCategory] = useState("General");
@@ -118,6 +123,9 @@ export default function SendNotificationPage({
   const [toast, setToast] = useState(null);
 
   useEffect(() => subscribeCommunicationStore(() => setTick((v) => v + 1)), []);
+  useEffect(() => subscribeCommunicationSettings(() => setTick((v) => v + 1)), []);
+
+  const enabledChannelMap = useMemo(() => getChannelEnabledMap(scope), [scope, tick]);
 
   const summary = useMemo(() => getNotificationSummary(scope), [scope, tick]);
   const templates = useMemo(() => getTemplates(scope), [scope, tick]);
@@ -519,11 +527,13 @@ export default function SendNotificationPage({
             <div className="sn-ch-grid">
               {COMM_CHANNELS.map((ch) => {
                 const Icon = channelIcon(ch.id);
-                const checked = channels.includes(ch.id);
+                const enabled = Boolean(enabledChannelMap[ch.id]);
+                const checked = enabled && channels.includes(ch.id);
                 const elig = resolved.counts[ch.id] || 0;
                 return (
                   <label
                     key={ch.id}
+                    title={enabled ? undefined : "Disabled in Communication Settings"}
                     style={{
                       display: "flex",
                       alignItems: "center",
@@ -531,17 +541,20 @@ export default function SendNotificationPage({
                       padding: 12,
                       borderRadius: 10,
                       border: checked ? "2px solid #2563EB" : "1px solid var(--border)",
-                      background: checked ? "#EFF6FF" : "#fff",
-                      cursor: "pointer",
+                      background: checked ? "#EFF6FF" : enabled ? "#fff" : "#F8FAFC",
+                      opacity: enabled ? 1 : 0.62,
+                      cursor: enabled ? "pointer" : "not-allowed",
                     }}
                   >
-                    <input type="checkbox" checked={checked} onChange={() => toggleChannel(ch.id)} />
+                    <input type="checkbox" checked={checked} disabled={!enabled} onChange={() => enabled && toggleChannel(ch.id)} />
                     <div style={{ width: 34, height: 34, borderRadius: 8, background: checked ? "#2563EB" : "#F1F5F9", color: checked ? "#fff" : "#17365D", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                       <Icon size={16} />
                     </div>
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontSize: 13.5, fontWeight: 700, color: "#0F172A" }}>{ch.label}</div>
-                      <div style={{ fontSize: 11.5, color: "var(--muted)" }}>{elig} eligible · {ch.status}</div>
+                      <div style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                        {enabled ? `${elig} eligible · ${ch.status}` : "Disabled in Communication Settings"}
+                      </div>
                     </div>
                   </label>
                 );

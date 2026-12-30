@@ -10,6 +10,11 @@ import {
   hasProcessedEvent,
   markEventProcessed,
 } from "../data/notificationAutomationStore.js";
+import {
+  getChannelEnabledMap,
+  getCommunicationSettings,
+  isWithinQuietHours,
+} from "../data/communicationSettingsStore.js";
 
 function replaceVars(text, vars = {}) {
   return String(text || "").replace(/\{[A-Za-z0-9_]+\}/g, (tok) =>
@@ -36,12 +41,23 @@ export function triggerAutomationEvent({
   if (!rule.integrationReady) return { triggered: false, reason: "Integration Pending" };
   if (!isTest && !rule.enabled) return { triggered: false, reason: "Rule disabled" };
 
-  const activeChannels = overrideChannels
+  const settings = getCommunicationSettings(scope);
+  if (!isTest && !settings.general?.enableAutomated) {
+    return { triggered: false, reason: "Automated notifications disabled in Communication Settings" };
+  }
+  const isEmergency = rule.priority === "Urgent" || rule.module === "EMERGENCY";
+  if (!isTest && isWithinQuietHours(settings) && !(isEmergency && settings.general?.allowEmergencyInQuietHours)) {
+    return { triggered: false, reason: "Paused during configured quiet hours" };
+  }
+
+  const enabledMap = getChannelEnabledMap(scope);
+  const activeChannels = (overrideChannels
     ? overrideChannels
     : Object.entries(rule.channels || {})
         .filter(([, on]) => Boolean(on))
-        .map(([k]) => k);
-  if (!activeChannels.length) return { triggered: false, reason: "No channels enabled" };
+        .map(([k]) => k)
+  ).filter((ch) => isTest || enabledMap[ch]);
+  if (!activeChannels.length) return { triggered: false, reason: "No enabled channels available" };
 
   const eligibleRecipients = [];
   recipients.forEach((r) => {
