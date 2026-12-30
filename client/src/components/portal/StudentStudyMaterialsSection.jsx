@@ -38,7 +38,7 @@ import {
   isValidHttpUrl,
   parseYouTubeEmbedUrl,
   recordStudentContentActivity,
-  resolveAuthenticatedStudent,
+  getStudentLinkStatus,
   subscribeLearningContentStore,
 } from "../../data/learningContentStore.js";
 
@@ -89,12 +89,12 @@ export default function StudentStudyMaterialsSection({
 }) {
   const [tick, setTick] = useState(0);
 
-  // Strictly resolve the logged-in student from the authenticated session.
-  // Never falls back to a dummy student, hardcoded ID, or the first student in the list.
-  const activeStudent = useMemo(
-    () => resolveAuthenticatedStudent({ studentSession, selectedApp, presenter }),
+  // Strictly resolve the logged-in student from verified session identifiers.
+  const linkInfo = useMemo(
+    () => getStudentLinkStatus({ studentSession, selectedApp, presenter }),
     [studentSession, selectedApp, presenter, tick]
   );
+  const activeStudent = linkInfo.student;
 
   // Filters & view state
   const [selectedSubjectId, setSelectedSubjectId] = useState("ALL");
@@ -723,14 +723,30 @@ export default function StudentStudyMaterialsSection({
         </div>
       </div>
 
-      {/* Empty state if logged-in account has no linked student record */}
+      {/* Empty state if logged-in account is not yet enrolled or not linked */}
       {!activeStudent ? (
         <div style={{ ...cardStyle, textAlign: "center", padding: 48 }}>
           <AlertTriangle size={34} color="#D97706" style={{ marginBottom: 10 }} />
-          <h3 style={{ margin: "0 0 6px", color: "#17365D" }}>Student profile not linked.</h3>
-          <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
-            Your logged-in account is not linked to an active enrolled student record. Please contact your school administrator.
-          </p>
+          {linkInfo.state === "PENDING_ADMISSION" ? (
+            <>
+              <h3 style={{ margin: "0 0 6px", color: "#17365D" }}>Admission not yet confirmed</h3>
+              <p style={{ margin: "0 0 10px", fontSize: 13, color: "var(--muted)" }}>
+                Your account is linked to application <strong>{linkInfo.application?.applicationNo || linkInfo.application?.id}</strong> ({linkInfo.application?.applicantName}), but enrolment is incomplete.
+              </p>
+              <div style={{ display: "inline-block", textAlign: "left", fontSize: 12.5, color: "#475569", background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 8, padding: "10px 14px" }}>
+                {linkInfo.missingSteps.map((step) => (
+                  <div key={step}>• {step}</div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              <h3 style={{ margin: "0 0 6px", color: "#17365D" }}>Student profile not linked.</h3>
+              <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
+                Your logged-in account is not linked to an active enrolled student record. Please contact your school administrator.
+              </p>
+            </>
+          )}
         </div>
       ) : (
         <>

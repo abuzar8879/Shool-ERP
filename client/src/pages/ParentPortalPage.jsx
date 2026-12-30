@@ -1590,11 +1590,21 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
           )}
 
           {activeTab === "assignments" && (
-            <ParentAssignmentsSection onToast={showToast} />
+            <ParentAssignmentsSection
+              studentSession={demoStudentSession}
+              selectedApp={selectedApp}
+              presenter={presenter}
+              onToast={showToast}
+            />
           )}
 
           {activeTab === "quizzes" && (
-            <ParentQuizzesSection onToast={showToast} />
+            <ParentQuizzesSection
+              studentSession={demoStudentSession}
+              selectedApp={selectedApp}
+              presenter={presenter}
+              onToast={showToast}
+            />
           )}
 
           {activeTab === "study-materials" && (

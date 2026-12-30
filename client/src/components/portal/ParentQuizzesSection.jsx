@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Clock, Flag, Play, Send } from "lucide-react";
 import { Button, Input, Select, Textarea } from "../ui/index.js";
-import { getEnrolledStudents } from "../../data/studentDirectoryStore.js";
 import { getSubjectById } from "../../data/subjectManagementStore.js";
+import { getStudentLinkStatus } from "../../data/learningContentStore.js";
 import {
   getAttemptById,
   getStudentQuizzes,
@@ -19,10 +19,18 @@ function fmtSecs(sec) {
   return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
 }
 
-export default function ParentQuizzesSection({ onToast }) {
+export default function ParentQuizzesSection({
+  studentSession = null,
+  selectedApp = null,
+  presenter = null,
+  onToast,
+}) {
   const [tick, setTick] = useState(0);
-  const students = useMemo(() => getEnrolledStudents().filter((s) => s.status === "Active"), [tick]);
-  const [studentId, setStudentId] = useState(() => students[0]?.id || "");
+  const linkInfo = useMemo(
+    () => getStudentLinkStatus({ studentSession, selectedApp, presenter }),
+    [studentSession, selectedApp, presenter, tick]
+  );
+  const activeStudent = linkInfo.student;
   const [subTab, setSubTab] = useState("available"); // upcoming | available | completed
   const [activeAttemptId, setActiveAttemptId] = useState("");
   const [qIdx, setQIdx] = useState(0);
@@ -30,11 +38,6 @@ export default function ParentQuizzesSection({ onToast }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   useEffect(() => subscribeQuizStore(() => setTick((v) => v + 1)), []);
-
-  const activeStudent = useMemo(
-    () => students.find((s) => s.id === studentId) || students[0] || null,
-    [students, studentId]
-  );
 
   const quizzes = useMemo(
     () => (activeStudent ? getStudentQuizzes(activeStudent.id, activeStudent.className, activeStudent.section) : []),
@@ -205,14 +208,31 @@ export default function ParentQuizzesSection({ onToast }) {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 10 }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: "var(--heading)" }}>Quizzes</h1>
-          <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--muted)" }}>Attempt assigned quizzes and view published results.</p>
-        </div>
-        <div style={{ width: 220 }}>
-          <Select value={activeStudent?.id || ""} onChange={(e) => setStudentId(e.target.value)}>
-            {students.map((s) => <option key={s.id} value={s.id}>{s.fullName} ({s.className}-{s.section})</option>)}
-          </Select>
+          <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--muted)" }}>
+            {activeStudent
+              ? `${activeStudent.fullName} · ${activeStudent.className}-${activeStudent.section} · ${activeStudent.admissionNo}`
+              : linkInfo.state === "PENDING_ADMISSION"
+              ? "Admission not yet confirmed."
+              : "Student profile not linked."}
+          </p>
         </div>
       </div>
+
+      {!activeStudent ? (
+        <div style={{ background: "#fff", border: "1px solid var(--border)", borderRadius: 12, padding: 36, textAlign: "center", color: "var(--muted)" }}>
+          <div style={{ fontWeight: 700, color: "#17365D", marginBottom: 4 }}>
+            {linkInfo.state === "PENDING_ADMISSION" ? "Admission not yet confirmed" : "Student profile not linked."}
+          </div>
+          {linkInfo.state === "PENDING_ADMISSION" ? (
+            <div style={{ fontSize: 12.5 }}>
+              Application <strong>{linkInfo.application?.applicationNo || linkInfo.application?.id}</strong> is currently <strong>{linkInfo.application?.status}</strong>. Quizzes appear once admission is confirmed.
+            </div>
+          ) : (
+            <div style={{ fontSize: 12.5 }}>Your account is not linked to an active enrolled student record.</div>
+          )}
+        </div>
+      ) : (
+        <>
 
       <div style={{ display: "flex", gap: 4, borderBottom: "1px solid var(--border)" }}>
         {[["upcoming", "Upcoming"], ["available", "Available"], ["completed", "Completed"]].map(([id, lbl]) => (
@@ -249,6 +269,8 @@ export default function ParentQuizzesSection({ onToast }) {
             </div>
           ))}
         </div>
+      )}
+        </>
       )}
     </div>
   );

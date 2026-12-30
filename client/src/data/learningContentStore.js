@@ -444,9 +444,13 @@ if (typeof window !== "undefined") {
 
 // ---------- Authenticated Student Resolution ----------
 /**
- * Strictly resolves the currently authenticated student from session/application/presenter.
- * NEVER falls back to the first student, dummy data, or hardcoded student IDs.
- * Returns null if the logged-in account has no linked student record.
+ * Strictly resolves the currently authenticated student from verified account identifiers
+ * (`studentId`, `applicationId`, `admissionNo`) against active enrolled students in Student Directory.
+ *
+ * NEVER:
+ * - falls back to the first student or dummy records
+ * - matches by name alone
+ * - bypasses CONFIRMED enrolment validation
  */
 export function resolveAuthenticatedStudent({ studentSession = null, selectedApp = null, presenter = null } = {}) {
   const enrolled = getEnrolledStudents().filter((s) => s.status === "Active");
@@ -455,19 +459,8 @@ export function resolveAuthenticatedStudent({ studentSession = null, selectedApp
   const sessionStudentId = String(studentSession?.studentId || presenter?.studentId || "").trim();
   const appId = String(studentSession?.applicationId || selectedApp?.id || "").trim();
   const admNo = String(studentSession?.admissionNo || selectedApp?.admissionNo || "").trim();
-  const email = String(studentSession?.email || presenter?.email || "").trim().toLowerCase();
-  const name = String(
-    studentSession?.fullName ||
-      studentSession?.studentName ||
-      selectedApp?.applicantName ||
-      presenter?.name ||
-      ""
-  )
-    .trim()
-    .toLowerCase();
 
-  // Require at least one real identity token from the authenticated session
-  if (!sessionStudentId && !appId && !admNo && !email && !name) return null;
+  if (!sessionStudentId && !appId && !admNo) return null;
 
   const matched =
     enrolled.find(
@@ -475,19 +468,38 @@ export function resolveAuthenticatedStudent({ studentSession = null, selectedApp
         (sessionStudentId && String(s.id) === sessionStudentId) ||
         (appId && String(s.id) === appId) ||
         (admNo && String(s.admissionNo || "") === admNo)
-    ) ||
-    enrolled.find(
-      (s) =>
-        (name && String(s.name || s.fullName || "").trim().toLowerCase() === name) ||
-        (email && String(s.email || "").trim().toLowerCase() === email)
-    ) ||
-    null;
+    ) || null;
 
   if (!matched) return null;
   return {
     ...matched,
     fullName: matched.fullName || matched.name || "",
   };
+}
+
+/**
+ * Returns strict link status so the portal can distinguish:
+ * - ENROLLED: confirmed & active in Student Directory
+ * - PENDING_ADMISSION: account IS linked to an admission application that is not yet CONFIRMED
+ * - NOT_LINKED: no linked student or application record
+ */
+export function getStudentLinkStatus({ studentSession = null, selectedApp = null, presenter = null } = {}) {
+  const student = resolveAuthenticatedStudent({ studentSession, selectedApp, presenter });
+  if (student) return { state: "ENROLLED", student, application: selectedApp || null };
+  if (selectedApp?.id) {
+    const appStatus = String(selectedApp.status || "PENDING").toUpperCase();
+    return {
+      state: "PENDING_ADMISSION",
+      student: null,
+      application: selectedApp,
+      missingSteps: [
+        appStatus !== "CONFIRMED" ? `Admission status is "${appStatus}" (must be "CONFIRMED").` : null,
+        !selectedApp.admissionNo ? "Admission Number has not been issued yet." : null,
+        !selectedApp.sectionName ? "Class section has not been assigned yet." : null,
+      ].filter(Boolean),
+    };
+  }
+  return { state: "NOT_LINKED", student: null, application: null, missingSteps: [] };
 }
 
 // ---------- Student Access & Copy Sanitization ----------

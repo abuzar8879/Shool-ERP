@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { BookOpen, Download, Paperclip, Send, Upload } from "lucide-react";
 import { Button, Input, Select, Textarea } from "../ui/index.js";
-import { getEnrolledStudents } from "../../data/studentDirectoryStore.js";
 import { getSubjectById } from "../../data/subjectManagementStore.js";
+import { getStudentLinkStatus } from "../../data/learningContentStore.js";
 import {
   downloadAssignmentFile,
   getStudentAssignments,
@@ -15,10 +15,18 @@ import {
  * Connected Student/Parent Portal Assignments view.
  * Strictly displays only published, non-future assignments assigned to the selected student.
  */
-export default function ParentAssignmentsSection({ onToast }) {
+export default function ParentAssignmentsSection({
+  studentSession = null,
+  selectedApp = null,
+  presenter = null,
+  onToast,
+}) {
   const [tick, setTick] = useState(0);
-  const students = useMemo(() => getEnrolledStudents().filter((s) => s.status === "Active"), [tick]);
-  const [selectedStudentId, setSelectedStudentId] = useState(() => students[0]?.id || "");
+  const linkInfo = useMemo(
+    () => getStudentLinkStatus({ studentSession, selectedApp, presenter }),
+    [studentSession, selectedApp, presenter, tick]
+  );
+  const activeStudent = linkInfo.student;
   const [subjectFilter, setSubjectFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [openId, setOpenId] = useState("");
@@ -27,11 +35,6 @@ export default function ParentAssignmentsSection({ onToast }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => subscribeAssignmentStore(() => setTick((v) => v + 1)), []);
-
-  const activeStudent = useMemo(
-    () => students.find((s) => s.id === selectedStudentId) || students[0] || null,
-    [students, selectedStudentId]
-  );
 
   const assignments = useMemo(() => {
     if (!activeStudent) return [];
@@ -88,19 +91,31 @@ export default function ParentAssignmentsSection({ onToast }) {
       <div>
         <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: "var(--heading)" }}>Assignments</h1>
         <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--muted)" }}>
-          View published assignments, download attachments, and submit your work.
+          {activeStudent
+            ? `${activeStudent.fullName} · ${activeStudent.className}-${activeStudent.section} · ${activeStudent.admissionNo}`
+            : linkInfo.state === "PENDING_ADMISSION"
+            ? "Admission not yet confirmed."
+            : "Student profile not linked."}
         </p>
       </div>
 
-      <div style={{ background: "#fff", border: "1px solid var(--border)", borderRadius: 12, padding: 14, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10 }}>
-        <div>
-          <label style={{ fontSize: 12, fontWeight: 600, color: "var(--muted)", display: "block", marginBottom: 4 }}>Student</label>
-          <Select value={activeStudent?.id || ""} onChange={(e) => setSelectedStudentId(e.target.value)}>
-            {students.map((s) => (
-              <option key={s.id} value={s.id}>{s.fullName} ({s.className}-{s.section})</option>
-            ))}
-          </Select>
+      {!activeStudent ? (
+        <div style={{ background: "#fff", border: "1px solid var(--border)", borderRadius: 12, padding: 36, textAlign: "center", color: "var(--muted)" }}>
+          <BookOpen size={28} style={{ opacity: 0.45, marginBottom: 8 }} />
+          <div style={{ fontWeight: 700, color: "#17365D", marginBottom: 4 }}>
+            {linkInfo.state === "PENDING_ADMISSION" ? "Admission not yet confirmed" : "Student profile not linked."}
+          </div>
+          {linkInfo.state === "PENDING_ADMISSION" ? (
+            <div style={{ fontSize: 12.5 }}>
+              Application <strong>{linkInfo.application?.applicationNo || linkInfo.application?.id}</strong> is currently <strong>{linkInfo.application?.status}</strong>. Assignments appear once admission is confirmed.
+            </div>
+          ) : (
+            <div style={{ fontSize: 12.5 }}>Your account is not linked to an active enrolled student record.</div>
+          )}
         </div>
+      ) : (
+        <>
+      <div style={{ background: "#fff", border: "1px solid var(--border)", borderRadius: 12, padding: 14, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10 }}>
         <div>
           <label style={{ fontSize: 12, fontWeight: 600, color: "var(--muted)", display: "block", marginBottom: 4 }}>Subject</label>
           <Select value={subjectFilter} onChange={(e) => setSubjectFilter(e.target.value)}>
@@ -199,6 +214,8 @@ export default function ParentAssignmentsSection({ onToast }) {
             );
           })}
         </div>
+      )}
+        </>
       )}
     </div>
   );
