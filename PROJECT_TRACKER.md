@@ -198,7 +198,7 @@
 - **2026-12-30**: **Module 6 — Learning Management (Sidebar, Routing & Blank Page Structure)** added immediately below `ACADEMICS` (no functionality, forms, tables, dummy data, AI integration, or backend/DB changes yet):
   - Nested submenus added under **`LEARNING MANAGEMENT`**: **`Course Content`** (`Add Content`, `Manage Content`) and **`AI Content`** (`Generate Content`, `Generated Content History`), plus **`Reports`**.
   - Workspace routes (all receiving `activeSchool`, `activeBranch`, `activeYear`, `academicYears`, `user`, `permissions` props):
-    - `[ ]` Add Content (`/workspace/learning/content/add`) — `AddContentPage.jsx`
+    - `[x]` Add Content (`/workspace/learning/content/add`) — `AddContentPage.jsx` *(completed frontend-only with `learningContentStore.js` + IndexedDB file storage, 65%/35% two-panel responsive layout, dependent Class/Section/Subject/Teacher/Chapter/Topic/Lesson Plan dropdowns, 9 content types, drag-and-drop upload, YouTube embed preview, formatted text editor, live preview with Expand modal, Publish Immediately vs Schedule, live Student Directory recipient summary + modal, sticky action bar with confirmation & post-publish navigation; Manage Content, AI, Student Portal Study Materials & backend pending)*
     - `[ ]` Manage Content (`/workspace/learning/content/manage`) — `ManageContentPage.jsx`
     - `[ ]` Generate Content (`/workspace/learning/ai/generate`) — `GenerateContentPage.jsx`
     - `[ ]` Generated Content History (`/workspace/learning/ai/history`) — `GeneratedContentHistoryPage.jsx`
