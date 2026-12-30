@@ -442,6 +442,54 @@ if (typeof window !== "undefined") {
   });
 }
 
+// ---------- Authenticated Student Resolution ----------
+/**
+ * Strictly resolves the currently authenticated student from session/application/presenter.
+ * NEVER falls back to the first student, dummy data, or hardcoded student IDs.
+ * Returns null if the logged-in account has no linked student record.
+ */
+export function resolveAuthenticatedStudent({ studentSession = null, selectedApp = null, presenter = null } = {}) {
+  const enrolled = getEnrolledStudents().filter((s) => s.status === "Active");
+  if (!enrolled.length) return null;
+
+  const sessionStudentId = String(studentSession?.studentId || presenter?.studentId || "").trim();
+  const appId = String(studentSession?.applicationId || selectedApp?.id || "").trim();
+  const admNo = String(studentSession?.admissionNo || selectedApp?.admissionNo || "").trim();
+  const email = String(studentSession?.email || presenter?.email || "").trim().toLowerCase();
+  const name = String(
+    studentSession?.fullName ||
+      studentSession?.studentName ||
+      selectedApp?.applicantName ||
+      presenter?.name ||
+      ""
+  )
+    .trim()
+    .toLowerCase();
+
+  // Require at least one real identity token from the authenticated session
+  if (!sessionStudentId && !appId && !admNo && !email && !name) return null;
+
+  const matched =
+    enrolled.find(
+      (s) =>
+        (sessionStudentId && String(s.id) === sessionStudentId) ||
+        (appId && String(s.id) === appId) ||
+        (admNo && String(s.admissionNo || "") === admNo)
+    ) ||
+    enrolled.find(
+      (s) =>
+        (name && String(s.name || s.fullName || "").trim().toLowerCase() === name) ||
+        (email && String(s.email || "").trim().toLowerCase() === email)
+    ) ||
+    null;
+
+  if (!matched) return null;
+  return {
+    ...matched,
+    fullName: matched.fullName || matched.name || "",
+  };
+}
+
 // ---------- Student Access & Copy Sanitization ----------
 /**
  * Strips any internal/teacher-only fields before returning material to Student Portal.

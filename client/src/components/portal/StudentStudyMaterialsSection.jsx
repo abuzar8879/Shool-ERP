@@ -26,7 +26,6 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { Button, Input, Select } from "../ui/index.js";
-import { getEnrolledStudents } from "../../data/studentDirectoryStore.js";
 import { getActiveSubjectsForClass, getSubjectById } from "../../data/subjectManagementStore.js";
 import { getTeacherById } from "../../data/teacherStore.js";
 import {
@@ -39,6 +38,7 @@ import {
   isValidHttpUrl,
   parseYouTubeEmbedUrl,
   recordStudentContentActivity,
+  resolveAuthenticatedStudent,
   subscribeLearningContentStore,
 } from "../../data/learningContentStore.js";
 
@@ -88,31 +88,13 @@ export default function StudentStudyMaterialsSection({
   onToast,
 }) {
   const [tick, setTick] = useState(0);
-  const allActiveStudents = useMemo(
-    () => getEnrolledStudents().filter((s) => s.status === "Active"),
-    [tick]
+
+  // Strictly resolve the logged-in student from the authenticated session.
+  // Never falls back to a dummy student, hardcoded ID, or the first student in the list.
+  const activeStudent = useMemo(
+    () => resolveAuthenticatedStudent({ studentSession, selectedApp, presenter }),
+    [studentSession, selectedApp, presenter, tick]
   );
-
-  // Resolve logged-in student from session/selectedApp when available; never hardcode a fake ID.
-  const resolvedSessionStudent = useMemo(() => {
-    const adm = studentSession?.admissionNo || selectedApp?.admissionNo || "";
-    const appId = studentSession?.applicationId || selectedApp?.id || "";
-    const name = String(studentSession?.studentName || selectedApp?.studentName || presenter?.name || "").trim().toLowerCase();
-    return (
-      allActiveStudents.find(
-        (s) =>
-          (adm && s.admissionNo === adm) ||
-          (appId && s.sourceApplicationId === appId) ||
-          (name && s.fullName.toLowerCase() === name)
-      ) || null
-    );
-  }, [allActiveStudents, studentSession, selectedApp, presenter]);
-
-  const [pickedStudentId, setPickedStudentId] = useState("");
-  const activeStudent = useMemo(() => {
-    if (resolvedSessionStudent) return resolvedSessionStudent;
-    return allActiveStudents.find((s) => s.id === pickedStudentId) || null;
-  }, [resolvedSessionStudent, allActiveStudents, pickedStudentId]);
 
   // Filters & view state
   const [selectedSubjectId, setSelectedSubjectId] = useState("ALL");
@@ -727,7 +709,7 @@ export default function StudentStudyMaterialsSection({
         }
       `}</style>
 
-      {/* Header + Student Selector (shown only when no locked student session matches) */}
+      {/* Header */}
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-end", gap: 12 }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", color: "var(--heading)" }}>
@@ -736,41 +718,18 @@ export default function StudentStudyMaterialsSection({
           <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--muted)" }}>
             {activeStudent
               ? `${activeStudent.fullName} · ${activeStudent.className}-${activeStudent.section} · ${activeStudent.admissionNo}`
-              : "Select your student profile to view assigned published study materials."}
+              : "Student profile not linked."}
           </p>
         </div>
-
-        {!resolvedSessionStudent && (
-          <div style={{ minWidth: 260 }}>
-            <label style={{ display: "block", fontSize: 11.5, fontWeight: 600, color: "var(--muted)", marginBottom: 4 }}>
-              Student Profile (Demo Browser Session)
-            </label>
-            <Select
-              value={pickedStudentId}
-              onChange={(e) => {
-                setPickedStudentId(e.target.value);
-                resetFilters();
-                setOpenMaterialId("");
-              }}
-            >
-              <option value="">-- Select a student --</option>
-              {allActiveStudents.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.fullName} ({s.className}-{s.section} · {s.admissionNo})
-                </option>
-              ))}
-            </Select>
-          </div>
-        )}
       </div>
 
-      {/* Empty state if no student selected */}
+      {/* Empty state if logged-in account has no linked student record */}
       {!activeStudent ? (
         <div style={{ ...cardStyle, textAlign: "center", padding: 48 }}>
-          <BookOpen size={36} color="#2563EB" style={{ marginBottom: 10 }} />
-          <h3 style={{ margin: "0 0 6px", color: "#17365D" }}>Select a student to view study materials</h3>
+          <AlertTriangle size={34} color="#D97706" style={{ marginBottom: 10 }} />
+          <h3 style={{ margin: "0 0 6px", color: "#17365D" }}>Student profile not linked.</h3>
           <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
-            Only published materials assigned to that student&apos;s school, branch, academic year, class, section, and subjects will appear.
+            Your logged-in account is not linked to an active enrolled student record. Please contact your school administrator.
           </p>
         </div>
       ) : (

@@ -12,6 +12,7 @@ import {
   YAxis,
 } from "recharts";
 import {
+  AlertTriangle,
   ArrowRight,
   BookOpen,
   CheckCircle2,
@@ -27,13 +28,13 @@ import {
   Video,
 } from "lucide-react";
 import { Button, Input, Pagination, Select } from "../ui/index.js";
-import { getEnrolledStudents } from "../../data/studentDirectoryStore.js";
 import { getActiveSubjectsForClass, getSubjectById } from "../../data/subjectManagementStore.js";
 import {
   CONTENT_TYPES,
   getEligibleStudentContents,
   getStudentContentProgress,
   getStudentLearningProgressSummary,
+  resolveAuthenticatedStudent,
   subscribeLearningContentStore,
 } from "../../data/learningContentStore.js";
 
@@ -80,29 +81,12 @@ export default function StudentMyProgressSection({
   onViewStudyMaterials,
 }) {
   const [tick, setTick] = useState(0);
-  const allActiveStudents = useMemo(
-    () => getEnrolledStudents().filter((s) => s.status === "Active"),
-    [tick]
-  );
 
-  const resolvedSessionStudent = useMemo(() => {
-    const adm = studentSession?.admissionNo || selectedApp?.admissionNo || "";
-    const appId = studentSession?.applicationId || selectedApp?.id || "";
-    const name = String(studentSession?.studentName || selectedApp?.studentName || presenter?.name || "").trim().toLowerCase();
-    return (
-      allActiveStudents.find(
-        (s) =>
-          (adm && s.admissionNo === adm) ||
-          (appId && s.sourceApplicationId === appId) ||
-          (name && s.fullName.toLowerCase() === name)
-      ) || null
-    );
-  }, [allActiveStudents, studentSession, selectedApp, presenter]);
-
-  const [pickedStudentId, setPickedStudentId] = useState("");
+  // Strictly resolve the logged-in student from the authenticated session.
+  // Never falls back to a dummy student, hardcoded ID, or the first student in the list.
   const activeStudent = useMemo(
-    () => resolvedSessionStudent || allActiveStudents.find((s) => s.id === pickedStudentId) || null,
-    [resolvedSessionStudent, allActiveStudents, pickedStudentId]
+    () => resolveAuthenticatedStudent({ studentSession, selectedApp, presenter }),
+    [studentSession, selectedApp, presenter, tick]
   );
 
   // Filters
@@ -335,39 +319,21 @@ export default function StudentMyProgressSection({
           <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--muted)" }}>
             {activeStudent
               ? `${activeStudent.fullName} · ${activeStudent.className}-${activeStudent.section} · ${activeStudent.admissionNo}`
-              : "Select your student profile to view your learning progress."}
+              : "Student profile not linked."}
           </p>
         </div>
 
-        <div style={{ display: "flex", alignItems: "flex-end", gap: 10, flexWrap: "wrap" }}>
-          {!resolvedSessionStudent && (
-            <div style={{ minWidth: 240 }}>
-              <label style={labelStyle}>Student Profile (Demo Session)</label>
-              <Select
-                value={pickedStudentId}
-                onChange={(e) => { setPickedStudentId(e.target.value); resetFilters(); }}
-              >
-                <option value="">-- Select a student --</option>
-                {allActiveStudents.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.fullName} ({s.className}-{s.section} · {s.admissionNo})
-                  </option>
-                ))}
-              </Select>
-            </div>
-          )}
-          <Button variant="secondary" onClick={() => onViewStudyMaterials?.()}>
-            <BookOpen size={14} /> Open Study Materials
-          </Button>
-        </div>
+        <Button variant="secondary" onClick={() => onViewStudyMaterials?.()}>
+          <BookOpen size={14} /> Open Study Materials
+        </Button>
       </div>
 
       {!activeStudent ? (
         <div style={{ ...cardStyle, textAlign: "center", padding: 48 }}>
-          <BookOpen size={36} color="#2563EB" style={{ marginBottom: 10 }} />
-          <h3 style={{ margin: "0 0 6px", color: "#17365D" }}>Select a student to view progress</h3>
+          <AlertTriangle size={34} color="#D97706" style={{ marginBottom: 10 }} />
+          <h3 style={{ margin: "0 0 6px", color: "#17365D" }}>Student profile not linked.</h3>
           <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
-            Progress is calculated strictly from your eligible published study materials and activity records.
+            Your logged-in account is not linked to an active enrolled student record. Please contact your school administrator.
           </p>
         </div>
       ) : (
