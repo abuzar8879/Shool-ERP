@@ -1038,7 +1038,14 @@ export default function WorkspacePage({
               />
             </Suspense>
           ) : (
-            <Suspense fallback={<LoadingSkeleton rows={2} />}><SubjectManagementPage /></Suspense>
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <SubjectManagementPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+              />
+            </Suspense>
           )
         ) : section === "add-student" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}>
