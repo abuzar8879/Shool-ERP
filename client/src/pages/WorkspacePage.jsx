@@ -79,6 +79,13 @@ const ManageContentPage = lazy(() => import("./learning/ManageContentPage.jsx"))
 const GenerateContentPage = lazy(() => import("./learning/GenerateContentPage.jsx"));
 const GeneratedContentHistoryPage = lazy(() => import("./learning/GeneratedContentHistoryPage.jsx"));
 const LearningReportsPage = lazy(() => import("./learning/LearningReportsPage.jsx"));
+const SendNotificationPage = lazy(() => import("./communication/SendNotificationPage.jsx"));
+const CircularManagementPage = lazy(() => import("./communication/CircularManagementPage.jsx"));
+const NoticeBoardPage = lazy(() => import("./communication/NoticeBoardPage.jsx"));
+const AutomatedNotificationsPage = lazy(() => import("./communication/AutomatedNotificationsPage.jsx"));
+const MessageTemplatesPage = lazy(() => import("./communication/MessageTemplatesPage.jsx"));
+const CommunicationHistoryPage = lazy(() => import("./communication/CommunicationHistoryPage.jsx"));
+const CommunicationSettingsPage = lazy(() => import("./communication/CommunicationSettingsPage.jsx"));
 const DashboardPage = lazy(() => import("./DashboardPage.jsx"));
 const SchoolBranchesPage = lazy(() => import("./SchoolBranchesPage.jsx"));
 const AcademicYearsPage = lazy(() => import("./AcademicYearsPage.jsx"));
@@ -109,7 +116,7 @@ const PurchaseOrdersPage = lazy(() => import("./PurchaseOrdersPage.jsx"));
 const GoodsReceiptPage = lazy(() => import("./GoodsReceiptPage.jsx"));
 const InventoryOperationsPage = lazy(() => import("./InventoryOperationsPage.jsx"));
 
-const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "certificates", "academics", "learning", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "late-fee-setups", "fee-collection", "fee-receipts", "fee-reminders", "fee-collection-reports", "student-fees-report", "balance-fees-report", "fees-summary-report", "financial-mis-reports", "inventory-dashboard", "inventory-categories", "inventory-items", "inventory-units", "inventory-stores", "inventory-departments", "inventory-vendors", "inventory-requisitions", "inventory-purchase-orders", "inventory-grn", "inventory-stock", "inventory-consumables", "inventory-assets", "inventory-alerts", "inventory-reports"]);
+const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "certificates", "academics", "learning", "communication", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "late-fee-setups", "fee-collection", "fee-receipts", "fee-reminders", "fee-collection-reports", "student-fees-report", "balance-fees-report", "fees-summary-report", "financial-mis-reports", "inventory-dashboard", "inventory-categories", "inventory-items", "inventory-units", "inventory-stores", "inventory-departments", "inventory-vendors", "inventory-requisitions", "inventory-purchase-orders", "inventory-grn", "inventory-stock", "inventory-consumables", "inventory-assets", "inventory-alerts", "inventory-reports"]);
 
 const INVENTORY_PLACEHOLDERS = {};
 
@@ -320,6 +327,7 @@ export default function WorkspacePage({
   const academicSubId = section === "academics" ? (routeSubId || "") : "";
   const learningSubpage = section === "learning" ? (routeItemId || "") : "";
   const learningSubId = section === "learning" ? (routeSubId || "") : "";
+  const communicationSubpage = section === "communication" ? (routeItemId || "") : "";
   const activeNavSection =
     section === "verify" || section === "edit-student"
       ? "applications"
@@ -369,6 +377,10 @@ export default function WorkspacePage({
         : learningSubpage === "ai" && ["generate", "history"].includes(learningSubId)
         ? `learning/ai/${learningSubId}`
         : "learning/reports"
+      : section === "communication"
+      ? ["send", "circulars", "notice-board", "automation", "templates", "history", "settings"].includes(communicationSubpage)
+        ? `communication/${communicationSubpage}`
+        : "communication/send"
       : section;
   const setSection = (nextSection) => {
     if (
@@ -378,7 +390,8 @@ export default function WorkspacePage({
       String(nextSection || "").startsWith("attendance/") ||
       String(nextSection || "").startsWith("certificates/") ||
       String(nextSection || "").startsWith("academics/") ||
-      String(nextSection || "").startsWith("learning/")
+      String(nextSection || "").startsWith("learning/") ||
+      String(nextSection || "").startsWith("communication/")
     ) {
       navigate(`/workspace/${nextSection}`);
       return;
@@ -1116,6 +1129,36 @@ export default function WorkspacePage({
                 user={presenter}
                 permissions={presenter?.permissions || null}
               />
+            </Suspense>
+          )
+        ) : section === "communication" ? (
+          communicationSubpage === "circulars" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <CircularManagementPage activeSchool={headerSchool} activeBranch={activeBranch} activeYear={viewedYear} academicYears={visibleHeaderYears} user={presenter} permissions={presenter?.permissions || null} />
+            </Suspense>
+          ) : communicationSubpage === "notice-board" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <NoticeBoardPage activeSchool={headerSchool} activeBranch={activeBranch} activeYear={viewedYear} academicYears={visibleHeaderYears} user={presenter} permissions={presenter?.permissions || null} />
+            </Suspense>
+          ) : communicationSubpage === "automation" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <AutomatedNotificationsPage activeSchool={headerSchool} activeBranch={activeBranch} activeYear={viewedYear} academicYears={visibleHeaderYears} user={presenter} permissions={presenter?.permissions || null} />
+            </Suspense>
+          ) : communicationSubpage === "templates" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <MessageTemplatesPage activeSchool={headerSchool} activeBranch={activeBranch} activeYear={viewedYear} academicYears={visibleHeaderYears} user={presenter} permissions={presenter?.permissions || null} />
+            </Suspense>
+          ) : communicationSubpage === "history" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <CommunicationHistoryPage activeSchool={headerSchool} activeBranch={activeBranch} activeYear={viewedYear} academicYears={visibleHeaderYears} user={presenter} permissions={presenter?.permissions || null} />
+            </Suspense>
+          ) : communicationSubpage === "settings" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <CommunicationSettingsPage activeSchool={headerSchool} activeBranch={activeBranch} activeYear={viewedYear} academicYears={visibleHeaderYears} user={presenter} permissions={presenter?.permissions || null} />
+            </Suspense>
+          ) : (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <SendNotificationPage activeSchool={headerSchool} activeBranch={activeBranch} activeYear={viewedYear} academicYears={visibleHeaderYears} user={presenter} permissions={presenter?.permissions || null} />
             </Suspense>
           )
         ) : section === "add-student" ? (

@@ -485,6 +485,56 @@ export const WORKSPACE_NAV_GROUPS = [
     ],
   },
   {
+    id: "communication",
+    label: "COMMUNICATION",
+    collapsible: true,
+    icon: "MessageSquare",
+    items: [
+      {
+        id: "communication/send",
+        label: "Send Notification",
+        icon: "BellRing",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "communication/circulars",
+        label: "Circular Management",
+        icon: "FileOutput",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "communication/notice-board",
+        label: "Notice Board",
+        icon: "ClipboardList",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "communication/automation",
+        label: "Automated Notifications",
+        icon: "Repeat",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "communication/templates",
+        label: "Message Templates",
+        icon: "LayoutTemplate",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "communication/history",
+        label: "Communication History",
+        icon: "History",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
+        id: "communication/settings",
+        label: "Communication Settings",
+        icon: "Settings",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+    ],
+  },
+  {
     id: "fee-management",
     label: "FEE MANAGEMENT",
     collapsible: true,

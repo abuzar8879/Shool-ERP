@@ -146,9 +146,9 @@ export function Sidebar({
   const [openGroups, setOpenGroups] = useState(() => {
     try {
       const saved = localStorage.getItem(OPEN_GROUPS_STORAGE_KEY);
-      return saved ? { enquiries: true, assessments: true, students: true, attendance: true, certificates: true, learning: true, "fee-management": true, "inventory-management": true, ...JSON.parse(saved) } : { enquiries: true, assessments: true, admissions: true, students: true, attendance: true, certificates: true, academics: true, learning: true, "fee-management": true, "inventory-management": true, administration: true };
+      return saved ? { enquiries: true, assessments: true, students: true, attendance: true, certificates: true, learning: true, communication: true, "fee-management": true, "inventory-management": true, ...JSON.parse(saved) } : { enquiries: true, assessments: true, admissions: true, students: true, attendance: true, certificates: true, academics: true, learning: true, communication: true, "fee-management": true, "inventory-management": true, administration: true };
     } catch {
-      return { enquiries: true, assessments: true, admissions: true, students: true, attendance: true, certificates: true, academics: true, learning: true, "fee-management": true, "inventory-management": true, administration: true };
+      return { enquiries: true, assessments: true, admissions: true, students: true, attendance: true, certificates: true, academics: true, learning: true, communication: true, "fee-management": true, "inventory-management": true, administration: true };
     }
   });
 

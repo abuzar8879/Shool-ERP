@@ -30,6 +30,10 @@ import ParentAssignmentsSection from "../components/portal/ParentAssignmentsSect
 import ParentQuizzesSection from "../components/portal/ParentQuizzesSection.jsx";
 import StudentStudyMaterialsSection from "../components/portal/StudentStudyMaterialsSection.jsx";
 import StudentMyProgressSection from "../components/portal/StudentMyProgressSection.jsx";
+import ParentNotificationsSection from "../components/portal/communication/ParentNotificationsSection.jsx";
+import ParentCircularsSection from "../components/portal/communication/ParentCircularsSection.jsx";
+import ParentNoticeBoardSection from "../components/portal/communication/ParentNoticeBoardSection.jsx";
+import ParentCommunicationHistorySection from "../components/portal/communication/ParentCommunicationHistorySection.jsx";
 import {
   Button,
   FormField,
@@ -177,7 +181,7 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
   const [applications, setApplications] = useState(loadApps);
   const [syncing, setSyncing] = useState(() => isStudentMode && loadApps().length === 0);
   const [activeTab, setActiveTab] = useState("applications");
-  const [openPortalGroups, setOpenPortalGroups] = useState({ "my-learning": true });
+  const [openPortalGroups, setOpenPortalGroups] = useState({ "my-learning": true, communication: true });
   const [pendingOpenMaterialId, setPendingOpenMaterialId] = useState("");
   const [selectedAppId, setSelectedAppId] = useState(() => applications[0]?.id || "");
   const [receiptModal, setReceiptModal] = useState(null);
@@ -497,6 +501,17 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
       items: [
         { id: "study-materials", label: "Study Materials", Icon: FileText },
         { id: "my-progress", label: "My Progress", Icon: CheckCircle2 },
+      ],
+    },
+    {
+      id: "communication",
+      label: "COMMUNICATION",
+      collapsible: true,
+      items: [
+        { id: "comm-notifications", label: "Notifications", Icon: CheckCircle2 },
+        { id: "comm-circulars", label: "Circulars", Icon: FileText },
+        { id: "comm-notice-board", label: "Notice Board", Icon: BookOpen },
+        { id: "comm-history", label: "Communication History", Icon: Receipt },
       ],
     },
   ];
@@ -1633,6 +1648,11 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
               }}
             />
           )}
+
+          {activeTab === "comm-notifications" && <ParentNotificationsSection />}
+          {activeTab === "comm-circulars" && <ParentCircularsSection />}
+          {activeTab === "comm-notice-board" && <ParentNoticeBoardSection />}
+          {activeTab === "comm-history" && <ParentCommunicationHistorySection />}
         </main>
       </div>
 
