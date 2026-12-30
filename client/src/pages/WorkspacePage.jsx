@@ -51,6 +51,34 @@ const AbsenteeNotificationsPage = lazy(() => import("./attendance/AbsenteeNotifi
 const LeaveManagementPage = lazy(() => import("./attendance/LeaveManagementPage.jsx"));
 const AttendanceReportsPage = lazy(() => import("./attendance/AttendanceReportsPage.jsx"));
 const AttendanceAnalysisPage = lazy(() => import("./attendance/AttendanceAnalysisPage.jsx"));
+const BonafideCertificatePage = lazy(() => import("./certificates/BonafideCertificatePage.jsx"));
+const LeavingCertificatePage = lazy(() => import("./certificates/LeavingCertificatePage.jsx"));
+const TransferCertificatePage = lazy(() => import("./certificates/TransferCertificatePage.jsx"));
+const CharacterCertificatePage = lazy(() => import("./certificates/CharacterCertificatePage.jsx"));
+const CertificateTemplatesPage = lazy(() => import("./certificates/CertificateTemplatesPage.jsx"));
+const CertificateDesignEditorPage = lazy(() => import("./certificates/CertificateDesignEditorPage.jsx"));
+const DocumentRepositoryPage = lazy(() => import("./certificates/DocumentRepositoryPage.jsx"));
+const CertificateHistoryPage = lazy(() => import("./certificates/CertificateHistoryPage.jsx"));
+const SubjectManagementPage = lazy(() => import("./academics/SubjectManagementPage.jsx"));
+const SubjectTeacherAllocationPage = lazy(() => import("./academics/SubjectTeacherAllocationPage.jsx"));
+const CreateTimetablePage = lazy(() => import("./academics/CreateTimetablePage.jsx"));
+const ClassTimetablePage = lazy(() => import("./academics/ClassTimetablePage.jsx"));
+const TeacherTimetablePage = lazy(() => import("./academics/TeacherTimetablePage.jsx"));
+const SubstitutionManagementPage = lazy(() => import("./academics/SubstitutionManagementPage.jsx"));
+const AcademicPlanningPage = lazy(() => import("./academics/AcademicPlanningPage.jsx"));
+const SyllabusPlanningPage = lazy(() => import("./academics/SyllabusPlanningPage.jsx"));
+const LessonPlanningPage = lazy(() => import("./academics/LessonPlanningPage.jsx"));
+const TeacherWorkDiaryPage = lazy(() => import("./academics/TeacherWorkDiaryPage.jsx"));
+const AssignmentsPage = lazy(() => import("./academics/AssignmentsPage.jsx"));
+const QuizzesPage = lazy(() => import("./academics/QuizzesPage.jsx"));
+const SubmissionsEvaluationPage = lazy(() => import("./academics/SubmissionsEvaluationPage.jsx"));
+const AcademicCalendarPage = lazy(() => import("./academics/AcademicCalendarPage.jsx"));
+const AcademicReportsPage = lazy(() => import("./academics/AcademicReportsPage.jsx"));
+const AddContentPage = lazy(() => import("./learning/AddContentPage.jsx"));
+const ManageContentPage = lazy(() => import("./learning/ManageContentPage.jsx"));
+const GenerateContentPage = lazy(() => import("./learning/GenerateContentPage.jsx"));
+const GeneratedContentHistoryPage = lazy(() => import("./learning/GeneratedContentHistoryPage.jsx"));
+const LearningReportsPage = lazy(() => import("./learning/LearningReportsPage.jsx"));
 const DashboardPage = lazy(() => import("./DashboardPage.jsx"));
 const SchoolBranchesPage = lazy(() => import("./SchoolBranchesPage.jsx"));
 const AcademicYearsPage = lazy(() => import("./AcademicYearsPage.jsx"));
@@ -82,7 +110,7 @@ const GoodsReceiptPage = lazy(() => import("./GoodsReceiptPage.jsx"));
 const InventoryOperationsPage = lazy(() => import("./InventoryOperationsPage.jsx"));
 const HelpdeskPage = lazy(() => import("./HelpdeskPage.jsx"));
 
-const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "late-fee-setups", "fee-collection", "fee-receipts", "fee-reminders", "fee-collection-reports", "student-fees-report", "balance-fees-report", "fees-summary-report", "financial-mis-reports", "inventory-dashboard", "inventory-categories", "inventory-items", "inventory-units", "inventory-stores", "inventory-departments", "inventory-vendors", "inventory-requisitions", "inventory-purchase-orders", "inventory-grn", "inventory-stock", "inventory-consumables", "inventory-assets", "inventory-alerts", "inventory-reports", "helpdesk-dashboard", "helpdesk-tickets", "helpdesk-create", "helpdesk-ticket", "helpdesk-ticket-assignment", "helpdesk-department-allocation", "helpdesk-priority-escalation", "helpdesk-response-management", "helpdesk-resolution-tracking", "helpdesk-query-reports"]);
+const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "certificates", "academics", "learning", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "late-fee-setups", "fee-collection", "fee-receipts", "fee-reminders", "fee-collection-reports", "student-fees-report", "balance-fees-report", "fees-summary-report", "financial-mis-reports", "inventory-dashboard", "inventory-categories", "inventory-items", "inventory-units", "inventory-stores", "inventory-departments", "inventory-vendors", "inventory-requisitions", "inventory-purchase-orders", "inventory-grn", "inventory-stock", "inventory-consumables", "inventory-assets", "inventory-alerts", "inventory-reports", "helpdesk-dashboard", "helpdesk-tickets", "helpdesk-create", "helpdesk-ticket", "helpdesk-ticket-assignment", "helpdesk-department-allocation", "helpdesk-priority-escalation", "helpdesk-response-management", "helpdesk-resolution-tracking", "helpdesk-query-reports"]);
 
 const INVENTORY_PLACEHOLDERS = {};
 
@@ -288,6 +316,11 @@ export default function WorkspacePage({
   const assessmentSubpage = section === "assessments" ? (routeItemId || "") : "";
   const studentSubpage = section === "students" ? (routeItemId || "") : "";
   const attendanceSubpage = section === "attendance" ? (routeItemId || "") : "";
+  const certificateSubpage = section === "certificates" ? (routeItemId || "") : "";
+  const academicSubpage = section === "academics" ? (routeItemId || "") : "";
+  const academicSubId = section === "academics" ? (routeSubId || "") : "";
+  const learningSubpage = section === "learning" ? (routeItemId || "") : "";
+  const learningSubId = section === "learning" ? (routeSubId || "") : "";
   const activeNavSection =
     section === "verify" || section === "edit-student"
       ? "applications"
@@ -317,13 +350,36 @@ export default function WorkspacePage({
             ? attendanceSubpage
             : "daily"
         }`
+      : section === "certificates"
+      ? `certificates/${
+          ["bonafide", "leaving", "transfer", "character", "templates", "design-editor", "documents", "history"].includes(certificateSubpage)
+            ? certificateSubpage
+            : "bonafide"
+        }`
+      : section === "academics"
+      ? academicSubpage === "timetable" && ["create", "class", "teacher", "substitution"].includes(academicSubId)
+        ? `academics/timetable/${academicSubId}`
+        : `academics/${
+            ["subjects", "teacher-allocation", "planning", "syllabus", "lesson-planning", "work-diary", "assignments", "quizzes", "submissions", "calendar", "reports"].includes(academicSubpage)
+              ? academicSubpage
+              : "subjects"
+          }`
+      : section === "learning"
+      ? learningSubpage === "content" && ["add", "manage"].includes(learningSubId)
+        ? `learning/content/${learningSubId}`
+        : learningSubpage === "ai" && ["generate", "history"].includes(learningSubId)
+        ? `learning/ai/${learningSubId}`
+        : "learning/reports"
       : section;
   const setSection = (nextSection) => {
     if (
       String(nextSection || "").startsWith("enquiries/") ||
       String(nextSection || "").startsWith("assessments/") ||
       String(nextSection || "").startsWith("students/") ||
-      String(nextSection || "").startsWith("attendance/")
+      String(nextSection || "").startsWith("attendance/") ||
+      String(nextSection || "").startsWith("certificates/") ||
+      String(nextSection || "").startsWith("academics/") ||
+      String(nextSection || "").startsWith("learning/")
     ) {
       navigate(`/workspace/${nextSection}`);
       return;
@@ -595,46 +651,18 @@ export default function WorkspacePage({
       onLogout={logout}
     >
       <div key={section}>
-        {!([...["applications", "assessments", "merit-list", "students", "attendance", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "dashboard", "schools", "academic-years", "enquiries", "settings", "fee-heads", "fee-structures", "late-fee-setups", "fee-collection", "fee-receipts", "fee-reminders", "fee-collection-reports", "student-fees-report", "balance-fees-report", "fees-summary-report", "financial-mis-reports"], ...Object.keys(INVENTORY_PLACEHOLDERS), "inventory-categories", "inventory-items", "inventory-units", "inventory-stores"].includes(section) || section.startsWith("inventory-") || section.startsWith("helpdesk-")) && (
+        {["classes", "parent-access"].includes(section) && (
           <div className="page-heading" style={{ marginBottom: 22 }}>
             <div>
               <h1>
-                {section === "settings"
-                  ? "Admission settings"
-                  : section === "classes"
-                  ? "Classes & sections"
-                  : section === "academic-years"
-                  ? "Academic years"
-                  : section === "schools"
-                  ? "School profile"
-                  : section === "dashboard"
-                  ? "Admission dashboard"
-                  : section === "enquiries"
-                  ? "Enquiries & follow-ups"
-                  : "Parent accounts"}
+                {section === "classes" ? "Classes & sections" : "Parent accounts"}
               </h1>
               <p>
-                {section === "settings"
-                  ? "Configure the school-specific application form, assessment steps and admission fee."
-                  : section === "classes"
+                {section === "classes"
                   ? "Configure classes, sections, and seat capacities in one place."
-                  : section === "academic-years"
-                  ? "Manage academic years for your school."
-                  : section === "schools"
-                  ? "Manage your school profile and configuration."
-                  : section === "dashboard"
-                  ? "Live queue counts, seat capacity and monthly activity for the selected school."
-                  : section === "enquiries"
-                  ? "Capture desk enquiries, schedule follow-ups and convert interested leads."
                   : "Provision or link parent portal logins and reset passwords."}
               </p>
             </div>
-            {["schools", "settings"].includes(section) && (
-              <div className="heading-chip">
-                <span className="chip-sparkle"><Sparkles size={15} /></span>
-                <span><strong>Setup progress</strong><small>{schools.length} schools Â· {schools.reduce((n, s) => n + s.years.length, 0)} academic years</small></span>
-              </div>
-            )}
           </div>
         )}
 
@@ -809,6 +837,285 @@ export default function WorkspacePage({
                 activeSchool={headerSchool}
                 activeBranch={activeBranch}
                 activeYear={viewedYear}
+              />
+            </Suspense>
+          )
+        ) : section === "certificates" ? (
+          !certificateSubpage ? (
+            <Navigate to="/workspace/certificates/bonafide" replace />
+          ) : certificateSubpage === "leaving" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <LeavingCertificatePage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                user={presenter}
+              />
+            </Suspense>
+          ) : certificateSubpage === "transfer" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <TransferCertificatePage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                user={presenter}
+              />
+            </Suspense>
+          ) : certificateSubpage === "character" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <CharacterCertificatePage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                user={presenter}
+              />
+            </Suspense>
+          ) : certificateSubpage === "templates" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <CertificateTemplatesPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                user={presenter}
+              />
+            </Suspense>
+          ) : certificateSubpage === "design-editor" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <CertificateDesignEditorPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+              />
+            </Suspense>
+          ) : certificateSubpage === "documents" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <DocumentRepositoryPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+              />
+            </Suspense>
+          ) : certificateSubpage === "history" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <CertificateHistoryPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+              />
+            </Suspense>
+          ) : (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <BonafideCertificatePage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+              />
+            </Suspense>
+          )
+        ) : section === "academics" ? (
+          academicSubpage === "teacher-allocation" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <SubjectTeacherAllocationPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+              />
+            </Suspense>
+          ) : academicSubpage === "timetable" ? (
+            academicSubId === "class" ? (
+              <Suspense fallback={<LoadingSkeleton rows={2} />}>
+                <ClassTimetablePage
+                  activeSchool={headerSchool}
+                  activeBranch={activeBranch}
+                  activeYear={viewedYear}
+                  academicYears={visibleHeaderYears}
+                />
+              </Suspense>
+            ) : academicSubId === "teacher" ? (
+              <Suspense fallback={<LoadingSkeleton rows={2} />}>
+                <TeacherTimetablePage
+                  activeSchool={headerSchool}
+                  activeBranch={activeBranch}
+                  activeYear={viewedYear}
+                  academicYears={visibleHeaderYears}
+                />
+              </Suspense>
+            ) : academicSubId === "substitution" ? (
+              <Suspense fallback={<LoadingSkeleton rows={2} />}>
+                <SubstitutionManagementPage
+                  activeSchool={headerSchool}
+                  activeBranch={activeBranch}
+                  activeYear={viewedYear}
+                  user={presenter}
+                />
+              </Suspense>
+            ) : (
+              <Suspense fallback={<LoadingSkeleton rows={2} />}>
+                <CreateTimetablePage
+                  activeSchool={headerSchool}
+                  activeBranch={activeBranch}
+                  activeYear={viewedYear}
+                  user={presenter}
+                />
+              </Suspense>
+            )
+          ) : academicSubpage === "planning" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <AcademicPlanningPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+              />
+            </Suspense>
+          ) : academicSubpage === "syllabus" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <SyllabusPlanningPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+              />
+            </Suspense>
+          ) : academicSubpage === "lesson-planning" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <LessonPlanningPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+              />
+            </Suspense>
+          ) : academicSubpage === "work-diary" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <TeacherWorkDiaryPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+              />
+            </Suspense>
+          ) : academicSubpage === "assignments" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <AssignmentsPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+              />
+            </Suspense>
+          ) : academicSubpage === "quizzes" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <QuizzesPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+              />
+            </Suspense>
+          ) : academicSubpage === "submissions" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <SubmissionsEvaluationPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+              />
+            </Suspense>
+          ) : academicSubpage === "calendar" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <AcademicCalendarPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+              />
+            </Suspense>
+          ) : academicSubpage === "reports" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <AcademicReportsPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+              />
+            </Suspense>
+          ) : (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <SubjectManagementPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+              />
+            </Suspense>
+          )
+        ) : section === "learning" ? (
+          learningSubpage === "content" && learningSubId === "add" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <AddContentPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+                permissions={presenter?.permissions || null}
+              />
+            </Suspense>
+          ) : learningSubpage === "content" && learningSubId === "manage" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <ManageContentPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+                permissions={presenter?.permissions || null}
+              />
+            </Suspense>
+          ) : learningSubpage === "ai" && learningSubId === "generate" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <GenerateContentPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+                permissions={presenter?.permissions || null}
+              />
+            </Suspense>
+          ) : learningSubpage === "ai" && learningSubId === "history" ? (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <GeneratedContentHistoryPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+                permissions={presenter?.permissions || null}
+              />
+            </Suspense>
+          ) : (
+            <Suspense fallback={<LoadingSkeleton rows={2} />}>
+              <LearningReportsPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                academicYears={visibleHeaderYears}
+                user={presenter}
+                permissions={presenter?.permissions || null}
               />
             </Suspense>
           )

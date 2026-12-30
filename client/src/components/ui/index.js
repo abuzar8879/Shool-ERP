@@ -1,6 +1,7 @@
 export { Button } from "./Button.jsx";
 export { Input, Textarea, FieldError, FormField } from "./Input.jsx";
-export { Select, SearchableSelect } from "./Select.jsx";
+export { Select } from "./Select.jsx";
+export { SearchableSelect } from "./SearchableSelect.jsx";
 export { DatePicker } from "./DatePicker.jsx";
 export { Checkbox, RadioGroup } from "./SelectionControls.jsx";
 export { StatusBadge } from "./StatusBadge.jsx";

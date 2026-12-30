@@ -283,9 +283,31 @@ function renderApplicationFormHtml({ appRow, schoolObj, yearObj, photoDoc, paren
         const missing = requiredDocumentTypesFromRules(application.rulesSnapshot).filter((type) => !documents.some((doc) => doc.typeSnapshot === type && doc.reviewStatus === "APPROVED"));
         if (missing.length) throw Object.assign(new Error("Required documents must be approved before confirmation."), { status: 400, details: missing.map((type) => ({ path: "documents", message: `${type} is missing or not approved.` })) });
         const payments = await tx.demoPayment.findMany({ where: { applicationId: application.id } });
-        const paid = payments.filter((payment) => payment.status === "POSTED" && payment.purpose === "ADMISSION_FEE").reduce((sum, payment) => sum + Number(payment.amount), 0);
+        const legacyPaid = payments
+          .filter((payment) => payment.status === "POSTED" && payment.purpose === "ADMISSION_FEE")
+          .reduce((sum, payment) => sum + Number(payment.amount), 0);
+        const feeAssignments = tx.studentFeeAssignment?.findMany
+          ? await tx.studentFeeAssignment.findMany({
+              where: { applicationId: application.id },
+              include: { feeReceipts: { where: { status: "SUCCESS" } } },
+            })
+          : [];
+        const receiptPaid = feeAssignments.reduce(
+          (sum, assignment) =>
+            sum +
+            (assignment.feeReceipts || []).reduce(
+              (rSum, receipt) => rSum + Math.max(0, Number(receipt.amount || 0) - Number(receipt.lateFeeAmount || 0)),
+              0
+            ),
+          0
+        );
+        const totalAssignedFee = feeAssignments.reduce((sum, assignment) => sum + Number(assignment.totalAmount || 0), 0);
+        const paid = legacyPaid + receiptPaid;
         const fee = Number(application.rulesSnapshot?.admissionFee || 0);
-        if (paid < fee) throw Object.assign(new Error(`The admission fee is not complete. Remaining amount: ${(fee - paid).toFixed(2)}.`), { status: 400 });
+        const assignmentPaidInFull = totalAssignedFee > 0 && paid >= totalAssignedFee;
+        if (paid < fee && !assignmentPaidInFull) {
+          throw Object.assign(new Error(`The admission fee is not complete. Remaining amount: ${(fee - paid).toFixed(2)}.`), { status: 400 });
+        }
         const student = application.student || await tx.student.create({ data: { schoolId: application.schoolId, applicationId: application.id, admissionNo: ref("ADM"), name: application.applicantName } });
         if (!application.student) {
           for (const guardian of await tx.applicationGuardian.findMany({ where: { applicationId: application.id } })) await tx.studentGuardian.create({ data: { studentId: student.id, guardianId: guardian.guardianId, relationship: guardian.relationship, isPrimary: guardian.isPrimary, contactAllowed: guardian.contactAllowed } });

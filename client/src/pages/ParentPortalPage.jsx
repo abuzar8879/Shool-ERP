@@ -2,10 +2,13 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
+  BookOpen,
   Building2,
   Calendar,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Edit3,
   Eye,
   FileCheck2,
@@ -23,6 +26,10 @@ import {
   X,
 } from "lucide-react";
 import { BrandLogo } from "../components/BrandLogo.jsx";
+import ParentAssignmentsSection from "../components/portal/ParentAssignmentsSection.jsx";
+import ParentQuizzesSection from "../components/portal/ParentQuizzesSection.jsx";
+import StudentStudyMaterialsSection from "../components/portal/StudentStudyMaterialsSection.jsx";
+import StudentMyProgressSection from "../components/portal/StudentMyProgressSection.jsx";
 import {
   Button,
   FormField,
@@ -170,6 +177,8 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
   const [applications, setApplications] = useState(loadApps);
   const [syncing, setSyncing] = useState(() => isStudentMode && loadApps().length === 0);
   const [activeTab, setActiveTab] = useState("applications");
+  const [openPortalGroups, setOpenPortalGroups] = useState({ "my-learning": true });
+  const [pendingOpenMaterialId, setPendingOpenMaterialId] = useState("");
   const [selectedAppId, setSelectedAppId] = useState(() => applications[0]?.id || "");
   const [receiptModal, setReceiptModal] = useState(null);
   const [docPreviewModal, setDocPreviewModal] = useState(null);
@@ -477,6 +486,17 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
         { id: "form", label: "Application Form", Icon: FileText },
         { id: "receipts", label: "Fee Receipts", Icon: Receipt },
         { id: "leave", label: "Leave Management", Icon: Calendar },
+        { id: "assignments", label: "Assignments", Icon: BookOpen },
+        { id: "quizzes", label: "Quizzes", Icon: CheckCircle2 },
+      ],
+    },
+    {
+      id: "my-learning",
+      label: "MY LEARNING",
+      collapsible: true,
+      items: [
+        { id: "study-materials", label: "Study Materials", Icon: FileText },
+        { id: "my-progress", label: "My Progress", Icon: CheckCircle2 },
       ],
     },
   ];
@@ -546,19 +566,45 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
               }}
             >
               {!isCollapsed && (
-                <div
-                  style={{
-                    padding: "6px 10px 5px",
-                    fontSize: 11,
-                    fontWeight: 700,
-                    letterSpacing: "0.06em",
-                    textTransform: "uppercase",
-                    color: "var(--sidebar-muted)",
-                  }}
-                >
-                  {group.label}
-                </div>
+                group.collapsible ? (
+                  <button
+                    type="button"
+                    onClick={() => setOpenPortalGroups((prev) => ({ ...prev, [group.id]: !(prev[group.id] ?? true) }))}
+                    style={{
+                      width: "100%",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      padding: "6px 10px 5px",
+                      fontSize: 11,
+                      fontWeight: 700,
+                      letterSpacing: "0.06em",
+                      textTransform: "uppercase",
+                      color: "var(--sidebar-muted)",
+                      background: "transparent",
+                      border: 0,
+                      cursor: "pointer",
+                    }}
+                  >
+                    <span>{group.label}</span>
+                    {(openPortalGroups[group.id] ?? true) ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                  </button>
+                ) : (
+                  <div
+                    style={{
+                      padding: "6px 10px 5px",
+                      fontSize: 11,
+                      fontWeight: 700,
+                      letterSpacing: "0.06em",
+                      textTransform: "uppercase",
+                      color: "var(--sidebar-muted)",
+                    }}
+                  >
+                    {group.label}
+                  </div>
+                )
               )}
+              {(isCollapsed || !group.collapsible || (openPortalGroups[group.id] ?? true)) && (
               <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                 {group.items.map(({ id, label, Icon }) => {
                   const isActive = activeTab === id;
@@ -608,6 +654,7 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
                   );
                 })}
               </div>
+              )}
             </div>
           ))}
 
@@ -1539,6 +1586,51 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
               parentId={DEMO_PARENT_ACCOUNT.id}
               parentName={parentName}
               onToast={showToast}
+            />
+          )}
+
+          {activeTab === "assignments" && (
+            <ParentAssignmentsSection
+              studentSession={demoStudentSession}
+              selectedApp={selectedApp}
+              presenter={presenter}
+              onToast={showToast}
+            />
+          )}
+
+          {activeTab === "quizzes" && (
+            <ParentQuizzesSection
+              studentSession={demoStudentSession}
+              selectedApp={selectedApp}
+              presenter={presenter}
+              onToast={showToast}
+            />
+          )}
+
+          {activeTab === "study-materials" && (
+            <StudentStudyMaterialsSection
+              studentSession={demoStudentSession}
+              selectedApp={selectedApp}
+              presenter={presenter}
+              initialOpenMaterialId={pendingOpenMaterialId}
+              onConsumeInitialMaterial={() => setPendingOpenMaterialId("")}
+              onToast={showToast}
+            />
+          )}
+
+          {activeTab === "my-progress" && (
+            <StudentMyProgressSection
+              studentSession={demoStudentSession}
+              selectedApp={selectedApp}
+              presenter={presenter}
+              onOpenMaterial={(materialId) => {
+                setPendingOpenMaterialId(materialId);
+                setActiveTab("study-materials");
+              }}
+              onViewStudyMaterials={() => {
+                setPendingOpenMaterialId("");
+                setActiveTab("study-materials");
+              }}
             />
           )}
         </main>

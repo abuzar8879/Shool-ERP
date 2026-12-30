@@ -25,6 +25,7 @@ import {
   subscribeStudentStore,
 } from "../../data/studentDirectoryStore.js";
 import { getClassCapacityData } from "../../data/classCapacityStore.js";
+import { getHolidayDetails, subscribeCalendarStore } from "../../data/academicCalendarStore.js";
 import {
   ATTENDANCE_STATUS,
   getApprovedLeaveStudentIds,
@@ -86,9 +87,11 @@ const STATUS_BUTTONS = [
 export default function DailyAttendancePage({ activeSchool, activeBranch, activeYear }) {
   const [studentTick, setStudentTick] = useState(0);
   const [attendanceTick, setAttendanceTick] = useState(0);
+  const [calendarTick, setCalendarTick] = useState(0);
 
   useEffect(() => subscribeStudentStore(() => setStudentTick((t) => t + 1)), []);
   useEffect(() => subscribeAttendanceStore(() => setAttendanceTick((t) => t + 1)), []);
+  useEffect(() => subscribeCalendarStore(() => setCalendarTick((t) => t + 1)), []);
 
   const schoolId = activeSchool?.id || "default-school";
   const branchId = activeBranch?.id || "main-campus";
@@ -146,6 +149,17 @@ export default function DailyAttendancePage({ activeSchool, activeBranch, active
     const found = classList.find((c) => c.name === classInput);
     return found ? found.sections : [];
   }, [classList, classInput]);
+
+  const calendarStatus = useMemo(
+    () =>
+      getHolidayDetails(
+        dateInput || getTodayIso(),
+        { schoolId, branchId, academicYearId },
+        classInput,
+        sectionInput
+      ),
+    [dateInput, schoolId, branchId, academicYearId, classInput, sectionInput, calendarTick]
+  );
 
   useEffect(() => {
     if (sectionInput && !availableSections.includes(sectionInput)) {
@@ -462,6 +476,7 @@ export default function DailyAttendancePage({ activeSchool, activeBranch, active
             <Button
               type="submit"
               variant="primary"
+              disabled={calendarStatus.isHoliday}
               icon={<CalendarCheck size={15} />}
               style={{ width: "100%" }}
             >
@@ -469,6 +484,21 @@ export default function DailyAttendancePage({ activeSchool, activeBranch, active
             </Button>
           </div>
         </form>
+        {calendarStatus.isHoliday && (
+          <div style={{ marginTop: 10, padding: "9px 12px", borderRadius: 8, background: "#fef2f2", border: "1px solid #fecaca", color: "#991b1b", fontSize: 13, fontWeight: 600 }}>
+            Holiday — {calendarStatus.label}. Normal attendance marking is disabled for this date.
+          </div>
+        )}
+        {!calendarStatus.isHoliday && calendarStatus.isSpecialWorkingDay && (
+          <div style={{ marginTop: 10, padding: "9px 12px", borderRadius: 8, background: "#f0fdfa", border: "1px solid #99f6e4", color: "#0f766e", fontSize: 13, fontWeight: 600 }}>
+            Special Working Day — {calendarStatus.label}. Attendance marking is enabled.
+          </div>
+        )}
+        {!calendarStatus.isHoliday && calendarStatus.isHalfDay && (
+          <div style={{ marginTop: 10, padding: "9px 12px", borderRadius: 8, background: "#fffbeb", border: "1px solid #fde68a", color: "#92400e", fontSize: 13, fontWeight: 600 }}>
+            Half Working Day — {calendarStatus.label}.
+          </div>
+        )}
       </section>
 
       {/* Attendance Table Card */}
@@ -718,7 +748,7 @@ export default function DailyAttendancePage({ activeSchool, activeBranch, active
               <Button
                 variant="primary"
                 icon={<Save size={15} />}
-                disabled={!allMarked}
+                disabled={!allMarked || calendarStatus.isHoliday}
                 onClick={handleSaveAttendance}
               >
                 Save Attendance
