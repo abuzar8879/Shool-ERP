@@ -1650,7 +1650,14 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
           )}
 
           {activeTab === "comm-notifications" && <ParentNotificationsSection />}
-          {activeTab === "comm-circulars" && <ParentCircularsSection />}
+          {activeTab === "comm-circulars" && (
+            <ParentCircularsSection
+              studentSession={demoStudentSession}
+              selectedApp={selectedApp}
+              presenter={presenter}
+              onToast={showToast}
+            />
+          )}
           {activeTab === "comm-notice-board" && <ParentNoticeBoardSection />}
           {activeTab === "comm-history" && <ParentCommunicationHistorySection />}
         </main>
