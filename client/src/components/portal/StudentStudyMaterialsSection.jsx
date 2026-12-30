@@ -83,6 +83,8 @@ export default function StudentStudyMaterialsSection({
   studentSession = null,
   selectedApp = null,
   presenter = null,
+  initialOpenMaterialId = "",
+  onConsumeInitialMaterial,
   onToast,
 }) {
   const [tick, setTick] = useState(0);
@@ -134,6 +136,13 @@ export default function StudentStudyMaterialsSection({
   const lastVideoSaveRef = useRef(0);
 
   useEffect(() => subscribeLearningContentStore(() => setTick((v) => v + 1)), []);
+
+  // Open a specific material when navigated from My Progress
+  useEffect(() => {
+    if (!initialOpenMaterialId) return;
+    setOpenMaterialId(initialOpenMaterialId);
+    onConsumeInitialMaterial?.();
+  }, [initialOpenMaterialId, onConsumeInitialMaterial]);
 
   // Access context (empty scope keys let single-tenant demo records match while enforcing when present)
   const accessCtx = useMemo(

@@ -178,6 +178,7 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
   const [syncing, setSyncing] = useState(() => isStudentMode && loadApps().length === 0);
   const [activeTab, setActiveTab] = useState("applications");
   const [openPortalGroups, setOpenPortalGroups] = useState({ "my-learning": true });
+  const [pendingOpenMaterialId, setPendingOpenMaterialId] = useState("");
   const [selectedAppId, setSelectedAppId] = useState(() => applications[0]?.id || "");
   const [receiptModal, setReceiptModal] = useState(null);
   const [docPreviewModal, setDocPreviewModal] = useState(null);
@@ -1601,12 +1602,26 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
               studentSession={demoStudentSession}
               selectedApp={selectedApp}
               presenter={presenter}
+              initialOpenMaterialId={pendingOpenMaterialId}
+              onConsumeInitialMaterial={() => setPendingOpenMaterialId("")}
               onToast={showToast}
             />
           )}
 
           {activeTab === "my-progress" && (
-            <StudentMyProgressSection />
+            <StudentMyProgressSection
+              studentSession={demoStudentSession}
+              selectedApp={selectedApp}
+              presenter={presenter}
+              onOpenMaterial={(materialId) => {
+                setPendingOpenMaterialId(materialId);
+                setActiveTab("study-materials");
+              }}
+              onViewStudyMaterials={() => {
+                setPendingOpenMaterialId("");
+                setActiveTab("study-materials");
+              }}
+            />
           )}
         </main>
       </div>
