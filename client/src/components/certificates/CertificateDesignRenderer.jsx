@@ -255,7 +255,7 @@ export default function CertificateDesignRenderer({
             );
           } else if (el.type === "logo" || el.type === "image") {
             const src = resolveImg(el.src);
-            const broken = !src || brokenImages[el.id];
+            const broken = !src || brokenImages[`${el.id}:${src}`];
             inner = broken ? (
               <div
                 style={{
@@ -279,7 +279,7 @@ export default function CertificateDesignRenderer({
               <img
                 src={src}
                 alt={el.type}
-                onError={() => setBrokenImages((b) => ({ ...b, [el.id]: true }))}
+                onError={() => setBrokenImages((b) => ({ ...b, [`${el.id}:${src}`]: true }))}
                 style={{ width: "100%", height: "100%", objectFit: el.fit || "contain", pointerEvents: "none" }}
               />
             );
@@ -315,7 +315,15 @@ export default function CertificateDesignRenderer({
               />
             );
           } else if (el.type === "stamp") {
-            inner = (
+            const stampSrc = resolveImg(el.src);
+            inner = stampSrc && !brokenImages[`${el.id}:${stampSrc}`] ? (
+              <img
+                src={stampSrc}
+                alt={el.label || "School Stamp"}
+                onError={() => setBrokenImages((b) => ({ ...b, [`${el.id}:${stampSrc}`]: true }))}
+                style={{ width: "100%", height: "100%", objectFit: el.fit || "contain", pointerEvents: "none" }}
+              />
+            ) : (
               <div
                 style={{
                   width: "100%",
@@ -337,6 +345,7 @@ export default function CertificateDesignRenderer({
               </div>
             );
           } else if (el.type === "signature") {
+            const sigSrc = resolveImg(el.src);
             inner = (
               <div
                 style={{
@@ -349,6 +358,14 @@ export default function CertificateDesignRenderer({
                   fontFamily: '"Segoe UI", Arial, sans-serif',
                 }}
               >
+                {sigSrc && !brokenImages[`${el.id}:${sigSrc}`] && (
+                  <img
+                    src={sigSrc}
+                    alt={el.label || "Signature"}
+                    onError={() => setBrokenImages((b) => ({ ...b, [`${el.id}:${sigSrc}`]: true }))}
+                    style={{ maxHeight: "65%", maxWidth: "100%", objectFit: "contain", margin: "0 auto 2px", pointerEvents: "none" }}
+                  />
+                )}
                 <div style={{ borderTop: `1.5px solid ${el.color || "#17365d"}`, paddingTop: 4, fontSize: 13, fontWeight: 700, color: el.color || "#17365d" }}>
                   {resolveText(el.label || "Principal")}
                 </div>
@@ -504,10 +521,16 @@ export function buildDesignPrintHtml({ design, data = SAMPLE_PREVIEW_DATA, docTi
         return `<table style="${style}border-collapse:collapse;font-family:${escapeHtml(el.fontFamily || "Arial, sans-serif")};font-size:${el.fontSize || 10}pt;">${rows}</table>`;
       }
       if (el.type === "stamp") {
+        if (el.src) {
+          return `<img src="${escapeHtml(el.src)}" style="${style}object-fit:${el.fit || "contain"};" />`;
+        }
         return `<div style="${style}border:1.5px dashed ${el.color || "#64748b"};border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:8.5pt;color:${el.color || "#64748b"};font-family:Arial,sans-serif;text-transform:uppercase;">${escapeHtml(el.label || "School Stamp")}</div>`;
       }
       if (el.type === "signature") {
-        return `<div style="${style}display:flex;flex-direction:column;justify-content:flex-end;text-align:center;font-family:Arial,sans-serif;"><div style="border-top:1.5px solid ${el.color || "#17365d"};padding-top:4px;font-size:10pt;font-weight:700;color:${el.color || "#17365d"};">${resolve(el.label || "Principal")}</div><div style="font-size:8.5pt;color:#475569;">${resolve(el.designation || "")}</div></div>`;
+        const sigImg = el.src
+          ? `<img src="${escapeHtml(el.src)}" style="max-height:65%;max-width:100%;object-fit:contain;margin:0 auto 2px;" />`
+          : "";
+        return `<div style="${style}display:flex;flex-direction:column;justify-content:flex-end;text-align:center;font-family:Arial,sans-serif;">${sigImg}<div style="border-top:1.5px solid ${el.color || "#17365d"};padding-top:4px;font-size:10pt;font-weight:700;color:${el.color || "#17365d"};">${resolve(el.label || "Principal")}</div><div style="font-size:8.5pt;color:#475569;">${resolve(el.designation || "")}</div></div>`;
       }
       return "";
     })

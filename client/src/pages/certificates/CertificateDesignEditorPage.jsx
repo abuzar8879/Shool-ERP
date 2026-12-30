@@ -514,13 +514,25 @@ export default function CertificateDesignEditorPage({ activeSchool = null, activ
 
   const handleUploadImage = (e, targetType = "element") => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setToast({ type: "error", message: "Please select a valid image file (PNG, JPG, WebP, or SVG)." });
+      return;
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      setToast({ type: "error", message: "Image must be smaller than 3 MB." });
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
+      const dataUrl = String(reader.result || "");
       if (targetType === "pageBg") {
-        updatePageSettings({ backgroundImage: String(reader.result || "") });
+        updatePageSettings({ backgroundImage: dataUrl });
+        setToast({ type: "success", message: "Background image updated." });
       } else if (selectedElement) {
-        updateElement(selectedElement.id, { src: String(reader.result || "") });
+        updateElement(selectedElement.id, { src: dataUrl });
+        setToast({ type: "success", message: `${selectedElement.type.charAt(0).toUpperCase() + selectedElement.type.slice(1)} image uploaded.` });
       }
     };
     reader.readAsDataURL(file);
@@ -938,20 +950,88 @@ export default function CertificateDesignEditorPage({ activeSchool = null, activ
                   </>
                 )}
 
-                {/* Image / Logo */}
-                {["image", "logo"].includes(selectedElement.type) && (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    <label className="de-label">Upload / Replace Image</label>
-                    <input type="file" accept="image/*" onChange={(e) => handleUploadImage(e, "element")} style={{ fontSize: 11 }} />
-                    {selectedElement.src && selectedElement.src !== "{{school_logo}}" && (
-                      <button type="button" onClick={() => updateElement(selectedElement.id, { src: "" })} style={{ fontSize: 11, color: "#b91c1c", background: "none", border: "none", cursor: "pointer", textAlign: "left" }}>
+                {/* Image / Logo / Stamp / Signature Image Upload */}
+                {["image", "logo", "stamp", "signature"].includes(selectedElement.type) && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: 10, background: "#f8fafc", border: "1px solid var(--border)", borderRadius: 8 }}>
+                    <label className="de-label" style={{ margin: 0 }}>
+                      {selectedElement.type === "logo"
+                        ? "School Logo Image"
+                        : selectedElement.type === "stamp"
+                        ? "Stamp Image (PNG with transparent bg recommended)"
+                        : selectedElement.type === "signature"
+                        ? "Signature Image (PNG with transparent bg recommended)"
+                        : "Image Source"}
+                    </label>
+
+                    {selectedElement.src && (
+                      <div style={{ border: "1px solid var(--border)", borderRadius: 6, background: "#fff", padding: 6, textAlign: "center" }}>
+                        <img
+                          src={selectedElement.src === "{{school_logo}}" ? previewData.school_logo : selectedElement.src}
+                          alt="Preview"
+                          style={{ maxHeight: 72, maxWidth: "100%", objectFit: "contain" }}
+                        />
+                      </div>
+                    )}
+
+                    <label
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 6,
+                        padding: "8px 10px",
+                        borderRadius: 7,
+                        border: "1.5px dashed #2563eb",
+                        background: "#eff6ff",
+                        color: "#1d4ed8",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                      }}
+                    >
+                      <Upload size={14} />
+                      <span>{selectedElement.src ? "Replace Image" : "Upload Image"}</span>
+                      <input type="file" accept="image/*" onChange={(e) => handleUploadImage(e, "element")} style={{ display: "none" }} />
+                    </label>
+
+                    <div style={{ fontSize: 10.5, color: "var(--muted)" }}>PNG, JPG, WebP, or SVG · Max 3 MB</div>
+
+                    <div>
+                      <label className="de-label">Or Paste Image URL</label>
+                      <Input
+                        value={selectedElement.src?.startsWith("data:") ? "" : selectedElement.src || ""}
+                        placeholder={selectedElement.type === "logo" ? "{{school_logo}} or https://..." : "https://example.com/image.png"}
+                        onChange={(e) => updateElement(selectedElement.id, { src: e.target.value })}
+                      />
+                    </div>
+
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                      <div>
+                        <label className="de-label">Image Fit</label>
+                        <Select value={selectedElement.fit || "contain"} onChange={(e) => updateElement(selectedElement.id, { fit: e.target.value })}>
+                          <option value="contain">Contain</option>
+                          <option value="cover">Cover</option>
+                          <option value="fill">Stretch</option>
+                        </Select>
+                      </div>
+                      {selectedElement.type === "logo" && (
+                        <div style={{ display: "flex", alignItems: "flex-end" }}>
+                          <Button variant="secondary" style={{ width: "100%", fontSize: 11 }} onClick={() => updateElement(selectedElement.id, { src: "{{school_logo}}" })}>
+                            Use School Logo
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+
+                    {selectedElement.src && (
+                      <button type="button" onClick={() => updateElement(selectedElement.id, { src: "" })} style={{ fontSize: 11.5, fontWeight: 600, color: "#b91c1c", background: "none", border: "none", cursor: "pointer", textAlign: "left", padding: 0 }}>
                         Remove Image
                       </button>
                     )}
                   </div>
                 )}
 
-                {/* Stamp / Signature */}
+                {/* Stamp / Signature Text Labels */}
                 {["stamp", "signature"].includes(selectedElement.type) && (
                   <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                     <label className="de-label">Label</label>
