@@ -12,6 +12,7 @@
 import { getEnrolledStudents } from "./studentDirectoryStore.js";
 
 const STORAGE_KEY = "ps_learning_content_v1";
+const ACTIVITY_KEY = "ps_learning_activity_v1";
 const IDB_NAME = "ps_learning_files_db";
 const IDB_STORE = "files";
 
@@ -205,11 +206,24 @@ function readStorage() {
   }
 }
 
+function readActivityStorage() {
+  try {
+    const raw = localStorage.getItem(ACTIVITY_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 let state = readStorage();
+let activityMap = readActivityStorage(); // { [contentId]: { [studentId]: { firstViewedAt, lastViewedAt, downloadedAt, completedAt } } }
 
 function persist() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(ACTIVITY_KEY, JSON.stringify(activityMap));
   } catch {
     throw new Error("Browser storage quota exceeded. Please try again after clearing old drafts.");
   }
@@ -377,8 +391,89 @@ export function toggleContentPublishState(id, unpublish = true) {
 export function deleteDraftContent(id) {
   const target = state.items.find((i) => i.id === id);
   if (!target) return;
+  if (!target.isDraft) {
+    throw new Error("Only draft content can be permanently deleted. Unpublish published materials instead.");
+  }
   if (target.fileMeta?.fileId) deleteLearningFile(target.fileMeta.fileId);
   state = { items: state.items.filter((i) => i.id !== id) };
   persist();
   notify();
+}
+
+export function publishContentNow(id) {
+  const target = state.items.find((i) => i.id === id);
+  if (!target) throw new Error("Content not found.");
+  const now = new Date().toISOString();
+  state = {
+    items: state.items.map((i) =>
+      i.id === id
+        ? { ...i, isDraft: false, isUnpublished: false, publishAt: now, publishedAt: i.publishedAt || now, updatedAt: now }
+        : i
+    ),
+  };
+  persist();
+  notify();
+}
+
+export function rescheduleContent(id, publishAt) {
+  if (!publishAt || new Date(publishAt).getTime() <= Date.now()) {
+    throw new Error("Scheduled date & time must be in the future.");
+  }
+  state = {
+    items: state.items.map((i) =>
+      i.id === id ? { ...i, isDraft: false, isUnpublished: false, publishAt, updatedAt: new Date().toISOString() } : i
+    ),
+  };
+  persist();
+  notify();
+}
+
+// ---------- Shared Student Activity Tracking (Student Portal <-> Manage Content <-> Reports) ----------
+export function recordStudentContentActivity({ contentId, studentId, action = "VIEW" }) {
+  if (!contentId || !studentId) return;
+  const now = new Date().toISOString();
+  const byContent = { ...(activityMap[contentId] || {}) };
+  const prev = byContent[studentId] || {};
+  if (action === "VIEW") {
+    byContent[studentId] = {
+      ...prev,
+      firstViewedAt: prev.firstViewedAt || now,
+      lastViewedAt: now,
+    };
+  } else if (action === "DOWNLOAD") {
+    byContent[studentId] = {
+      ...prev,
+      firstViewedAt: prev.firstViewedAt || now,
+      lastViewedAt: now,
+      downloadedAt: now,
+    };
+  } else if (action === "COMPLETE") {
+    byContent[studentId] = {
+      ...prev,
+      firstViewedAt: prev.firstViewedAt || now,
+      lastViewedAt: now,
+      completedAt: prev.completedAt || now,
+    };
+  }
+  activityMap = { ...activityMap, [contentId]: byContent };
+  persist();
+  notify();
+}
+
+export function getContentActivity(contentId) {
+  return activityMap[contentId] || {};
+}
+
+export function getContentActivitySummary(item) {
+  if (!item) return { eligibleCount: 0, viewedCount: 0, completedCount: 0, percent: 0 };
+  const eligible = getEligibleStudentsForSections(item.className, item.sectionNames || []);
+  const act = activityMap[item.id] || {};
+  const viewedCount = eligible.filter((s) => Boolean(act[s.id]?.firstViewedAt)).length;
+  const completedCount = eligible.filter((s) => Boolean(act[s.id]?.completedAt)).length;
+  return {
+    eligibleCount: eligible.length,
+    viewedCount,
+    completedCount,
+    percent: eligible.length > 0 ? Math.round((viewedCount / eligible.length) * 100) : 0,
+  };
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   Bold,
@@ -46,6 +46,7 @@ import {
   deleteLearningFile,
   downloadLearningFile,
   getEligibleStudentsForSections,
+  getLearningContentById,
   getLearningFileBlob,
   isValidHttpUrl,
   parseYouTubeEmbedUrl,
@@ -67,8 +68,10 @@ export default function AddContentPage({
   user = null,
 }) {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const editorRef = useRef(null);
   const fileInputRef = useRef(null);
+  const [editingId, setEditingId] = useState("");
 
   // Academic Information
   const [cls, setCls] = useState("");
@@ -196,6 +199,42 @@ export default function AddContentPage({
     }
   };
 
+  // Load existing content when opened via ?editId=... or ?duplicateId=...
+  useEffect(() => {
+    const editId = searchParams.get("editId");
+    const duplicateId = searchParams.get("duplicateId");
+    const targetId = editId || duplicateId;
+    if (!targetId) return;
+    const item = getLearningContentById(targetId);
+    if (!item) return;
+
+    setEditingId(editId ? item.id : "");
+    setCls(item.className || "");
+    setSections(Array.isArray(item.sectionNames) ? item.sectionNames : []);
+    setSubjectId(item.subjectId || "");
+    setUnitId(item.unitId || "");
+    setTopicId(item.topicId || "");
+    setLessonPlanId(item.lessonPlanId || "");
+    setTitle(editId ? item.title || "" : `${item.title || ""} (Copy)`);
+    setContentType(item.contentType || "PDF Notes");
+    setDescription(item.description || "");
+    setLanguage(item.language || "English");
+    setYoutubeUrl(item.youtubeUrl || "");
+    setResourceUrl(item.resourceUrl || "");
+    setResourceTitle(item.resourceTitle || "");
+    setTextContent(item.textContent || "");
+    if (editorRef.current) editorRef.current.innerHTML = item.textContent || "";
+    setAllowDownload(item.allowDownload !== false);
+    setExpiryDate(item.expiryDate || "");
+    setNotifyStudents(item.notifyStudents !== false);
+    if (item.fileMeta) {
+      setFileMeta(item.fileMeta);
+      loadBlobPreview(item.fileMeta);
+    }
+    setSearchParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
   const handleFilePick = async (file) => {
     if (!file) return;
     setUploading(true);
@@ -237,6 +276,7 @@ export default function AddContentPage({
   };
 
   const resetForm = () => {
+    setEditingId("");
     setCls("");
     setSections([]);
     setSubjectId("");
@@ -271,6 +311,7 @@ export default function AddContentPage({
       const publishAt = mode === "SCHEDULED" && scheduleDate ? `${scheduleDate}T${scheduleTime || "09:00"}` : "";
       const saved = saveLearningContent({
         data: {
+          id: editingId || undefined,
           schoolId: scope.schoolId,
           branchId: scope.branchId,
           academicYearId: scope.academicYearId,
@@ -409,7 +450,7 @@ export default function AddContentPage({
       {/* Header */}
       <div>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", color: "var(--heading)" }}>
-          Add Content
+          {editingId ? "Edit Content" : "Add Content"}
         </h1>
         <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--muted)" }}>
           Upload notes, presentations, videos, links, or text lessons for eligible students.
