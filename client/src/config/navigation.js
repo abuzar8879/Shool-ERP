@@ -582,6 +582,15 @@ export const WORKSPACE_NAV_GROUPS = [
     ],
   },
   {
+    id: "mis-reports",
+    label: "MIS REPORTS & ANALYTICS",
+    collapsible: true,
+    icon: "BarChart3",
+    items: [
+      { id: "mis-reports-dashboard", label: "MIS Reports Dashboard", icon: "BarChart3", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+    ],
+  },
+  {
     id: "administration",
     label: "ADMINISTRATION",
     collapsible: true,
