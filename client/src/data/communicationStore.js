@@ -11,6 +11,7 @@
 import { getEnrolledStudents } from "./studentDirectoryStore.js";
 import { getAllTeachers } from "./teacherStore.js";
 import { getAllocationsByTeacher } from "./subjectTeacherAllocationStore.js";
+import { getActiveTemplatesForDropdown } from "./messageTemplateStore.js";
 
 const STORAGE_KEY = "ps_communication_v1";
 const IDB_NAME = "ps_communication_files_db";
@@ -392,6 +393,8 @@ export function getNotificationById(id) {
 }
 
 export function getTemplates(scope = {}) {
+  const fromStore = getActiveTemplatesForDropdown();
+  if (fromStore.length) return fromStore;
   return [...state.templates].filter((t) => matchesScope(t, scope));
 }
 
