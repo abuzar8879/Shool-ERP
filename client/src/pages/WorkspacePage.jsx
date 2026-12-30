@@ -80,8 +80,9 @@ const PurchaseRequisitionPage = lazy(() => import("./PurchaseRequisitionPage.jsx
 const PurchaseOrdersPage = lazy(() => import("./PurchaseOrdersPage.jsx"));
 const GoodsReceiptPage = lazy(() => import("./GoodsReceiptPage.jsx"));
 const InventoryOperationsPage = lazy(() => import("./InventoryOperationsPage.jsx"));
+const HelpdeskPage = lazy(() => import("./HelpdeskPage.jsx"));
 
-const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "late-fee-setups", "fee-collection", "fee-receipts", "fee-reminders", "fee-collection-reports", "student-fees-report", "balance-fees-report", "fees-summary-report", "financial-mis-reports", "inventory-dashboard", "inventory-categories", "inventory-items", "inventory-units", "inventory-stores", "inventory-departments", "inventory-vendors", "inventory-requisitions", "inventory-purchase-orders", "inventory-grn", "inventory-stock", "inventory-consumables", "inventory-assets", "inventory-alerts", "inventory-reports"]);
+const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "late-fee-setups", "fee-collection", "fee-receipts", "fee-reminders", "fee-collection-reports", "student-fees-report", "balance-fees-report", "fees-summary-report", "financial-mis-reports", "inventory-dashboard", "inventory-categories", "inventory-items", "inventory-units", "inventory-stores", "inventory-departments", "inventory-vendors", "inventory-requisitions", "inventory-purchase-orders", "inventory-grn", "inventory-stock", "inventory-consumables", "inventory-assets", "inventory-alerts", "inventory-reports", "helpdesk-dashboard", "helpdesk-tickets", "helpdesk-create", "helpdesk-ticket", "helpdesk-ticket-assignment", "helpdesk-department-allocation", "helpdesk-priority-escalation", "helpdesk-response-management", "helpdesk-resolution-tracking", "helpdesk-query-reports"]);
 
 const INVENTORY_PLACEHOLDERS = {};
 
@@ -594,7 +595,7 @@ export default function WorkspacePage({
       onLogout={logout}
     >
       <div key={section}>
-        {!([...["applications", "assessments", "merit-list", "students", "attendance", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "dashboard", "schools", "academic-years", "enquiries", "settings", "fee-heads", "fee-structures", "late-fee-setups", "fee-collection", "fee-receipts", "fee-reminders", "fee-collection-reports", "student-fees-report", "balance-fees-report", "fees-summary-report", "financial-mis-reports"], ...Object.keys(INVENTORY_PLACEHOLDERS), "inventory-categories", "inventory-items", "inventory-units", "inventory-stores"].includes(section) || section.startsWith("inventory-")) && (
+        {!([...["applications", "assessments", "merit-list", "students", "attendance", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "dashboard", "schools", "academic-years", "enquiries", "settings", "fee-heads", "fee-structures", "late-fee-setups", "fee-collection", "fee-receipts", "fee-reminders", "fee-collection-reports", "student-fees-report", "balance-fees-report", "fees-summary-report", "financial-mis-reports"], ...Object.keys(INVENTORY_PLACEHOLDERS), "inventory-categories", "inventory-items", "inventory-units", "inventory-stores"].includes(section) || section.startsWith("inventory-") || section.startsWith("helpdesk-")) && (
           <div className="page-heading" style={{ marginBottom: 22 }}>
             <div>
               <h1>
@@ -823,6 +824,8 @@ export default function WorkspacePage({
           <Suspense fallback={<LoadingSkeleton rows={5} />}>
             <BulkStudentImportPage years={visibleHeaderYears} activeYearId={viewedYear?.id || selectedYearId} activeBranchId={activeBranch?.id || activeBranchId} />
           </Suspense>
+        ) : section.startsWith("helpdesk-") ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><HelpdeskPage view={section} ticketId={section === "helpdesk-ticket" ? routeItemId : ""} onNavigate={(target, ticketId = "") => navigate(target === "helpdesk-ticket" ? `/workspace/helpdesk-ticket/${ticketId}` : `/workspace/${target}`)} /></Suspense>
         ) : section === "inventory-categories" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}><InventoryMasterPage kind="categories" /></Suspense>
         ) : section === "inventory-items" ? (
