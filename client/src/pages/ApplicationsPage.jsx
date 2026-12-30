@@ -143,8 +143,18 @@ export default function ApplicationsPage() {
       if (!alive || !Array.isArray(rows)) return;
       const databaseApps = rows.map(fromDatabaseApplication);
       const databaseIds = new Set(databaseApps.map((app) => app.id));
+      const databaseAppNos = new Set(databaseApps.map((app) => String(app.applicationNo || "").trim().toUpperCase()).filter(Boolean));
       const importedIds = new Set(getLocallySubmittedApplications().map((app) => app.databaseBackedId).filter(Boolean));
-      setAllDemoApps([...databaseApps, ...readVisibleApps().filter((app) => !databaseIds.has(app.id) && !importedIds.has(app.id))]);
+      const importedLocalIds = new Set(getLocallySubmittedApplications().filter((app) => app.databaseBackedId).map((app) => app.id));
+      setAllDemoApps([
+        ...databaseApps,
+        ...readVisibleApps().filter((app) => {
+          const appNo = String(app.applicationNo || "").trim().toUpperCase();
+          if (databaseIds.has(app.id) || importedIds.has(app.id) || importedLocalIds.has(app.id)) return false;
+          if (appNo && databaseAppNos.has(appNo)) return false;
+          return true;
+        }),
+      ]);
     };
     loadDatabaseApplications().catch((error) => { if (alive) setToast(`Could not load school applications: ${error.message}`); });
     const onFocus = () => loadDatabaseApplications().catch((error) => { if (alive) setToast(`Could not refresh school applications: ${error.message}`); });
@@ -155,8 +165,18 @@ export default function ApplicationsPage() {
         setAllDemoApps((current) => {
           const databaseApps = current.filter((app) => app.databaseBacked);
           const databaseIds = new Set(databaseApps.map((app) => app.id));
+          const databaseAppNos = new Set(databaseApps.map((app) => String(app.applicationNo || "").trim().toUpperCase()).filter(Boolean));
           const importedIds = new Set(getLocallySubmittedApplications().map((app) => app.databaseBackedId).filter(Boolean));
-          return [...databaseApps, ...readVisibleApps().filter((app) => !databaseIds.has(app.id) && !importedIds.has(app.id))];
+          const importedLocalIds = new Set(getLocallySubmittedApplications().filter((app) => app.databaseBackedId).map((app) => app.id));
+          return [
+            ...databaseApps,
+            ...readVisibleApps().filter((app) => {
+              const appNo = String(app.applicationNo || "").trim().toUpperCase();
+              if (databaseIds.has(app.id) || importedIds.has(app.id) || importedLocalIds.has(app.id)) return false;
+              if (appNo && databaseAppNos.has(appNo)) return false;
+              return true;
+            }),
+          ];
         });
       });
     });
