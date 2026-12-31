@@ -669,3 +669,55 @@ export const MOCK_REPAYMENT_HISTORY = [
   { id: "rep-4", refNo: "LN-2026-001", employeeId: "stf-101", empCode: "EMP-2026-001", name: "Dr. Meera Kulkarni", type: "Staff Loan", paymentDate: "2026-10-31", amount: 10000, method: "Salary Deduction", txRef: "PAY-2026-10-001", remarks: "Instalment #3 recovered via payroll." },
   { id: "rep-5", refNo: "ADV-2026-004", employeeId: "stf-106", empCode: "EMP-2026-006", name: "Sandeep Joshi", type: "Salary Advance", paymentDate: "2026-07-31", amount: 6000, method: "Salary Deduction", txRef: "PAY-2026-07-006", remarks: "Final instalment recovered." },
 ];
+
+// UI preview mock records for Statutory Deductions (no hardcoded statutory rates or calculations).
+export const MOCK_STATUTORY_CONFIGS = MOCK_STAFF.map((staff, idx) => {
+  const pfEnabled = idx === 0 || idx === 1 || idx === 5 || idx === 6;
+  const esicEnabled = idx === 3 || idx === 7;
+  const ptEnabled = idx !== 4;
+  const tdsEnabled = idx === 0 || idx === 1 || idx === 6;
+  return {
+    id: `stat-${staff.id}`,
+    employeeId: staff.id,
+    empCode: staff.employeeId,
+    name: staff.name,
+    initials: staff.initials,
+    avatarBg: staff.avatarBg,
+    avatarColor: staff.avatarColor,
+    department: staff.department,
+    designation: staff.designation,
+    fy: "2026-2027",
+    effectiveFrom: "2026-04-01",
+    pf: {
+      enabled: pfEnabled,
+      uan: pfEnabled ? maskValue(staff.uan, 4) : "—",
+      accountNo: pfEnabled ? `MH/PUN/0045/${String(100 + idx)}` : "—",
+      employeePct: "",
+      employerPct: "",
+      amount: pfEnabled ? [1800, 1800, 0, 0, 0, 1800, 1800, 0][idx] : 0,
+      effectiveDate: pfEnabled ? "2026-04-01" : "",
+    },
+    esic: {
+      enabled: esicEnabled,
+      insuranceNo: esicEnabled ? `******${4820 + idx}` : "—",
+      employeePct: "",
+      employerPct: "",
+      amount: esicEnabled ? 195 : 0,
+      effectiveDate: esicEnabled ? "2026-04-01" : "",
+    },
+    pt: {
+      enabled: ptEnabled,
+      state: ptEnabled ? "Maharashtra" : "—",
+      amount: ptEnabled ? 200 : 0,
+      effectiveDate: ptEnabled ? "2026-04-01" : "",
+    },
+    tds: {
+      enabled: tdsEnabled,
+      pan: maskValue(staff.pan, 4),
+      fy: "2026-2027",
+      regime: tdsEnabled ? (idx === 0 ? "Old Regime" : "New Regime") : "New Regime",
+      monthlyAmount: tdsEnabled ? [3500, 2200, 0, 0, 0, 0, 1800, 0][idx] : 0,
+      effectiveDate: tdsEnabled ? "2026-04-01" : "",
+    },
+  };
+});
