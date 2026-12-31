@@ -184,6 +184,9 @@ export default function StaffAttendanceReportsPage({
       <style>{`
         .sar-page .sar-report-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
         .sar-page .sar-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+        .sar-page .sar-filter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 12px; align-items: end; }
+        .sar-page .sar-filter-card input,
+        .sar-page .sar-filter-card select { height: 38px; box-sizing: border-box; }
         .sar-page .sar-sticky-id { position: sticky; left: 0; z-index: 2; background: #fff; min-width: 112px; }
         .sar-page .sar-sticky-name { position: sticky; left: 112px; z-index: 2; background: #fff; min-width: 165px; box-shadow: 2px 0 6px rgba(15,23,42,0.06); }
         .sar-page .sar-fullscreen { position: fixed; inset: 12px; z-index: 1200; background: #fff; border-radius: 14px; padding: 18px; overflow: auto; box-shadow: 0 24px 64px rgba(15,23,42,0.3); border: 1px solid var(--border); }
@@ -240,8 +243,8 @@ export default function StaffAttendanceReportsPage({
       </div>
 
       {/* Common Filter Section */}
-      <div style={cardStyle}>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(175px, 1fr))", gap: 10, alignItems: "end" }}>
+      <div className="sar-filter-card" style={cardStyle}>
+        <div className="sar-filter-grid">
           <div>
             <label style={labelStyle}>Academic Year</label>
             <Select value={filterYear} onChange={(e) => setFilterYear(e.target.value)}>
@@ -287,10 +290,10 @@ export default function StaffAttendanceReportsPage({
               <div><label style={labelStyle}>To Date</label><Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} /></div>
             </>
           )}
-          <div style={{ display: "flex", gap: 8 }}>
-            <Button variant="secondary" onClick={resetFilters}><RotateCcw size={13} /> Reset</Button>
-            <Button variant="primary" onClick={() => { setGenerated(true); setPage(1); }}>Generate Report</Button>
-          </div>
+        </div>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap", marginTop: 12, paddingTop: 12, borderTop: "1px solid #F1F5F9" }}>
+          <Button variant="secondary" onClick={resetFilters}><RotateCcw size={13} /> Reset Filters</Button>
+          <Button variant="primary" onClick={() => { setGenerated(true); setPage(1); }}>Generate Report</Button>
         </div>
       </div>
 
