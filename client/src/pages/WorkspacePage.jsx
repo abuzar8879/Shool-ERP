@@ -115,8 +115,11 @@ const PurchaseRequisitionPage = lazy(() => import("./PurchaseRequisitionPage.jsx
 const PurchaseOrdersPage = lazy(() => import("./PurchaseOrdersPage.jsx"));
 const GoodsReceiptPage = lazy(() => import("./GoodsReceiptPage.jsx"));
 const InventoryOperationsPage = lazy(() => import("./InventoryOperationsPage.jsx"));
+const HelpdeskPage = lazy(() => import("./HelpdeskPage.jsx"));
+const MisReportsDashboardPage = lazy(() => import("./MisReportsDashboardPage.jsx"));
+const MisReportPage = lazy(() => import("./MisReportPage.jsx"));
 
-const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "certificates", "academics", "learning", "communication", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "late-fee-setups", "fee-collection", "fee-receipts", "fee-reminders", "fee-collection-reports", "student-fees-report", "balance-fees-report", "fees-summary-report", "financial-mis-reports", "inventory-dashboard", "inventory-categories", "inventory-items", "inventory-units", "inventory-stores", "inventory-departments", "inventory-vendors", "inventory-requisitions", "inventory-purchase-orders", "inventory-grn", "inventory-stock", "inventory-consumables", "inventory-assets", "inventory-alerts", "inventory-reports"]);
+const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "certificates", "academics", "learning", "communication", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "late-fee-setups", "fee-collection", "fee-receipts", "fee-reminders", "fee-collection-reports", "student-fees-report", "balance-fees-report", "fees-summary-report", "financial-mis-reports", "mis-reports-dashboard", "mis-report-student-strength", "mis-report-admission-analysis", "mis-report-attendance-analysis", "mis-report-fee-collection", "mis-report-fee-outstanding", "mis-report-examination-analysis", "mis-report-student-performance", "mis-report-teacher-performance", "mis-report-staff-attendance", "mis-report-transport", "mis-report-inventory", "mis-report-classwise", "mis-report-yearwise", "mis-report-custom-builder", "inventory-dashboard", "inventory-categories", "inventory-items", "inventory-units", "inventory-stores", "inventory-departments", "inventory-vendors", "inventory-requisitions", "inventory-purchase-orders", "inventory-grn", "inventory-stock", "inventory-consumables", "inventory-assets", "inventory-alerts", "inventory-reports", "helpdesk-dashboard", "helpdesk-tickets", "helpdesk-create", "helpdesk-ticket", "helpdesk-ticket-assignment", "helpdesk-department-allocation", "helpdesk-priority-escalation", "helpdesk-response-management", "helpdesk-resolution-tracking", "helpdesk-query-reports"]);
 
 const INVENTORY_PLACEHOLDERS = {};
 
@@ -1173,6 +1176,8 @@ export default function WorkspacePage({
           <Suspense fallback={<LoadingSkeleton rows={5} />}>
             <BulkStudentImportPage years={visibleHeaderYears} activeYearId={viewedYear?.id || selectedYearId} activeBranchId={activeBranch?.id || activeBranchId} />
           </Suspense>
+        ) : section.startsWith("helpdesk-") ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><HelpdeskPage view={section} ticketId={section === "helpdesk-ticket" ? routeItemId : ""} onNavigate={(target, ticketId = "") => navigate(target === "helpdesk-ticket" ? `/workspace/helpdesk-ticket/${ticketId}` : `/workspace/${target}`)} /></Suspense>
         ) : section === "inventory-categories" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}><InventoryMasterPage kind="categories" /></Suspense>
         ) : section === "inventory-items" ? (
@@ -1203,6 +1208,10 @@ export default function WorkspacePage({
           <Suspense fallback={<LoadingSkeleton rows={5} />}><InventoryOperationsPage kind="reports" /></Suspense>
         ) : section === "inventory-dashboard" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}><InventoryOperationsPage kind="dashboard" /></Suspense>
+        ) : section === "mis-reports-dashboard" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><MisReportsDashboardPage onOpenReport={(reportId) => setSection(`mis-report-${reportId}`)} /></Suspense>
+        ) : section.startsWith("mis-report-") ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><MisReportPage reportId={section.slice("mis-report-".length)} years={years} classes={classYearRecords} onBack={() => setSection("mis-reports-dashboard")} /></Suspense>
         ) : INVENTORY_PLACEHOLDERS[section] ? (
           <section className="ps-card" style={{ maxWidth: 760, padding: 24 }}>
             <h1 style={{ margin: "0 0 8px", color: "var(--heading)" }}>{INVENTORY_PLACEHOLDERS[section][0]}</h1>

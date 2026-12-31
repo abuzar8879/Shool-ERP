@@ -632,6 +632,15 @@ export const WORKSPACE_NAV_GROUPS = [
     ],
   },
   {
+    id: "mis-reports",
+    label: "MIS REPORTS & ANALYTICS",
+    collapsible: true,
+    icon: "BarChart3",
+    items: [
+      { id: "mis-reports-dashboard", label: "MIS Reports Dashboard", icon: "BarChart3", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+    ],
+  },
+  {
     id: "administration",
     label: "ADMINISTRATION",
     collapsible: true,
@@ -649,6 +658,23 @@ export const WORKSPACE_NAV_GROUPS = [
         icon: "SlidersHorizontal",
         roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
       },
+    ],
+  },
+  {
+    id: "helpdesk",
+    label: "Helpdesk & Grievance Management",
+    collapsible: true,
+    icon: "LifeBuoy",
+    items: [
+      { id: "helpdesk-dashboard", label: "Helpdesk Dashboard", icon: "LayoutDashboard", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "helpdesk-create", label: "Create New Ticket", icon: "TicketPlus", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "helpdesk-tickets", label: "All Tickets", icon: "TicketCheck", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "helpdesk-ticket-assignment", label: "Ticket Assignment", icon: "UserRoundPlus", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "helpdesk-department-allocation", label: "Department-wise Allocation", icon: "Building2", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "helpdesk-priority-escalation", label: "Priority & Escalation", icon: "AlarmClock", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "helpdesk-response-management", label: "Response Management", icon: "MessageSquare", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "helpdesk-resolution-tracking", label: "Resolution Tracking", icon: "ListChecks", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "helpdesk-query-reports", label: "Query Reports", icon: "FileBarChart", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
     ],
   },
 ];
