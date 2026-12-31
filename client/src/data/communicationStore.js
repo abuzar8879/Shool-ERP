@@ -75,18 +75,77 @@ function uid(prefix) {
 function readStorage() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { notifications: [], templates: [] };
+    if (!raw) return { notifications: [], templates: [], adminReadMap: {} };
     const parsed = JSON.parse(raw);
     return {
       notifications: Array.isArray(parsed?.notifications) ? parsed.notifications : [],
       templates: Array.isArray(parsed?.templates) ? parsed.templates : [],
+      adminReadMap: parsed?.adminReadMap && typeof parsed.adminReadMap === "object" ? parsed.adminReadMap : {},
     };
   } catch {
-    return { notifications: [], templates: [] };
+    return { notifications: [], templates: [], adminReadMap: {} };
   }
 }
 
-let state = readStorage();
+function makeRefPrefix(schoolId, isoDate) {
+  const year = String(isoDate || new Date().toISOString()).slice(0, 4) || "2026";
+  return `COM-${year}-`;
+}
+
+function nextRefNoFor(list, schoolId, isoDate) {
+  const prefix = makeRefPrefix(schoolId, isoDate);
+  let maxSeq = 0;
+  list.forEach((n) => {
+    if (String(n.schoolId || "default-school") !== String(schoolId || "default-school")) return;
+    const m = String(n.refNo || "").match(/^COM-\d{4}-(\d+)$/);
+    if (m && String(n.refNo).startsWith(prefix)) {
+      const num = parseInt(m[1], 10);
+      if (num > maxSeq) maxSeq = num;
+    }
+  });
+  return `${prefix}${String(maxSeq + 1).padStart(4, "0")}`;
+}
+
+function migrateMissingRefNos(loaded) {
+  const list = loaded.notifications || [];
+  if (!list.some((n) => !n.refNo)) return { data: loaded, migrated: false };
+  // Assign oldest-first so permanent reference numbers follow creation order
+  const chronological = [...list].sort(
+    (a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
+  );
+  const assigned = new Map();
+  const working = [];
+  chronological.forEach((n) => {
+    if (n.refNo) {
+      assigned.set(n.id, n.refNo);
+      working.push(n);
+    } else {
+      const refNo = nextRefNoFor(working, n.schoolId || "default-school", n.createdAt);
+      assigned.set(n.id, refNo);
+      working.push({ ...n, refNo });
+    }
+  });
+  return {
+    data: {
+      ...loaded,
+      notifications: list.map((n) => (n.refNo ? n : { ...n, refNo: assigned.get(n.id) })),
+    },
+    migrated: true,
+  };
+}
+
+let state = (() => {
+  const raw = readStorage();
+  const { data, migrated } = migrateMissingRefNos(raw);
+  if (migrated) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch {
+      // ignore storage quota errors during one-time migration
+    }
+  }
+  return data;
+})();
 
 function persist() {
   try {
@@ -415,9 +474,15 @@ export function getNotificationSummary(scope = {}) {
 export function saveNotification({ data = {}, mode = "DRAFT", sender = {} }) {
   // mode: "DRAFT" | "SCHEDULED" | "SEND_NOW"
   const now = new Date().toISOString();
+  const existing = data.id ? state.notifications.find((n) => n.id === data.id) : null;
   const status = mode === "SEND_NOW" ? "Sent" : mode === "SCHEDULED" ? "Scheduled" : "Draft";
   const channels = Array.isArray(data.channels) ? data.channels : [];
   const recipients = Array.isArray(data.recipients) ? data.recipients : [];
+  const schoolId = String(data.schoolId || existing?.schoolId || "default-school");
+  const branchId = String(data.branchId || existing?.branchId || "main-campus");
+  const academicYearId = String(data.academicYearId || existing?.academicYearId || "ay-2026-27");
+  const createdAt = existing?.createdAt || data.createdAt || now;
+  const refNo = existing?.refNo || data.refNo || nextRefNoFor(state.notifications, schoolId, createdAt);
 
   const deliveryRecords = [];
   if (mode === "SEND_NOW" || mode === "SCHEDULED") {
@@ -431,15 +496,28 @@ export function saveNotification({ data = {}, mode = "DRAFT", sender = {} }) {
             : ch === "EMAIL"
             ? r.emailEligible
             : true;
+        const contact =
+          ch === "EMAIL"
+            ? String(r.email || "").trim()
+            : ch === "SMS" || ch === "WHATSAPP"
+            ? String(r.mobile || "").trim()
+            : "";
         deliveryRecords.push({
           recipientId: r.id,
           baseId: r.baseId,
           recipientName: r.name,
           kind: r.kind,
+          studentId: r.kind === "TEACHER" ? "" : r.baseId || "",
+          admissionNo: r.kind === "TEACHER" ? "" : r.admissionNo || "",
+          employeeId: r.kind === "TEACHER" ? r.employeeId || r.admissionNo || "" : "",
+          className: r.className || "",
+          section: r.section || "",
+          contact,
           channel: ch,
           status: !eligible ? "Failed" : mode === "SCHEDULED" ? "Scheduled" : "Sent",
           reason: !eligible ? "Missing contact detail" : "",
           readAt: "",
+          firstReadAt: "",
           updatedAt: now,
         });
       });
@@ -447,28 +525,35 @@ export function saveNotification({ data = {}, mode = "DRAFT", sender = {} }) {
   }
 
   const saved = {
-    id: data.id || uid("comm"),
-    schoolId: String(data.schoolId || "default-school"),
-    branchId: String(data.branchId || "main-campus"),
-    academicYearId: String(data.academicYearId || "ay-2026-27"),
-    senderId: sender?.id || "",
-    senderName: sender?.name || sender?.username || "School Admin",
-    senderRole: sender?.role || "SCHOOL_ADMIN",
-    sendTo: data.sendTo || "All Parents",
-    recipientType: data.recipientType || "Parents",
+    id: existing?.id || data.id || uid("comm"),
+    refNo,
+    schoolId,
+    branchId,
+    academicYearId,
+    senderId: sender?.id || existing?.senderId || data.senderId || "",
+    senderName: sender?.name || sender?.username || existing?.senderName || "School Admin",
+    senderRole: sender?.role || existing?.senderRole || data.senderRole || "SCHOOL_ADMIN",
+    sendTo: data.sendTo || existing?.sendTo || "All Parents",
+    recipientType: data.recipientType || existing?.recipientType || "Parents",
     recipientIds: recipients.map((r) => r.id),
     recipientCount: recipients.length,
     channels,
-    category: data.category || "General",
-    priority: data.priority || "Normal",
+    category: data.category || existing?.category || "General",
+    priority: data.priority || existing?.priority || "Normal",
     subject: String(data.subject || "").trim(),
     message: String(data.message || "").trim(),
     attachments: Array.isArray(data.attachments) ? data.attachments : [],
     scheduledAt: mode === "SCHEDULED" ? data.scheduledAt || "" : "",
-    deliveryMode: "Demo",
+    sourceType: data.sourceType || existing?.sourceType || "Manual",
+    sourceModule: data.sourceModule || existing?.sourceModule || "",
+    sourceEvent: data.sourceEvent || existing?.sourceEvent || "",
+    sourceRecordId: data.sourceRecordId || existing?.sourceRecordId || "",
+    templateId: data.templateId || existing?.templateId || "",
+    automationRuleId: data.automationRuleId || existing?.automationRuleId || "",
+    deliveryMode: data.deliveryMode || existing?.deliveryMode || "Demo",
     status,
     deliveryRecords,
-    createdAt: data.createdAt || now,
+    createdAt,
     updatedAt: now,
     ...(mode === "SEND_NOW" ? { sentAt: now } : {}),
   };
@@ -511,6 +596,41 @@ export function getRecipientInbox(baseStudentOrTeacherId) {
     .sort((a, b) => new Date(b.sentAt || b.createdAt).getTime() - new Date(a.sentAt || a.createdAt).getTime());
 }
 
+function adminReadKey(schoolId, branchId, userId, notificationId) {
+  return `${schoolId || "default-school"}::${branchId || "main-campus"}::${userId || "anon"}::${notificationId}`;
+}
+
+export function markAdminAlertRead({ notificationId, schoolId, branchId, userId }) {
+  if (!notificationId || !userId) return;
+  const key = adminReadKey(schoolId, branchId, userId, notificationId);
+  if (state.adminReadMap?.[key]) return;
+  state = {
+    ...state,
+    adminReadMap: { ...(state.adminReadMap || {}), [key]: new Date().toISOString() },
+  };
+  persist();
+  notify();
+}
+
+export function markAllAdminAlertsRead({ notificationIds = [], schoolId, branchId, userId }) {
+  if (!userId || !notificationIds.length) return;
+  const now = new Date().toISOString();
+  const next = { ...(state.adminReadMap || {}) };
+  let changed = false;
+  notificationIds.forEach((notificationId) => {
+    const key = adminReadKey(schoolId, branchId, userId, notificationId);
+    if (!next[key]) {
+      next[key] = now;
+      changed = true;
+    }
+  });
+  if (changed) {
+    state = { ...state, adminReadMap: next };
+    persist();
+    notify();
+  }
+}
+
 export function getStaffInbox({ role = "", userId = "", scope = {} } = {}) {
   if (role === "PARENT_STUDENT") return [];
   const inAppSent = state.notifications.filter(
@@ -528,17 +648,18 @@ export function getStaffInbox({ role = "", userId = "", scope = {} } = {}) {
       })
       .sort((a, b) => new Date(b.sentAt || b.createdAt).getTime() - new Date(a.sentAt || a.createdAt).getTime());
   }
-  // School Admin / Super Admin: show actual failed communication alerts from real stored batches
+  // School Admin / Super Admin: show actual failed communication alerts scoped by school, branch & user
   const failedItems = state.notifications
     .filter((n) => matchesScope(n, scope) && (n.deliveryRecords || []).some((d) => d.status === "Failed"))
     .map((n) => {
       const fCount = (n.deliveryRecords || []).filter((d) => d.status === "Failed").length;
-      const readKey = `admin-read-${n.id}`;
-      let wasRead = false;
-      try { wasRead = localStorage.getItem(readKey) === "1"; } catch { wasRead = false; }
+      const key = adminReadKey(scope.schoolId || n.schoolId, scope.branchId || n.branchId, userId, n.id);
+      const wasRead = Boolean(state.adminReadMap?.[key]);
       return {
         id: `alert-failed-${n.id}`,
         notificationId: n.id,
+        schoolId: scope.schoolId || n.schoolId,
+        branchId: scope.branchId || n.branchId,
         category: n.category || "General",
         priority: "Urgent",
         subject: `Failed delivery (${fCount}): ${n.subject}`,
@@ -704,10 +825,26 @@ export function duplicateNotificationAsDraft(notificationId, user = {}) {
   if (!src) return null;
   return saveNotification({
     data: {
-      ...src,
-      id: undefined,
+      schoolId: src.schoolId,
+      branchId: src.branchId,
+      academicYearId: src.academicYearId,
+      sendTo: src.sendTo,
+      recipientType: src.recipientType,
+      channels: [...(src.channels || [])],
+      category: src.category,
+      priority: src.priority,
       subject: `${src.subject} (Copy)`,
+      message: src.message,
+      attachments: Array.isArray(src.attachments) ? [...src.attachments] : [],
+      templateId: src.templateId || "",
+      sourceType: "Manual",
+      sourceModule: "",
+      sourceEvent: "",
+      sourceRecordId: "",
+      automationRuleId: "",
+      deliveryMode: src.deliveryMode || "Demo",
       recipients: [],
+      scheduledAt: "",
       createdAt: new Date().toISOString(),
     },
     mode: "DRAFT",

@@ -17,6 +17,8 @@ import {
 import {
   getRecipientInbox,
   getStaffInbox,
+  markAdminAlertRead,
+  markAllAdminAlertsRead,
   markAllRecipientNotificationsRead,
   markRecipientNotificationRead,
   subscribeCommunicationStore,
@@ -136,12 +138,12 @@ export function NotificationBell({
     } else if (user?.role === "TEACHER" && (recipientId || user?.id)) {
       markAllRecipientNotificationsRead(recipientId || user?.id);
     } else {
-      items.forEach((it) => {
-        if (it.notificationId) {
-          try { localStorage.setItem(`admin-read-${it.notificationId}`, "1"); } catch { /* ignore */ }
-        }
+      markAllAdminAlertsRead({
+        notificationIds: items.map((it) => it.notificationId).filter(Boolean),
+        schoolId: scope.schoolId,
+        branchId: scope.branchId,
+        userId: user?.id || user?.username || "",
       });
-      setTick((v) => v + 1);
     }
   };
 
@@ -150,8 +152,12 @@ export function NotificationBell({
       if (mode === "PORTAL" && recipientId) markRecipientNotificationRead(n.id, recipientId);
       else if (user?.role === "TEACHER" && n.targetBaseId) markRecipientNotificationRead(n.id, n.targetBaseId);
       else if (n.notificationId) {
-        try { localStorage.setItem(`admin-read-${n.notificationId}`, "1"); } catch { /* ignore */ }
-        setTick((v) => v + 1);
+        markAdminAlertRead({
+          notificationId: n.notificationId,
+          schoolId: n.schoolId || scope.schoolId,
+          branchId: n.branchId || scope.branchId,
+          userId: user?.id || user?.username || "",
+        });
       }
     }
     setOpen(false);

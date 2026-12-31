@@ -848,7 +848,14 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
               mode="PORTAL"
               recipientId={getStudentLinkStatus({ studentSession: demoStudentSession, selectedApp, presenter }).student?.id || ""}
               user={presenter}
-              scope={{ schoolId: MOCK_SCHOOL.id || "default-school", branchId: "main-campus", academicYearId: "ay-2026-27" }}
+              scope={(() => {
+                const st = getStudentLinkStatus({ studentSession: demoStudentSession, selectedApp, presenter }).student;
+                return {
+                  schoolId: st?.schoolId || selectedApp?.schoolId || presenter?.schoolId || "",
+                  branchId: st?.branchId || selectedApp?.branchId || presenter?.branchId || "",
+                  academicYearId: st?.academicYearId || selectedApp?.academicYearId || "",
+                };
+              })()}
               onOpenAll={() => setActiveTab("comm-notifications")}
               onSelectNotification={(n) => {
                 const target = resolveRelatedTarget(n, true);

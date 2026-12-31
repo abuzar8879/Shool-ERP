@@ -88,6 +88,7 @@ export function triggerAutomationEvent({
       sourceModule: rule.module,
       sourceEvent: eventKey,
       sourceRecordId,
+      automationRuleId: rule.key,
     },
     mode: "SEND_NOW",
     sender,

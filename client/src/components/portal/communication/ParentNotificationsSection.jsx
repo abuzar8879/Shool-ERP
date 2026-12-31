@@ -70,7 +70,15 @@ export default function ParentNotificationsSection({
   );
   const activeStudent = linkInfo.student;
 
-  const settings = useMemo(() => getCommunicationSettings({}), [tick]);
+  const settingsScope = useMemo(
+    () => ({
+      schoolId: activeStudent?.schoolId || selectedApp?.schoolId || presenter?.schoolId || "",
+      branchId: activeStudent?.branchId || selectedApp?.branchId || presenter?.branchId || "",
+    }),
+    [activeStudent?.schoolId, activeStudent?.branchId, selectedApp?.schoolId, selectedApp?.branchId, presenter?.schoolId, presenter?.branchId]
+  );
+
+  const settings = useMemo(() => getCommunicationSettings(settingsScope), [settingsScope, tick]);
   const inAppEnabled = settings.inApp?.enabled !== false;
   const markOnOpen = settings.inApp?.markReadOnOpen !== false;
   const allowMarkAll = settings.inApp?.allowMarkAllRead !== false;

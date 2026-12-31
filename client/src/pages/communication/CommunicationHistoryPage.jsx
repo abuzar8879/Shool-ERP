@@ -67,6 +67,15 @@ function fmtDateTime(iso) {
   }
 }
 
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function maskContact(val) {
   const s = String(val || "").trim();
   if (!s) return "—";
@@ -144,9 +153,9 @@ export default function CommunicationHistoryPage({
   );
 
   const allBatches = useMemo(() => {
-    return getNotifications(scope).map((n, i) => ({
+    return getNotifications(scope).map((n) => ({
       n,
-      refNo: `COM-${String(n.createdAt || "2026").slice(0, 4)}-${String(i + 1).padStart(4, "0")}`,
+      refNo: n.refNo || n.id,
       stats: computeBatchStats(n),
       sourceType: n.sourceType || "Manual",
     }));
@@ -236,7 +245,7 @@ export default function CommunicationHistoryPage({
     const win = window.open("", "_blank", "width=1100,height=760");
     if (!win) return;
     win.document.open();
-    win.document.write(`<!doctype html><html><head><title>Communication History</title><style>body{font-family:Arial,sans-serif;font-size:11px;margin:20px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:6px;text-align:left}th{background:#f1f5f9}@page{size:landscape}</style></head><body><h2>${activeSchool?.name || "Greenwood Public School"} — Communication History</h2><table><thead><tr><th>Ref</th><th>Date</th><th>Subject</th><th>Type</th><th>Channels</th><th>Recipients</th><th>Status</th></tr></thead><tbody>${filtered.map((x) => `<tr><td>${x.refNo}</td><td>${fmtDateTime(x.n.createdAt)}</td><td>${x.n.subject}</td><td>${x.sourceType}</td><td>${(x.n.channels || []).join(", ")}</td><td>${x.n.recipientCount || 0}</td><td>${x.stats.displayStatus}</td></tr>`).join("")}</tbody></table></body></html>`);
+    win.document.write(`<!doctype html><html><head><title>Communication History</title><style>body{font-family:Arial,sans-serif;font-size:11px;margin:20px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:6px;text-align:left}th{background:#f1f5f9}@page{size:landscape}</style></head><body><h2>${escapeHtml(activeSchool?.name || "Greenwood Public School")} — Communication History</h2><table><thead><tr><th>Ref</th><th>Date</th><th>Subject</th><th>Type</th><th>Channels</th><th>Recipients</th><th>Status</th></tr></thead><tbody>${filtered.map((x) => `<tr><td>${escapeHtml(x.refNo)}</td><td>${escapeHtml(fmtDateTime(x.n.createdAt))}</td><td>${escapeHtml(x.n.subject)}</td><td>${escapeHtml(x.sourceType)}</td><td>${escapeHtml((x.n.channels || []).join(", "))}</td><td>${escapeHtml(x.n.recipientCount || 0)}</td><td>${escapeHtml(x.stats.displayStatus)}</td></tr>`).join("")}</tbody></table></body></html>`);
     win.document.close();
     win.onload = () => setTimeout(() => { win.focus(); win.print(); }, 220);
   };
@@ -432,7 +441,12 @@ export default function CommunicationHistoryPage({
                   <tbody>
                     {recs.map((r, i) => (
                       <tr key={`${r.recipientId}-${r.channel}-${i}`} style={{ borderTop: "1px solid var(--border)" }}>
-                        <td style={{ padding: 7 }}><strong>{r.recipientName}</strong><div style={{ fontSize: 10.5, color: "var(--muted)" }}>{maskContact(r.contact || "")}</div></td>
+                        <td style={{ padding: 7 }}>
+                          <strong>{r.recipientName}</strong>
+                          <div style={{ fontSize: 10.5, color: "var(--muted)" }}>
+                            {[r.admissionNo || r.employeeId, r.className ? `${r.className}${r.section ? `-${r.section}` : ""}` : "", maskContact(r.contact || "")].filter(Boolean).join(" · ")}
+                          </div>
+                        </td>
                         <td style={{ padding: 7 }}>{r.channel}</td>
                         <td style={{ padding: 7 }}>{r.status}{r.reason ? ` (${r.reason})` : ""}</td>
                         <td style={{ padding: 7 }}>
