@@ -88,6 +88,7 @@ const CommunicationHistoryPage = lazy(() => import("./communication/Communicatio
 const CommunicationSettingsPage = lazy(() => import("./communication/CommunicationSettingsPage.jsx"));
 // Module 11 — HRMS
 const StaffDirectoryPage = lazy(() => import("./hrms/staff/StaffDirectoryPage.jsx"));
+const StaffProfilePage = lazy(() => import("./hrms/staff/StaffProfilePage.jsx"));
 const AddStaffPage = lazy(() => import("./hrms/staff/AddStaffPage.jsx"));
 const DepartmentDesignationPage = lazy(() => import("./hrms/staff/DepartmentDesignationPage.jsx"));
 const StaffDailyAttendancePage = lazy(() => import("./hrms/attendance/StaffDailyAttendancePage.jsx"));
@@ -340,7 +341,7 @@ export default function WorkspacePage({
   logout,
 }) {
   const { confirm } = useDialog();
-  const { section: routeSection, itemId: routeItemId, subId: routeSubId } = useParams();
+  const { section: routeSection, itemId: routeItemId, subId: routeSubId, detailId: routeDetailId } = useParams();
   const navigate = useNavigate();
 
   const section = VALID_SECTIONS.has(routeSection) ? routeSection : "dashboard";
@@ -1199,6 +1200,20 @@ export default function WorkspacePage({
         ) : section === "hrms" ? (
           (() => {
             const hrmsProps = { activeSchool: headerSchool, activeBranch, activeYear: viewedYear, academicYears: visibleHeaderYears, user: presenter, permissions: presenter?.permissions || null };
+            if (hrmsSubpage === "staff" && hrmsSubId === "profile" && routeDetailId) {
+              return (
+                <Suspense fallback={<LoadingSkeleton rows={2} />}>
+                  <StaffProfilePage staffId={decodeURIComponent(routeDetailId)} {...hrmsProps} />
+                </Suspense>
+              );
+            }
+            if (hrmsSubpage === "staff" && hrmsSubId === "edit" && routeDetailId) {
+              return (
+                <Suspense fallback={<LoadingSkeleton rows={2} />}>
+                  <AddStaffPage editId={decodeURIComponent(routeDetailId)} {...hrmsProps} />
+                </Suspense>
+              );
+            }
             const hrmsKey = hrmsSubId ? `${hrmsSubpage}/${hrmsSubId}` : hrmsSubpage;
             const HrmsMap = {
               "staff": StaffDirectoryPage,

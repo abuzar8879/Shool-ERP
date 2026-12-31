@@ -28,6 +28,7 @@ import {
   Textarea,
 } from "../../../components/ui/index.js";
 import { getAllSubjects } from "../../../data/subjectManagementStore.js";
+import { getAllTeachers } from "../../../data/teacherStore.js";
 
 const STEPS = [
   { id: 1, title: "Personal Details" },
@@ -73,6 +74,7 @@ function emptyExp() {
 }
 
 export default function AddStaffPage({
+  editId = "",
   activeSchool = null,
   activeBranch = null,
   activeYear = null,
@@ -83,6 +85,14 @@ export default function AddStaffPage({
   void activeSchool;
   void user;
   void permissions;
+
+  const isEdit = Boolean(editId);
+  const existingStaff = useMemo(() => {
+    if (!editId) return null;
+    const list = getAllTeachers({ branchId: activeBranch?.id || "", activeOnly: false }) || [];
+    return list.find((t) => String(t.id) === String(editId) || String(t.employeeId || t.code) === String(editId)) || null;
+  }, [editId, activeBranch?.id]);
+  const splitName = (existingStaff?.name || "").trim().split(/\s+/);
 
   const navigate = useNavigate();
   const photoInputRef = useRef(null);
@@ -110,23 +120,23 @@ export default function AddStaffPage({
   // Temporary React state ONLY (no localStorage, no IndexedDB, no API)
   const [form, setForm] = useState({
     // Step 1 — Personal
-    employeeId: "EMP-AUTO-0001",
+    employeeId: existingStaff ? existingStaff.employeeId || existingStaff.code || existingStaff.id : "EMP-AUTO-0001",
     photoName: "",
-    photoUrl: "",
+    photoUrl: existingStaff?.photoUrl || "",
     photoType: "",
-    firstName: "",
-    middleName: "",
-    lastName: "",
-    gender: "",
-    dob: "",
-    bloodGroup: "",
+    firstName: existingStaff ? splitName[0] || "" : "",
+    middleName: existingStaff && splitName.length > 2 ? splitName.slice(1, -1).join(" ") : "",
+    lastName: existingStaff && splitName.length > 1 ? splitName[splitName.length - 1] : "",
+    gender: existingStaff?.gender || "",
+    dob: existingStaff?.dob || "",
+    bloodGroup: existingStaff?.bloodGroup || "",
     maritalStatus: "",
     nationality: "Indian",
     // Step 2 — Contact & Address
-    mobile: "",
+    mobile: existingStaff?.mobile || existingStaff?.phone || "",
     altMobile: "",
-    personalEmail: "",
-    officialEmail: "",
+    personalEmail: existingStaff?.email || "",
+    officialEmail: existingStaff?.email || "",
     curAddr1: "",
     curAddr2: "",
     curCountry: "India",
@@ -298,7 +308,7 @@ export default function AddStaffPage({
       {/* Header */}
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", color: "var(--heading)" }}>
-          Add Staff
+          {isEdit ? "Edit Staff" : "Add Staff"}
         </h1>
         <Button variant="secondary" onClick={() => navigate("/workspace/hrms/staff")}>
           <ArrowLeft size={14} /> Back to Staff Directory
@@ -818,7 +828,7 @@ export default function AddStaffPage({
           ) : (
             <>
               <Button variant="secondary" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}><Eye size={14} /> Preview</Button>
-              <Button variant="primary" disabled={!confirmed} onClick={() => setConfirmOpen(true)}><UserPlus size={14} /> Register Staff</Button>
+              <Button variant="primary" disabled={!confirmed} onClick={() => setConfirmOpen(true)}><UserPlus size={14} /> {isEdit ? "Update Staff" : "Register Staff"}</Button>
             </>
           )}
         </div>
