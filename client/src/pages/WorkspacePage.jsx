@@ -86,6 +86,29 @@ const AutomatedNotificationsPage = lazy(() => import("./communication/AutomatedN
 const MessageTemplatesPage = lazy(() => import("./communication/MessageTemplatesPage.jsx"));
 const CommunicationHistoryPage = lazy(() => import("./communication/CommunicationHistoryPage.jsx"));
 const CommunicationSettingsPage = lazy(() => import("./communication/CommunicationSettingsPage.jsx"));
+// Module 11 — HRMS
+const StaffDirectoryPage = lazy(() => import("./hrms/staff/StaffDirectoryPage.jsx"));
+const AddStaffPage = lazy(() => import("./hrms/staff/AddStaffPage.jsx"));
+const DepartmentDesignationPage = lazy(() => import("./hrms/staff/DepartmentDesignationPage.jsx"));
+const StaffDailyAttendancePage = lazy(() => import("./hrms/attendance/StaffDailyAttendancePage.jsx"));
+const StaffAttendanceReportsPage = lazy(() => import("./hrms/attendance/StaffAttendanceReportsPage.jsx"));
+const LeavePoliciesPage = lazy(() => import("./hrms/leave/LeavePoliciesPage.jsx"));
+const LeaveApplicationPage = lazy(() => import("./hrms/leave/LeaveApplicationPage.jsx"));
+const LeaveApprovalPage = lazy(() => import("./hrms/leave/LeaveApprovalPage.jsx"));
+const LeaveBalancePage = lazy(() => import("./hrms/leave/LeaveBalancePage.jsx"));
+const SalaryStructurePage = lazy(() => import("./hrms/payroll/SalaryStructurePage.jsx"));
+const AllowancesDeductionsPage = lazy(() => import("./hrms/payroll/AllowancesDeductionsPage.jsx"));
+const PayrollProcessingPage = lazy(() => import("./hrms/payroll/PayrollProcessingPage.jsx"));
+const SalarySlipsPage = lazy(() => import("./hrms/payroll/SalarySlipsPage.jsx"));
+const LoanAdvancePage = lazy(() => import("./hrms/payroll/LoanAdvancePage.jsx"));
+const StatutoryDeductionsPage = lazy(() => import("./hrms/payroll/StatutoryDeductionsPage.jsx"));
+const PerformanceEvaluationPage = lazy(() => import("./hrms/PerformanceEvaluationPage.jsx"));
+const VacancyManagementPage = lazy(() => import("./hrms/recruitment/VacancyManagementPage.jsx"));
+const CandidateApplicationsPage = lazy(() => import("./hrms/recruitment/CandidateApplicationsPage.jsx"));
+const InterviewSelectionPage = lazy(() => import("./hrms/recruitment/InterviewSelectionPage.jsx"));
+const StaffOnboardingPage = lazy(() => import("./hrms/recruitment/StaffOnboardingPage.jsx"));
+const StaffExitManagementPage = lazy(() => import("./hrms/StaffExitManagementPage.jsx"));
+const HrReportsPage = lazy(() => import("./hrms/HrReportsPage.jsx"));
 const DashboardPage = lazy(() => import("./DashboardPage.jsx"));
 const SchoolBranchesPage = lazy(() => import("./SchoolBranchesPage.jsx"));
 const AcademicYearsPage = lazy(() => import("./AcademicYearsPage.jsx"));
@@ -119,7 +142,7 @@ const HelpdeskPage = lazy(() => import("./HelpdeskPage.jsx"));
 const MisReportsDashboardPage = lazy(() => import("./MisReportsDashboardPage.jsx"));
 const MisReportPage = lazy(() => import("./MisReportPage.jsx"));
 
-const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "certificates", "academics", "learning", "communication", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "late-fee-setups", "fee-collection", "fee-receipts", "fee-reminders", "fee-collection-reports", "student-fees-report", "balance-fees-report", "fees-summary-report", "financial-mis-reports", "mis-reports-dashboard", "mis-report-student-strength", "mis-report-admission-analysis", "mis-report-attendance-analysis", "mis-report-fee-collection", "mis-report-fee-outstanding", "mis-report-examination-analysis", "mis-report-student-performance", "mis-report-teacher-performance", "mis-report-staff-attendance", "mis-report-transport", "mis-report-inventory", "mis-report-classwise", "mis-report-yearwise", "mis-report-custom-builder", "inventory-dashboard", "inventory-categories", "inventory-items", "inventory-units", "inventory-stores", "inventory-departments", "inventory-vendors", "inventory-requisitions", "inventory-purchase-orders", "inventory-grn", "inventory-stock", "inventory-consumables", "inventory-assets", "inventory-alerts", "inventory-reports", "helpdesk-dashboard", "helpdesk-tickets", "helpdesk-create", "helpdesk-ticket", "helpdesk-ticket-assignment", "helpdesk-department-allocation", "helpdesk-priority-escalation", "helpdesk-response-management", "helpdesk-resolution-tracking", "helpdesk-query-reports"]);
+const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "certificates", "academics", "learning", "communication", "hrms", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "late-fee-setups", "fee-collection", "fee-receipts", "fee-reminders", "fee-collection-reports", "student-fees-report", "balance-fees-report", "fees-summary-report", "financial-mis-reports", "mis-reports-dashboard", "mis-report-student-strength", "mis-report-admission-analysis", "mis-report-attendance-analysis", "mis-report-fee-collection", "mis-report-fee-outstanding", "mis-report-examination-analysis", "mis-report-student-performance", "mis-report-teacher-performance", "mis-report-staff-attendance", "mis-report-transport", "mis-report-inventory", "mis-report-classwise", "mis-report-yearwise", "mis-report-custom-builder", "inventory-dashboard", "inventory-categories", "inventory-items", "inventory-units", "inventory-stores", "inventory-departments", "inventory-vendors", "inventory-requisitions", "inventory-purchase-orders", "inventory-grn", "inventory-stock", "inventory-consumables", "inventory-assets", "inventory-alerts", "inventory-reports", "helpdesk-dashboard", "helpdesk-tickets", "helpdesk-create", "helpdesk-ticket", "helpdesk-ticket-assignment", "helpdesk-department-allocation", "helpdesk-priority-escalation", "helpdesk-response-management", "helpdesk-resolution-tracking", "helpdesk-query-reports"]);
 
 const INVENTORY_PLACEHOLDERS = {};
 
@@ -331,6 +354,8 @@ export default function WorkspacePage({
   const learningSubpage = section === "learning" ? (routeItemId || "") : "";
   const learningSubId = section === "learning" ? (routeSubId || "") : "";
   const communicationSubpage = section === "communication" ? (routeItemId || "") : "";
+  const hrmsSubpage = section === "hrms" ? (routeItemId || "") : "";
+  const hrmsSubId = section === "hrms" ? (routeSubId || "") : "";
   const activeNavSection =
     section === "verify" || section === "edit-student"
       ? "applications"
@@ -384,6 +409,12 @@ export default function WorkspacePage({
       ? ["send", "circulars", "notice-board", "automation", "templates", "history", "settings"].includes(communicationSubpage)
         ? `communication/${communicationSubpage}`
         : "communication/send"
+      : section === "hrms"
+      ? hrmsSubId
+        ? `hrms/${hrmsSubpage}/${hrmsSubId}`
+        : hrmsSubpage
+        ? `hrms/${hrmsSubpage}`
+        : "hrms/staff"
       : section;
   const setSection = (nextSection) => {
     if (
@@ -394,7 +425,8 @@ export default function WorkspacePage({
       String(nextSection || "").startsWith("certificates/") ||
       String(nextSection || "").startsWith("academics/") ||
       String(nextSection || "").startsWith("learning/") ||
-      String(nextSection || "").startsWith("communication/")
+      String(nextSection || "").startsWith("communication/") ||
+      String(nextSection || "").startsWith("hrms/")
     ) {
       navigate(`/workspace/${nextSection}`);
       return;
@@ -1164,6 +1196,41 @@ export default function WorkspacePage({
               <SendNotificationPage activeSchool={headerSchool} activeBranch={activeBranch} activeYear={viewedYear} academicYears={visibleHeaderYears} user={presenter} permissions={presenter?.permissions || null} />
             </Suspense>
           )
+        ) : section === "hrms" ? (
+          (() => {
+            const hrmsProps = { activeSchool: headerSchool, activeBranch, activeYear: viewedYear, academicYears: visibleHeaderYears, user: presenter, permissions: presenter?.permissions || null };
+            const hrmsKey = hrmsSubId ? `${hrmsSubpage}/${hrmsSubId}` : hrmsSubpage;
+            const HrmsMap = {
+              "staff": StaffDirectoryPage,
+              "staff/add": AddStaffPage,
+              "departments": DepartmentDesignationPage,
+              "attendance/daily": StaffDailyAttendancePage,
+              "attendance/reports": StaffAttendanceReportsPage,
+              "leave/policies": LeavePoliciesPage,
+              "leave/applications": LeaveApplicationPage,
+              "leave/approval": LeaveApprovalPage,
+              "leave/balance": LeaveBalancePage,
+              "payroll/salary-structure": SalaryStructurePage,
+              "payroll/components": AllowancesDeductionsPage,
+              "payroll/processing": PayrollProcessingPage,
+              "payroll/salary-slips": SalarySlipsPage,
+              "payroll/loans": LoanAdvancePage,
+              "payroll/statutory": StatutoryDeductionsPage,
+              "performance": PerformanceEvaluationPage,
+              "recruitment/vacancies": VacancyManagementPage,
+              "recruitment/applications": CandidateApplicationsPage,
+              "recruitment/interviews": InterviewSelectionPage,
+              "recruitment/onboarding": StaffOnboardingPage,
+              "exit": StaffExitManagementPage,
+              "reports": HrReportsPage,
+            };
+            const HrmsComponent = HrmsMap[hrmsKey] || StaffDirectoryPage;
+            return (
+              <Suspense fallback={<LoadingSkeleton rows={2} />}>
+                <HrmsComponent {...hrmsProps} />
+              </Suspense>
+            );
+          })()
         ) : section === "add-student" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}>
             <OfflineAddStudentPage />
