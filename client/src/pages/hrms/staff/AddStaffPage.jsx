@@ -28,7 +28,7 @@ import {
   Textarea,
 } from "../../../components/ui/index.js";
 import { getAllSubjects } from "../../../data/subjectManagementStore.js";
-import { getAllTeachers } from "../../../data/teacherStore.js";
+import { MOCK_STAFF } from "../../../data/hrmsMockData.js";
 
 const STEPS = [
   { id: 1, title: "Personal Details" },
@@ -89,10 +89,9 @@ export default function AddStaffPage({
   const isEdit = Boolean(editId);
   const existingStaff = useMemo(() => {
     if (!editId) return null;
-    const list = getAllTeachers({ branchId: activeBranch?.id || "", activeOnly: false }) || [];
-    return list.find((t) => String(t.id) === String(editId) || String(t.employeeId || t.code) === String(editId)) || null;
-  }, [editId, activeBranch?.id]);
-  const splitName = (existingStaff?.name || "").trim().split(/\s+/);
+    return MOCK_STAFF.find((t) => String(t.id) === String(editId) || String(t.employeeId) === String(editId)) || null;
+  }, [editId]);
+  const splitName = (existingStaff?.name || "").replace(/^Dr\.\s*/i, "").trim().split(/\s+/);
 
   const navigate = useNavigate();
   const photoInputRef = useRef(null);

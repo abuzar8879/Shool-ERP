@@ -28,7 +28,7 @@ import {
   Textarea,
   ToastNotification,
 } from "../../../components/ui/index.js";
-import { getAllTeachers } from "../../../data/teacherStore.js";
+import { MOCK_STAFF } from "../../../data/hrmsMockData.js";
 
 const EMPLOYMENT_TYPES = ["Permanent", "Contractual", "Probation", "Part-time", "Temporary"];
 
@@ -47,24 +47,8 @@ export default function StaffDirectoryPage({
 
   const navigate = useNavigate();
 
-  // Read existing frontend teacher records (no new persistent store, no hardcoded staff)
-  const baseRecords = useMemo(() => {
-    const teachers = getAllTeachers({ branchId: activeBranch?.id || "", activeOnly: false }) || [];
-    return teachers.map((t) => ({
-      ...t,
-      employeeId: t.employeeId || t.code || t.id,
-      department: t.department || "Academics",
-      designation: t.designation || "Teacher",
-      staffType: t.staffType || "Teaching",
-      employmentType: t.employmentType || "Permanent",
-      workShift: t.workShift || "Morning",
-      gender: t.gender || "",
-      mobile: t.mobile || t.phone || "—",
-      email: t.email || "—",
-      joiningDate: t.joiningDate || "—",
-      status: t.status || "Active",
-    }));
-  }, [activeBranch?.id]);
+  // Demo mock staff records for UI preview (no persistent store / backend changes)
+  const baseRecords = useMemo(() => MOCK_STAFF, []);
 
   // Temporary UI status overrides (does not permanently modify records)
   const [statusOverrides, setStatusOverrides] = useState({});

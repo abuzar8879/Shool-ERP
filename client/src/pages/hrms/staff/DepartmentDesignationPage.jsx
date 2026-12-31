@@ -22,6 +22,7 @@ import {
   ToastNotification,
 } from "../../../components/ui/index.js";
 import { getAllTeachers } from "../../../data/teacherStore.js";
+import { MOCK_DEPARTMENTS, MOCK_DESIGNATIONS, MOCK_STAFF } from "../../../data/hrmsMockData.js";
 
 const EMPTY_DEPT = {
   id: "",
@@ -65,9 +66,9 @@ export default function DepartmentDesignationPage({
     [activeBranch?.id]
   );
 
-  // Temporary UI-only state (no persistent data store created)
-  const [departments, setDepartments] = useState([]);
-  const [designations, setDesignations] = useState([]);
+  // Temporary UI-only state pre-seeded with demo mock records for UI preview
+  const [departments, setDepartments] = useState(() => MOCK_DEPARTMENTS);
+  const [designations, setDesignations] = useState(() => MOCK_DESIGNATIONS);
   const [tab, setTab] = useState("departments"); // departments | designations
 
   // Departments filters
@@ -94,7 +95,7 @@ export default function DepartmentDesignationPage({
 
   const staffOptions = useMemo(
     () =>
-      availableTeachers.map((t) => ({
+      (MOCK_STAFF.length ? MOCK_STAFF : availableTeachers).map((t) => ({
         value: t.id,
         label: t.name,
         subtitle: t.employeeId || t.code || t.department || "",
@@ -156,6 +157,8 @@ export default function DepartmentDesignationPage({
   const getDeptName = (id) => departments.find((d) => d.id === id)?.name || "—";
   const getDesigName = (id) => designations.find((d) => d.id === id)?.name || "—";
   const countDesigsForDept = (deptId) => designations.filter((x) => x.departmentId === deptId).length;
+  const countStaffForDept = (deptName) => MOCK_STAFF.filter((s) => s.department === deptName).length;
+  const countStaffForDesig = (desigName) => MOCK_STAFF.filter((s) => s.designation === desigName).length;
 
   const openAddDept = () => {
     setFormError("");
@@ -277,7 +280,7 @@ export default function DepartmentDesignationPage({
     },
     {
       label: "Teaching Staff",
-      value: availableTeachers.length,
+      value: MOCK_STAFF.filter((s) => s.staffType === "Teaching").length,
       bg: "#DCFCE7",
       color: "#15803D",
       Icon: GraduationCap,
@@ -285,7 +288,7 @@ export default function DepartmentDesignationPage({
     },
     {
       label: "Non-Teaching Staff",
-      value: 0,
+      value: MOCK_STAFF.filter((s) => s.staffType === "Non-Teaching").length,
       bg: "#F3E8FF",
       color: "#7E22CE",
       Icon: Users,
@@ -425,7 +428,7 @@ export default function DepartmentDesignationPage({
                       <td style={tdStyle}>{d.type}</td>
                       <td style={tdStyle}>{d.headName || "—"}</td>
                       <td style={tdStyle}>{countDesigsForDept(d.id)}</td>
-                      <td style={tdStyle}>0</td>
+                      <td style={tdStyle}>{countStaffForDept(d.name)}</td>
                       <td style={tdStyle}><StatusPill status={d.status} /></td>
                       <td style={{ ...tdStyle, textAlign: "right", whiteSpace: "nowrap" }}>
                         <div style={{ display: "inline-flex", gap: 4 }}>
@@ -513,7 +516,7 @@ export default function DepartmentDesignationPage({
                       <td style={tdStyle}>{getDeptName(d.departmentId)}</td>
                       <td style={tdStyle}>{d.staffType}</td>
                       <td style={tdStyle}>{getDesigName(d.reportingToId)}</td>
-                      <td style={tdStyle}>0</td>
+                      <td style={tdStyle}>{countStaffForDesig(d.name)}</td>
                       <td style={tdStyle}><StatusPill status={d.status} /></td>
                       <td style={{ ...tdStyle, textAlign: "right", whiteSpace: "nowrap" }}>
                         <div style={{ display: "inline-flex", gap: 4 }}>

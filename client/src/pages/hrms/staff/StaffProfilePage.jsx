@@ -16,7 +16,7 @@ import {
   WalletCards,
 } from "lucide-react";
 import { Button } from "../../../components/ui/index.js";
-import { getAllTeachers } from "../../../data/teacherStore.js";
+import { MOCK_STAFF } from "../../../data/hrmsMockData.js";
 
 const TABS = [
   { id: "overview", label: "Overview" },
@@ -39,23 +39,11 @@ export default function StaffProfilePage({
   const [tab, setTab] = useState("overview");
 
   const staff = useMemo(() => {
-    const list = getAllTeachers({ branchId: activeBranch?.id || "", activeOnly: false }) || [];
-    const found = list.find((t) => String(t.id) === String(staffId) || String(t.employeeId || t.code) === String(staffId));
-    if (!found) return null;
-    return {
-      ...found,
-      employeeId: found.employeeId || found.code || found.id,
-      staffType: found.staffType || "Teaching",
-      department: found.department || "Academics",
-      designation: found.designation || "Teacher",
-      employmentType: found.employmentType || "Permanent",
-      workShift: found.workShift || "Morning",
-      joiningDate: found.joiningDate || "—",
-      mobile: found.mobile || found.phone || "—",
-      email: found.email || "—",
-      status: found.status || "Active",
-    };
-  }, [staffId, activeBranch?.id]);
+    return (
+      MOCK_STAFF.find((t) => String(t.id) === String(staffId) || String(t.employeeId) === String(staffId)) ||
+      null
+    );
+  }, [staffId]);
 
   if (!staff) {
     return (
@@ -169,11 +157,25 @@ export default function StaffProfilePage({
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <div style={cardStyle}>
             <h3 style={secTitleStyle}>Educational Qualifications</h3>
-            <div style={emptyBoxStyle}>No qualification records linked yet (pending backend integration).</div>
+            {(staff.qualifications || []).length === 0 ? (
+              <div style={emptyBoxStyle}>No qualification records linked yet.</div>
+            ) : (
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                <thead><tr style={{ background: "#F8FAFC", textAlign: "left", color: "#475569", fontSize: 11.5 }}><th style={{ padding: 8 }}>Qualification</th><th style={{ padding: 8 }}>University / Board</th><th style={{ padding: 8 }}>Passing Year</th><th style={{ padding: 8 }}>Result</th></tr></thead>
+                <tbody>{staff.qualifications.map((q, i) => <tr key={i} style={{ borderTop: "1px solid var(--border)" }}><td style={{ padding: 8, fontWeight: 600 }}>{q.qualification}</td><td style={{ padding: 8 }}>{q.university}</td><td style={{ padding: 8 }}>{q.year}</td><td style={{ padding: 8 }}>{q.result}</td></tr>)}</tbody>
+              </table>
+            )}
           </div>
           <div style={cardStyle}>
             <h3 style={secTitleStyle}>Previous Employment Experience</h3>
-            <div style={emptyBoxStyle}>No previous experience records linked yet (pending backend integration).</div>
+            {(staff.experiences || []).length === 0 ? (
+              <div style={emptyBoxStyle}>No previous experience records linked yet.</div>
+            ) : (
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                <thead><tr style={{ background: "#F8FAFC", textAlign: "left", color: "#475569", fontSize: 11.5 }}><th style={{ padding: 8 }}>Organisation</th><th style={{ padding: 8 }}>Designation</th><th style={{ padding: 8 }}>From</th><th style={{ padding: 8 }}>To</th></tr></thead>
+                <tbody>{staff.experiences.map((ex, i) => <tr key={i} style={{ borderTop: "1px solid var(--border)" }}><td style={{ padding: 8, fontWeight: 600 }}>{ex.organisation}</td><td style={{ padding: 8 }}>{ex.designation}</td><td style={{ padding: 8 }}>{ex.from}</td><td style={{ padding: 8 }}>{ex.to}</td></tr>)}</tbody>
+              </table>
+            )}
           </div>
         </div>
       )}
@@ -181,14 +183,21 @@ export default function StaffProfilePage({
       {tab === "bank" && (
         <div style={cardStyle}>
           <h3 style={secTitleStyle}><Landmark size={15} /> Bank &amp; Statutory Details (Masked)</h3>
-          <InfoGrid rows={[["Account Holder", staff.name], ["Bank Name", "—"], ["Account Number", "••••••••"], ["IFSC Code", "—"], ["PAN Number", "••••••"], ["Aadhaar Number", "••••••••"], ["UAN Number", "—"], ["PF / ESIC", "—"], ["Applicable Deductions", "Configured on Payroll phase"]]} />
+          <InfoGrid rows={[["Account Holder", staff.name], ["Bank Name", staff.bankName || "—"], ["Account Number", staff.accountNo ? `••••••${staff.accountNo.slice(-4)}` : "—"], ["IFSC Code", staff.ifsc || "—"], ["PAN Number", staff.pan ? `•••••${staff.pan.slice(-4)}` : "—"], ["Aadhaar Number", staff.aadhaar ? `••••••••${staff.aadhaar.slice(-4)}` : "—"], ["UAN Number", staff.uan || "—"], ["PF / ESIC", "Demo UI only"], ["Applicable Deductions", "PF · Professional Tax (UI only)"]]} />
         </div>
       )}
 
       {tab === "documents" && (
         <div style={cardStyle}>
           <h3 style={secTitleStyle}><FileText size={15} /> Documents</h3>
-          <div style={emptyBoxStyle}>No uploaded documents found for this staff member (pending backend file storage).</div>
+          {(staff.documents || []).length === 0 ? (
+            <div style={emptyBoxStyle}>No uploaded documents found for this staff member.</div>
+          ) : (
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+              <thead><tr style={{ background: "#F8FAFC", textAlign: "left", color: "#475569", fontSize: 11.5 }}><th style={{ padding: 8 }}>Document Name</th><th style={{ padding: 8 }}>File Name</th><th style={{ padding: 8 }}>Status</th></tr></thead>
+              <tbody>{staff.documents.map((d, i) => <tr key={i} style={{ borderTop: "1px solid var(--border)" }}><td style={{ padding: 8, fontWeight: 600 }}>{d.name}</td><td style={{ padding: 8, color: "var(--muted)" }}>{d.fileName || "—"}</td><td style={{ padding: 8 }}><Badge label={d.status} bg={d.status === "Uploaded" ? "#DCFCE7" : "#FEF3C7"} color={d.status === "Uploaded" ? "#15803D" : "#B45309"} /></td></tr>)}</tbody>
+            </table>
+          )}
         </div>
       )}
 
