@@ -380,3 +380,10 @@ export const MOCK_DEDUCTIONS = [
   { id: "ded-wel", kind: "deduction", code: "SWF", name: "Staff Welfare Fund", description: "Annual staff welfare contribution.", calcType: "Percentage", defaultValue: 1, calcBase: "Basic Salary", frequency: "Monthly", staffScope: "All Staff", departments: [], designations: [], allowOverride: false, showOnSlip: true, status: "Active" },
   { id: "ded-unif", kind: "deduction", code: "UNIF", name: "Uniform Recovery", description: "One-time uniform cost recovery.", calcType: "Fixed Amount", defaultValue: 1500, calcBase: "—", frequency: "One-Time", staffScope: "Non-Teaching Staff", departments: [], designations: [], allowOverride: true, showOnSlip: true, status: "Inactive" },
 ];
+
+export const MOCK_PAYROLL_HISTORY = [
+  { id: "pay-1", refNo: "PAY-2026-11", month: "November 2026", fy: "2026-2027", department: "All Departments", employees: 5, gross: 313200, deductions: 31900, net: 281300, processedBy: "School Admin", status: "Paid" },
+  { id: "pay-2", refNo: "PAY-2026-10", month: "October 2026", fy: "2026-2027", department: "All Departments", employees: 5, gross: 313200, deductions: 31900, net: 281300, processedBy: "School Admin", status: "Paid" },
+  { id: "pay-3", refNo: "PAY-2026-09", month: "September 2026", fy: "2026-2027", department: "All Departments", employees: 5, gross: 311000, deductions: 31400, net: 279600, processedBy: "HR Manager", status: "Finalised" },
+  { id: "pay-4", refNo: "PAY-2026-12", month: "December 2026", fy: "2026-2027", department: "All Departments", employees: 5, gross: 313200, deductions: 31900, net: 281300, processedBy: "School Admin", status: "Under Review" },
+];
