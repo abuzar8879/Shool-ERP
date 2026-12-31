@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Bell, Building2, Calendar, ChevronDown, LogOut, MapPin, Menu, PanelLeft, UserRound } from "lucide-react";
+import { Building2, Calendar, ChevronDown, LogOut, MapPin, Menu, PanelLeft, UserRound } from "lucide-react";
+import { NotificationBell } from "../communication/NotificationBell.jsx";
 
 export function Header({
   activeSchool,
@@ -16,23 +17,21 @@ export function Header({
   onToggleSidebar,
   onOpenMobileMenu,
   onLogout,
+  onNavigate,
   notifications = [],
 }) {
+  void notifications;
   const [profileOpen, setProfileOpen] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
   const menuRef = useRef(null);
 
   useEffect(() => {
     function onOutside(e) {
       if (menuRef.current && !menuRef.current.contains(e.target)) {
         setProfileOpen(false);
-        setNotifOpen(false);
       }
     }
     document.addEventListener("mousedown", onOutside);
-    const activeBranches = branches.filter((b) => b.status === "ACTIVE");
-
-  return () => document.removeEventListener("mousedown", onOutside);
+    return () => document.removeEventListener("mousedown", onOutside);
   }, []);
 
   const activeBranches = branches.filter((b) => b.status === "ACTIVE");
@@ -161,50 +160,21 @@ export function Header({
         )}
 
         {/* Notifications */}
-        <div style={{ position: "relative" }}>
-          <button
-            type="button"
-            className="ps-btn ps-btn-sm"
-            style={{ width: 36, height: 36, padding: 0, position: "relative" }}
-            aria-label="Notifications"
-            onClick={() => {
-              setNotifOpen((v) => !v);
-              setProfileOpen(false);
-            }}
-          >
-            <Bell size={16} />
-            {notifications.length > 0 && (
-              <span style={{ position: "absolute", top: 6, right: 7, width: 7, height: 7, borderRadius: "999px", background: "#ef4444" }} />
-            )}
-          </button>
-          {notifOpen && (
-            <div
-              style={{
-                position: "absolute",
-                right: 0,
-                top: "calc(100% + 6px)",
-                width: 280,
-                background: "#fff",
-                border: "1px solid var(--border)",
-                borderRadius: "var(--radius-md)",
-                boxShadow: "var(--shadow-md)",
-                padding: 12,
-                zIndex: 45,
-              }}
-            >
-              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Notifications</div>
-              {notifications.length === 0 ? (
-                <div style={{ fontSize: 13, color: "var(--text-muted)" }}>No new notifications.</div>
-              ) : (
-                notifications.map((n, i) => (
-                  <div key={i} style={{ fontSize: 13, padding: "6px 0", borderTop: i ? "1px solid var(--border)" : 0 }}>
-                    {n}
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-        </div>
+        <NotificationBell
+          mode="STAFF"
+          recipientId={user?.id || ""}
+          user={user}
+          scope={{
+            schoolId: activeSchoolId || activeSchool?.id || "default-school",
+            branchId: activeBranchId || "main-campus",
+            academicYearId: activeYearId || "ay-2026-27",
+          }}
+          onOpenAll={() => onNavigate?.("/workspace/communication/history")}
+          onSelectNotification={(n) => {
+            if (n?.targetPath) onNavigate?.(n.targetPath);
+            else onNavigate?.("/workspace/communication/history");
+          }}
+        />
 
         {/* User Profile Dropdown */}
         <div style={{ position: "relative" }}>
@@ -212,7 +182,6 @@ export function Header({
             type="button"
             onClick={() => {
               setProfileOpen((v) => !v);
-              setNotifOpen(false);
             }}
             style={{
               display: "inline-flex",

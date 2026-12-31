@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Sidebar } from "../components/layout/Sidebar.jsx";
 import { Header } from "../components/layout/Header.jsx";
 
@@ -23,6 +24,7 @@ export function AppShell({
   notifications = [],
   children,
 }) {
+  const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem(COLLAPSED_STORAGE_KEY) === "true";
@@ -70,6 +72,7 @@ export function AppShell({
           onToggleSidebar={() => setCollapsed((v) => !v)}
           onOpenMobileMenu={() => setMobileOpen(true)}
           onLogout={onLogout}
+          onNavigate={(path) => navigate(path)}
           notifications={notifications}
         />
 

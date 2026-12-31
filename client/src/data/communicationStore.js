@@ -485,21 +485,72 @@ export function saveNotification({ data = {}, mode = "DRAFT", sender = {} }) {
   return saved;
 }
 
-// ---------- Future Parent Portal & Notification Bell Helpers ----------
+// ---------- Portal & Notification Bell Helpers ----------
 export function getRecipientInbox(baseStudentOrTeacherId) {
   if (!baseStudentOrTeacherId) return [];
   return state.notifications
     .filter(
       (n) =>
         n.status === "Sent" &&
-        n.channels.includes("IN_APP") &&
+        (n.channels || []).includes("IN_APP") &&
         (n.deliveryRecords || []).some((d) => d.baseId === baseStudentOrTeacherId && d.channel === "IN_APP")
     )
     .map((n) => {
       const rec = (n.deliveryRecords || []).find((d) => d.baseId === baseStudentOrTeacherId && d.channel === "IN_APP");
-      return { ...n, readAt: rec?.readAt || "" };
+      const isUnread = rec?.status === "Unread" || (!rec?.readAt && rec?.status !== "Read");
+      return {
+        ...n,
+        readAt: rec?.readAt || "",
+        firstReadAt: rec?.firstReadAt || rec?.readAt || "",
+        deliveryStatus: rec?.status || "Sent",
+        isUnread,
+        recipientKind: rec?.kind || "STUDENT",
+        recipientName: rec?.recipientName || "",
+      };
     })
     .sort((a, b) => new Date(b.sentAt || b.createdAt).getTime() - new Date(a.sentAt || a.createdAt).getTime());
+}
+
+export function getStaffInbox({ role = "", userId = "", scope = {} } = {}) {
+  if (role === "PARENT_STUDENT") return [];
+  const inAppSent = state.notifications.filter(
+    (n) => matchesScope(n, scope) && n.status === "Sent" && (n.channels || []).includes("IN_APP")
+  );
+  if (role === "TEACHER") {
+    return inAppSent
+      .filter((n) =>
+        (n.deliveryRecords || []).some((d) => d.kind === "TEACHER" && (!userId || d.baseId === userId) && d.channel === "IN_APP")
+      )
+      .map((n) => {
+        const rec = (n.deliveryRecords || []).find((d) => d.kind === "TEACHER" && (!userId || d.baseId === userId) && d.channel === "IN_APP");
+        const isUnread = rec?.status === "Unread" || (!rec?.readAt && rec?.status !== "Read");
+        return { ...n, readAt: rec?.readAt || "", firstReadAt: rec?.firstReadAt || rec?.readAt || "", isUnread, targetBaseId: rec?.baseId || userId };
+      })
+      .sort((a, b) => new Date(b.sentAt || b.createdAt).getTime() - new Date(a.sentAt || a.createdAt).getTime());
+  }
+  // School Admin / Super Admin: show actual failed communication alerts from real stored batches
+  const failedItems = state.notifications
+    .filter((n) => matchesScope(n, scope) && (n.deliveryRecords || []).some((d) => d.status === "Failed"))
+    .map((n) => {
+      const fCount = (n.deliveryRecords || []).filter((d) => d.status === "Failed").length;
+      const readKey = `admin-read-${n.id}`;
+      let wasRead = false;
+      try { wasRead = localStorage.getItem(readKey) === "1"; } catch { wasRead = false; }
+      return {
+        id: `alert-failed-${n.id}`,
+        notificationId: n.id,
+        category: n.category || "General",
+        priority: "Urgent",
+        subject: `Failed delivery (${fCount}): ${n.subject}`,
+        message: `${fCount} delivery record(s) failed for "${n.subject}". Open Communication History to review or retry.`,
+        sentAt: n.updatedAt || n.sentAt || n.createdAt,
+        createdAt: n.createdAt,
+        isUnread: !wasRead,
+        targetPath: "/workspace/communication/history",
+      };
+    })
+    .sort((a, b) => new Date(b.sentAt).getTime() - new Date(a.sentAt).getTime());
+  return failedItems;
 }
 
 export function markRecipientNotificationRead(notificationId, baseStudentOrTeacherId) {
@@ -511,8 +562,14 @@ export function markRecipientNotificationRead(notificationId, baseStudentOrTeach
       return {
         ...n,
         deliveryRecords: (n.deliveryRecords || []).map((d) =>
-          d.baseId === baseStudentOrTeacherId && d.channel === "IN_APP" && !d.readAt
-            ? { ...d, status: "Read", readAt: now, updatedAt: now }
+          d.baseId === baseStudentOrTeacherId && d.channel === "IN_APP"
+            ? {
+                ...d,
+                status: "Read",
+                firstReadAt: d.firstReadAt || d.readAt || now,
+                readAt: now,
+                updatedAt: now,
+              }
             : d
         ),
       };
@@ -520,6 +577,64 @@ export function markRecipientNotificationRead(notificationId, baseStudentOrTeach
   };
   persist();
   notify();
+}
+
+export function markRecipientNotificationUnread(notificationId, baseStudentOrTeacherId) {
+  const now = new Date().toISOString();
+  state = {
+    ...state,
+    notifications: state.notifications.map((n) => {
+      if (n.id !== notificationId) return n;
+      return {
+        ...n,
+        deliveryRecords: (n.deliveryRecords || []).map((d) =>
+          d.baseId === baseStudentOrTeacherId && d.channel === "IN_APP"
+            ? {
+                ...d,
+                status: "Unread",
+                firstReadAt: d.firstReadAt || d.readAt || "",
+                readAt: "",
+                updatedAt: now,
+              }
+            : d
+        ),
+      };
+    }),
+  };
+  persist();
+  notify();
+}
+
+export function markAllRecipientNotificationsRead(baseStudentOrTeacherId) {
+  if (!baseStudentOrTeacherId) return;
+  const now = new Date().toISOString();
+  let changed = false;
+  state = {
+    ...state,
+    notifications: state.notifications.map((n) => {
+      if (n.status !== "Sent" || !(n.channels || []).includes("IN_APP")) return n;
+      let hit = false;
+      const next = (n.deliveryRecords || []).map((d) => {
+        if (d.baseId === baseStudentOrTeacherId && d.channel === "IN_APP" && d.status !== "Read") {
+          hit = true;
+          changed = true;
+          return {
+            ...d,
+            status: "Read",
+            firstReadAt: d.firstReadAt || d.readAt || now,
+            readAt: now,
+            updatedAt: now,
+          };
+        }
+        return d;
+      });
+      return hit ? { ...n, deliveryRecords: next } : n;
+    }),
+  };
+  if (changed) {
+    persist();
+    notify();
+  }
 }
 
 export function retryFailedDelivery({ notificationId, recipientId = null, channel = null, user = {} }) {

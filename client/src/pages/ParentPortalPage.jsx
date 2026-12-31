@@ -33,6 +33,8 @@ import StudentMyProgressSection from "../components/portal/StudentMyProgressSect
 import ParentNotificationsSection from "../components/portal/communication/ParentNotificationsSection.jsx";
 import ParentCircularsSection from "../components/portal/communication/ParentCircularsSection.jsx";
 import ParentNoticeBoardSection from "../components/portal/communication/ParentNoticeBoardSection.jsx";
+import { NotificationBell, resolveRelatedTarget } from "../components/communication/NotificationBell.jsx";
+import { getStudentLinkStatus } from "../data/learningContentStore.js";
 import {
   Button,
   FormField,
@@ -842,6 +844,18 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
               <span>{activeAcademicYear}</span>
             </div>
 
+            <NotificationBell
+              mode="PORTAL"
+              recipientId={getStudentLinkStatus({ studentSession: demoStudentSession, selectedApp, presenter }).student?.id || ""}
+              user={presenter}
+              scope={{ schoolId: MOCK_SCHOOL.id || "default-school", branchId: "main-campus", academicYearId: "ay-2026-27" }}
+              onOpenAll={() => setActiveTab("comm-notifications")}
+              onSelectNotification={(n) => {
+                const target = resolveRelatedTarget(n, true);
+                setActiveTab(target.type === "tab" ? target.value : "comm-notifications");
+              }}
+            />
+
             <div
               style={{
                 display: "inline-flex",
@@ -1647,7 +1661,15 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
             />
           )}
 
-          {activeTab === "comm-notifications" && <ParentNotificationsSection />}
+          {activeTab === "comm-notifications" && (
+            <ParentNotificationsSection
+              studentSession={demoStudentSession}
+              selectedApp={selectedApp}
+              presenter={presenter}
+              onNavigateTab={setActiveTab}
+              onToast={showToast}
+            />
+          )}
           {activeTab === "comm-circulars" && (
             <ParentCircularsSection
               studentSession={demoStudentSession}
