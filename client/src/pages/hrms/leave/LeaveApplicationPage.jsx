@@ -23,7 +23,7 @@ import {
   Textarea,
   ToastNotification,
 } from "../../../components/ui/index.js";
-import { MOCK_DEPARTMENTS, MOCK_STAFF } from "../../../data/hrmsMockData.js";
+import { MOCK_DEPARTMENTS, MOCK_LEAVE_APPLICATIONS, MOCK_STAFF } from "../../../data/hrmsMockData.js";
 
 const LEAVE_TYPE_OPTIONS = [
   "Casual Leave (CL)",
@@ -75,8 +75,8 @@ export default function LeaveApplicationPage({
 }) {
   void activeSchool; void activeBranch; void activeYear; void academicYears; void user; void permissions;
 
-  // Temporary React state ONLY (no persistent store, no dummy applications)
-  const [applications, setApplications] = useState([]);
+  // Temporary React state pre-seeded with demo mock data for UI preview
+  const [applications, setApplications] = useState(() => MOCK_LEAVE_APPLICATIONS);
   const [search, setSearch] = useState("");
   const [deptFilter, setDeptFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("ALL");

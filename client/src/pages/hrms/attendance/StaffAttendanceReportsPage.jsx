@@ -25,7 +25,7 @@ import {
   SearchableSelect,
   Select,
 } from "../../../components/ui/index.js";
-import { MOCK_DEPARTMENTS, MOCK_DESIGNATIONS, MOCK_STAFF } from "../../../data/hrmsMockData.js";
+import { MOCK_ATTENDANCE_ROWS, MOCK_DEPARTMENTS, MOCK_DESIGNATIONS, MOCK_STAFF } from "../../../data/hrmsMockData.js";
 
 const REPORTS = [
   { id: "daily", title: "Daily Attendance", desc: "Day-wise check-in, check-out, and staff status snapshot.", Icon: CalendarCheck },
@@ -161,11 +161,16 @@ export default function StaffAttendanceReportsPage({
   };
 
   const summaryCards = useMemo(() => {
-    if (reportType === "daily") return [["Total Staff", 0], ["Present", 0], ["Absent", 0], ["Late", 0], ["Half Day", 0], ["On Leave", 0]];
-    if (reportType === "yearly") return [["Total Employees", 0], ["Total Working Days", 0], ["Average Attendance", "—"], ["Total Absences", 0]];
-    if (reportType === "employee") return [["Working Days", 0], ["Present", 0], ["Absent", 0], ["Late", 0], ["Half Day", 0], ["On Leave", 0]];
-    if (reportType === "late_early") return [["Late Arrivals", 0], ["Early Departures", 0], ["Employees Affected", 0], ["Total Delay Duration", "0m"]];
-    if (reportType === "absentee") return [["Total Employees", 0], ["Absent Employees", 0], ["Employees On Leave", 0], ["Unmarked Attendance", 0]];
+    const p = MOCK_ATTENDANCE_ROWS.filter((r) => r.status === "Present").length;
+    const a = MOCK_ATTENDANCE_ROWS.filter((r) => r.status === "Absent").length;
+    const l = MOCK_ATTENDANCE_ROWS.filter((r) => r.status === "Late").length;
+    const hd = MOCK_ATTENDANCE_ROWS.filter((r) => r.status === "Half Day").length;
+    const ol = MOCK_ATTENDANCE_ROWS.filter((r) => r.status === "On Leave").length;
+    if (reportType === "daily") return [["Total Staff", MOCK_ATTENDANCE_ROWS.length], ["Present", p], ["Absent", a], ["Late", l], ["Half Day", hd], ["On Leave", ol]];
+    if (reportType === "yearly") return [["Total Employees", MOCK_STAFF.length], ["Total Working Days", 242], ["Average Attendance", "92.4%"], ["Total Absences", 18]];
+    if (reportType === "employee") return [["Working Days", 26], ["Present", 22], ["Absent", 1], ["Late", 2], ["Half Day", 1], ["On Leave", 0]];
+    if (reportType === "late_early") return [["Late Arrivals", l], ["Early Departures", 1], ["Employees Affected", 2], ["Total Delay Duration", "50m"]];
+    if (reportType === "absentee") return [["Total Employees", MOCK_ATTENDANCE_ROWS.length], ["Absent Employees", a], ["Employees On Leave", ol], ["Unmarked Attendance", 0]];
     return [];
   }, [reportType]);
 
@@ -335,7 +340,7 @@ export default function StaffAttendanceReportsPage({
           {/* Toolbar */}
           <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
             <div style={{ fontSize: 13, fontWeight: 600, color: "#475569" }}>
-              Matching records: 0
+              Matching records: {MOCK_ATTENDANCE_ROWS.length} (Demo preview)
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", position: "relative" }}>
               {reportType === "employee" && (
@@ -405,11 +410,24 @@ export default function StaffAttendanceReportsPage({
                     </tr>
                   </thead>
                   <tbody>
-                    <tr>
-                      <td colSpan={monthDays.length + 9} style={{ padding: 40, textAlign: "center", color: "var(--muted)", fontSize: 13 }}>
-                        No attendance records found for the selected filters.
-                      </td>
-                    </tr>
+                    {MOCK_ATTENDANCE_ROWS.map((r, idx) => (
+                      <tr key={r.id} style={{ borderTop: "1px solid var(--border)" }}>
+                        <td style={{ padding: "7px 8px" }}>{idx + 1}</td>
+                        <td className="sar-sticky-id" style={{ padding: "7px 8px", fontWeight: 700, color: "#1D4ED8" }}>{r.empCode}</td>
+                        <td className="sar-sticky-name" style={{ padding: "7px 8px", fontWeight: 600 }}>{r.name}</td>
+                        {monthDays.map((d) => {
+                          const code = d.isSun ? "WO" : (d.day + idx) % 13 === 0 ? "A" : (d.day + idx) % 9 === 0 ? "L" : "P";
+                          const clr = code === "WO" ? "#64748B" : code === "A" ? "#B91C1C" : code === "L" ? "#C2410C" : "#15803D";
+                          return <td key={d.day} style={{ padding: "5px 3px", textAlign: "center", fontWeight: 700, color: clr, background: d.isSun ? "#EFF6FF" : "#fff", borderLeft: "1px solid #F1F5F9" }}>{code}</td>;
+                        })}
+                        <td style={{ padding: "5px 6px", textAlign: "center", fontWeight: 700, color: "#15803D", borderLeft: "1px solid #E2E8F0" }}>22</td>
+                        <td style={{ padding: "5px 6px", textAlign: "center", fontWeight: 700, color: "#B91C1C", borderLeft: "1px solid #E2E8F0" }}>2</td>
+                        <td style={{ padding: "5px 6px", textAlign: "center", fontWeight: 700, color: "#C2410C", borderLeft: "1px solid #E2E8F0" }}>2</td>
+                        <td style={{ padding: "5px 6px", textAlign: "center", fontWeight: 700, color: "#7E22CE", borderLeft: "1px solid #E2E8F0" }}>0</td>
+                        <td style={{ padding: "5px 6px", textAlign: "center", fontWeight: 700, color: "#A16207", borderLeft: "1px solid #E2E8F0" }}>0</td>
+                        <td style={{ padding: "5px 6px", textAlign: "center", fontWeight: 700, color: "#1D4ED8", borderLeft: "1px solid #E2E8F0" }}>92%</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
@@ -463,11 +481,25 @@ export default function StaffAttendanceReportsPage({
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <td colSpan={Math.max(1, activeCols.length)} style={{ padding: 44, textAlign: "center", color: "var(--muted)", fontSize: 13 }}>
-                      No attendance records found for the selected filters.
-                    </td>
-                  </tr>
+                  {MOCK_ATTENDANCE_ROWS.map((r) => {
+                    const rowMap = {
+                      daily: [r.empCode, r.name, r.department, r.designation, r.shift, r.checkIn, r.checkOut, r.hours, r.status],
+                      yearly: [r.empCode, r.name, r.department, "92% avg", "222", "11", "9", "91.7%"],
+                      employee: [r.date, "Thu", r.shift, r.checkIn, r.checkOut, r.hours, r.status],
+                      late_early: [r.date, r.empCode, r.name, r.department, r.schedIn, r.checkIn, r.lateBy, r.schedOut, r.checkOut, r.earlyBy],
+                      absentee: [r.empCode, r.name, r.department, r.designation, r.mobile, r.date, r.status, r.leaveStatus],
+                    }[reportType] || [];
+                    const fullCols = REPORT_COLUMNS[reportType] || [];
+                    return (
+                      <tr key={r.id} style={{ borderTop: "1px solid var(--border)" }}>
+                        {fullCols.map((col, ci) =>
+                          hiddenCols[`${reportType}:${col}`] ? null : (
+                            <td key={col} style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>{rowMap[ci] ?? "—"}</td>
+                          )
+                        )}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
               <div style={{ padding: "12px 16px" }}>

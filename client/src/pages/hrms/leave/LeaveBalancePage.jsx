@@ -17,7 +17,7 @@ import {
   Select,
   SideDrawer,
 } from "../../../components/ui/index.js";
-import { MOCK_DEPARTMENTS, MOCK_DESIGNATIONS, MOCK_STAFF } from "../../../data/hrmsMockData.js";
+import { MOCK_DEPARTMENTS, MOCK_DESIGNATIONS, MOCK_LEAVE_APPLICATIONS, MOCK_LEAVE_BALANCES } from "../../../data/hrmsMockData.js";
 
 const LEAVE_YEARS = ["2026-2027", "2025-2026", "2024-2025"];
 
@@ -45,10 +45,10 @@ export default function LeaveBalancePage({
   const deptOptions = useMemo(() => MOCK_DEPARTMENTS.map((d) => ({ value: d.name, label: d.name })), []);
   const desigOptions = useMemo(() => MOCK_DESIGNATIONS.map((d) => ({ value: d.name, label: d.name })), []);
 
-  // Zero fake balances/allocations — display actual staff rows with "—" placeholders when backend data isn't connected
+  // Demo mock leave balance rows for UI preview (no backend/DB persistence)
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return MOCK_STAFF.filter((s) => {
+    return MOCK_LEAVE_BALANCES.filter((s) => {
       if (deptFilter && s.department !== deptFilter) return false;
       if (desigFilter && s.designation !== desigFilter) return false;
       if (staffTypeFilter !== "ALL" && s.staffType !== staffTypeFilter) return false;
@@ -56,6 +56,12 @@ export default function LeaveBalancePage({
       return true;
     });
   }, [deptFilter, desigFilter, staffTypeFilter, search]);
+
+  const kpiTotals = useMemo(() => ({
+    allocated: rows.reduce((a, r) => a + r.allocated, 0),
+    utilised: rows.reduce((a, r) => a + r.utilised, 0),
+    available: rows.reduce((a, r) => a + r.available, 0),
+  }), [rows]);
 
   const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -97,9 +103,9 @@ export default function LeaveBalancePage({
       <div className="lb-kpi-grid">
         {[
           { label: "Total Staff", value: rows.length, bg: "#EFF6FF", color: "#1D4ED8", Icon: Users },
-          { label: "Total Allocated Leaves", value: "—", bg: "#DBEAFE", color: "#1E40AF", Icon: CalendarCheck },
-          { label: "Utilised Leaves", value: "—", bg: "#FFEDD5", color: "#EA580C", Icon: Clock },
-          { label: "Available Leaves", value: "—", bg: "#DCFCE7", color: "#15803D", Icon: CalendarOff },
+          { label: "Total Allocated Leaves", value: kpiTotals.allocated, bg: "#DBEAFE", color: "#1E40AF", Icon: CalendarCheck },
+          { label: "Utilised Leaves", value: kpiTotals.utilised, bg: "#FFEDD5", color: "#EA580C", Icon: Clock },
+          { label: "Available Leaves", value: kpiTotals.available, bg: "#DCFCE7", color: "#15803D", Icon: CalendarOff },
         ].map((k) => (
           <div key={k.label} style={{ ...cardStyle, display: "flex", alignItems: "center", justifyContent: "space-between", height: "100%" }}>
             <div>
@@ -197,10 +203,10 @@ export default function LeaveBalancePage({
                     </td>
                     <td style={tdStyle}>{s.department}</td>
                     <td style={tdStyle}>{s.designation}</td>
-                    <td style={{ ...tdStyle, textAlign: "right", fontWeight: 700, color: "#1D4ED8" }}>—</td>
-                    <td style={{ ...tdStyle, textAlign: "right", fontWeight: 700, color: "#EA580C" }}>—</td>
-                    <td style={{ ...tdStyle, textAlign: "right", fontWeight: 700, color: "#CA8A04" }}>—</td>
-                    <td style={{ ...tdStyle, textAlign: "right", fontWeight: 700, color: "#15803D" }}>—</td>
+                    <td style={{ ...tdStyle, textAlign: "right", fontWeight: 700, color: "#1D4ED8" }}>{s.allocated}</td>
+                    <td style={{ ...tdStyle, textAlign: "right", fontWeight: 700, color: "#EA580C" }}>{s.utilised}</td>
+                    <td style={{ ...tdStyle, textAlign: "right", fontWeight: 700, color: "#CA8A04" }}>{s.pending}</td>
+                    <td style={{ ...tdStyle, textAlign: "right", fontWeight: 700, color: "#15803D" }}>{s.available}</td>
                     <td style={{ ...tdStyle, textAlign: "right", whiteSpace: "nowrap" }}>
                       <Button variant="secondary" onClick={() => setViewEmp(s)}><Eye size={12} /> View Details</Button>
                     </td>
@@ -230,7 +236,9 @@ export default function LeaveBalancePage({
                   <th className="lb-sticky-id" style={{ ...thStyle, background: "#F8FAFC" }}>Employee ID</th>
                   <th className="lb-sticky-name" style={{ ...thStyle, background: "#F8FAFC" }}>Employee Name</th>
                   <th style={thStyle}>Department</th>
-                  <th style={{ ...thStyle, textAlign: "center" }}>Configured Leave Types</th>
+                  <th style={{ ...thStyle, textAlign: "center" }}>CL</th>
+                  <th style={{ ...thStyle, textAlign: "center" }}>SL</th>
+                  <th style={{ ...thStyle, textAlign: "center" }}>EL</th>
                   <th style={{ ...thStyle, textAlign: "right" }}>Total Available</th>
                   <th style={{ ...thStyle, textAlign: "right" }}>Actions</th>
                 </tr>
@@ -238,7 +246,7 @@ export default function LeaveBalancePage({
               <tbody>
                 {paged.length === 0 ? (
                   <tr>
-                    <td colSpan={6} style={emptyTdStyle}>
+                    <td colSpan={8} style={emptyTdStyle}>
                       {search || deptFilter || staffTypeFilter !== "ALL" ? "No employees match the selected filters." : "No leave balance records available."}
                     </td>
                   </tr>
@@ -248,8 +256,10 @@ export default function LeaveBalancePage({
                       <td className="lb-sticky-id" style={{ ...tdStyle, fontWeight: 700, color: "#1D4ED8" }}>{s.employeeId}</td>
                       <td className="lb-sticky-name" style={{ ...tdStyle, fontWeight: 600 }}>{s.name}</td>
                       <td style={tdStyle}>{s.department}</td>
-                      <td style={{ ...tdStyle, textAlign: "center", color: "var(--muted)" }}>— / —</td>
-                      <td style={{ ...tdStyle, textAlign: "right", fontWeight: 700, color: "#15803D" }}>—</td>
+                      <td style={{ ...tdStyle, textAlign: "center", fontWeight: 600 }}>{s.cl}</td>
+                      <td style={{ ...tdStyle, textAlign: "center", fontWeight: 600 }}>{s.sl}</td>
+                      <td style={{ ...tdStyle, textAlign: "center", fontWeight: 600 }}>{s.el}</td>
+                      <td style={{ ...tdStyle, textAlign: "right", fontWeight: 700, color: "#15803D" }}>{s.available}</td>
                       <td style={{ ...tdStyle, textAlign: "right", whiteSpace: "nowrap" }}>
                         <Button variant="secondary" onClick={() => setViewEmp(s)}><Eye size={12} /> View Details</Button>
                       </td>
@@ -279,15 +289,26 @@ export default function LeaveBalancePage({
             </div>
             <div style={subBoxStyle}>
               <div style={subTitleStyle}>Section B — Leave Balance Breakdown</div>
-              <div style={{ textAlign: "center", color: "var(--muted)", padding: 14 }}>
-                No leave balance records available. Dynamic leave types will load once connected to the backend.
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, textAlign: "center" }}>
+                <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, padding: 8 }}><div style={{ fontSize: 11, color: "var(--muted)" }}>CL (Avail/Alloc)</div><strong>{viewEmp.cl}</strong></div>
+                <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, padding: 8 }}><div style={{ fontSize: 11, color: "var(--muted)" }}>SL (Avail/Alloc)</div><strong>{viewEmp.sl}</strong></div>
+                <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, padding: 8 }}><div style={{ fontSize: 11, color: "var(--muted)" }}>EL (Avail/Alloc)</div><strong>{viewEmp.el}</strong></div>
               </div>
             </div>
             <div style={subBoxStyle}>
               <div style={subTitleStyle}>Section C — Leave History</div>
-              <div style={{ textAlign: "center", color: "var(--muted)", padding: 14 }}>
-                No leave application history recorded for {leaveYear}.
-              </div>
+              {MOCK_LEAVE_APPLICATIONS.filter((a) => a.employeeId === viewEmp.id).length === 0 ? (
+                <div style={{ textAlign: "center", color: "var(--muted)", padding: 14 }}>No leave application history recorded for {leaveYear}.</div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  {MOCK_LEAVE_APPLICATIONS.filter((a) => a.employeeId === viewEmp.id).map((a) => (
+                    <div key={a.id} style={{ display: "flex", justifyContent: "space-between", background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, padding: "7px 10px" }}>
+                      <span><strong>{a.appNo}</strong> · {a.leaveType} ({a.fromDate})</span>
+                      <strong>{a.status}</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
               <Button variant="secondary" onClick={() => setViewEmp(null)}>Close</Button>

@@ -25,7 +25,7 @@ import {
   Textarea,
   ToastNotification,
 } from "../../../components/ui/index.js";
-import { MOCK_DEPARTMENTS, MOCK_DESIGNATIONS } from "../../../data/hrmsMockData.js";
+import { MOCK_DEPARTMENTS, MOCK_DESIGNATIONS, MOCK_LEAVE_POLICIES, MOCK_LEAVE_TYPES } from "../../../data/hrmsMockData.js";
 
 const EMPTY_TYPE = {
   id: "",
@@ -104,9 +104,9 @@ export default function LeavePoliciesPage({
 }) {
   void activeSchool; void activeBranch; void user; void permissions;
 
-  // Temporary React state ONLY (no persistent store, no hardcoded policies)
-  const [leaveTypes, setLeaveTypes] = useState([]);
-  const [policies, setPolicies] = useState([]);
+  // Temporary React state pre-seeded with demo mock data for UI preview
+  const [leaveTypes, setLeaveTypes] = useState(() => MOCK_LEAVE_TYPES);
+  const [policies, setPolicies] = useState(() => MOCK_LEAVE_POLICIES);
   const [tab, setTab] = useState("types"); // types | policies
   const [mode, setMode] = useState("list"); // list | policy-form
 

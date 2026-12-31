@@ -25,7 +25,7 @@ import {
   SideDrawer,
   Textarea,
 } from "../../../components/ui/index.js";
-import { MOCK_DEPARTMENTS, MOCK_DESIGNATIONS, MOCK_STAFF } from "../../../data/hrmsMockData.js";
+import { MOCK_DEPARTMENTS, MOCK_DESIGNATIONS, MOCK_SALARIES, MOCK_STAFF } from "../../../data/hrmsMockData.js";
 
 const EARNING_SUGGESTIONS = ["House Rent Allowance (HRA)", "Dearness Allowance (DA)", "Conveyance Allowance", "Medical Allowance", "Special Allowance", "Other Allowance"];
 const DEDUCTION_SUGGESTIONS = ["Provident Fund (PF)", "Professional Tax (PT)", "ESIC", "TDS", "Loan / Advance Recovery", "Other Deduction"];
@@ -69,8 +69,10 @@ export default function SalaryStructurePage({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  // Temporary UI-only state (no hardcoded salary assignments, no calculations)
-  const [assigned] = useState([]);
+  // Demo mock salary structures for UI preview (no persistent store / backend changes)
+  const [assigned] = useState(() => MOCK_SALARIES);
+  const assignedIds = useMemo(() => new Set(assigned.map((a) => a.employeeId)), [assigned]);
+  const totalMonthlyGross = useMemo(() => assigned.reduce((a, r) => a + r.gross, 0), [assigned]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -89,6 +91,7 @@ export default function SalaryStructurePage({
   const unassignedStaff = useMemo(() => {
     const q = search.trim().toLowerCase();
     return MOCK_STAFF.filter((s) => {
+      if (assignedIds.has(s.id)) return false;
       if (deptFilter && s.department !== deptFilter) return false;
       if (desigFilter && s.designation !== desigFilter) return false;
       if (staffTypeFilter !== "ALL" && s.staffType !== staffTypeFilter) return false;
@@ -96,7 +99,19 @@ export default function SalaryStructurePage({
       if (q && !`${s.name} ${s.employeeId}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [deptFilter, desigFilter, staffTypeFilter, empTypeFilter, search]);
+  }, [assignedIds, deptFilter, desigFilter, staffTypeFilter, empTypeFilter, search]);
+
+  const filteredAssigned = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return assigned.filter((s) => {
+      if (deptFilter && s.department !== deptFilter) return false;
+      if (desigFilter && s.designation !== desigFilter) return false;
+      if (staffTypeFilter !== "ALL" && s.staffType !== staffTypeFilter) return false;
+      if (empTypeFilter !== "ALL" && s.employmentType !== empTypeFilter) return false;
+      if (q && !`${s.name} ${s.empCode}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [assigned, deptFilter, desigFilter, staffTypeFilter, empTypeFilter, search]);
 
   const totalPages = Math.max(1, Math.ceil(unassignedStaff.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -276,7 +291,7 @@ export default function SalaryStructurePage({
           { label: "Total Staff", value: MOCK_STAFF.length, bg: "#EFF6FF", color: "#1D4ED8", Icon: Users },
           { label: "Salary Assigned", value: assigned.length, bg: "#DCFCE7", color: "#15803D", Icon: UserCheck },
           { label: "Salary Not Assigned", value: MOCK_STAFF.length - assigned.length, bg: "#FEF3C7", color: "#B45309", Icon: UserMinus },
-          { label: "Total Monthly Gross Salary", value: "₹—", bg: "#DBEAFE", color: "#1E40AF", Icon: IndianRupee },
+          { label: "Total Monthly Gross Salary", value: `₹${totalMonthlyGross.toLocaleString("en-IN")}`, bg: "#DBEAFE", color: "#1E40AF", Icon: IndianRupee },
         ].map((k) => (
           <div key={k.label} style={{ ...cardStyle, display: "flex", alignItems: "center", justifyContent: "space-between", height: "100%" }}>
             <div>
@@ -319,11 +334,38 @@ export default function SalaryStructurePage({
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <td colSpan={11} style={{ padding: 48, textAlign: "center", color: "var(--muted)" }}>
-                  No salary structures assigned yet. Switch to <strong>Unassigned Staff</strong> or click <strong>Assign Salary Structure</strong>.
-                </td>
-              </tr>
+              {filteredAssigned.length === 0 ? (
+                <tr>
+                  <td colSpan={11} style={{ padding: 48, textAlign: "center", color: "var(--muted)" }}>
+                    No salary structures match the selected filters.
+                  </td>
+                </tr>
+              ) : filteredAssigned.map((s) => (
+                <tr key={s.id} style={{ borderTop: "1px solid var(--border)" }}>
+                  <td style={{ ...tdStyle, fontWeight: 700, color: "#1D4ED8", whiteSpace: "nowrap" }}>{s.empCode}</td>
+                  <td style={tdStyle}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+                      <span style={{ width: 32, height: 32, borderRadius: "50%", background: s.avatarBg, color: s.avatarColor, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 11.5, fontWeight: 700 }}>{s.initials}</span>
+                      <div><div style={{ fontWeight: 600 }}>{s.name}</div><div style={{ fontSize: 11, color: "var(--muted)" }}>{s.staffType}</div></div>
+                    </div>
+                  </td>
+                  <td style={tdStyle}>{s.department}</td>
+                  <td style={tdStyle}>{s.designation}</td>
+                  <td style={{ ...tdStyle, textAlign: "right" }}>₹{s.basic.toLocaleString("en-IN")}</td>
+                  <td style={{ ...tdStyle, textAlign: "right", color: "#15803D" }}>₹{s.allowances.toLocaleString("en-IN")}</td>
+                  <td style={{ ...tdStyle, textAlign: "right", fontWeight: 700 }}>₹{s.gross.toLocaleString("en-IN")}</td>
+                  <td style={{ ...tdStyle, textAlign: "right", color: "#B91C1C" }}>₹{s.deductions.toLocaleString("en-IN")}</td>
+                  <td style={{ ...tdStyle, textAlign: "right", fontWeight: 800, color: "#15803D" }}>₹{s.net.toLocaleString("en-IN")}</td>
+                  <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>{s.effectiveFrom}</td>
+                  <td style={{ ...tdStyle, textAlign: "right", whiteSpace: "nowrap" }}>
+                    <div style={{ display: "inline-flex", gap: 4 }}>
+                      <button type="button" title="Edit" style={iconBtnStyle} onClick={() => openAssignForm(s.employeeId)}><Eye size={13} /></button>
+                      <button type="button" title="Revision" style={iconBtnStyle} onClick={() => setRevisionTarget(s)}><TrendingUp size={13} /></button>
+                      <button type="button" title="History" style={iconBtnStyle} onClick={() => setHistoryTarget(s)}><History size={13} /></button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

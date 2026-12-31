@@ -63,14 +63,21 @@ export default function StaffDailyAttendancePage({
   const [deptFilter, setDeptFilter] = useState("");
   const [staffTypeFilter, setStaffTypeFilter] = useState("ALL");
   const [shiftFilter, setShiftFilter] = useState("ALL");
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(true);
 
   // Table search & status filter
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
 
-  // Temporary React state ONLY (no localStorage, IndexedDB, or API)
-  const [marks, setMarks] = useState({}); // { [staffId]: "Present" | "Absent" | "Late" | "Half Day" | "On Leave" }
+  // Temporary React state pre-seeded with demo mock marks for UI preview
+  const [marks, setMarks] = useState({
+    "stf-101": "Present",
+    "stf-102": "Late",
+    "stf-103": "On Leave",
+    "stf-104": "Half Day",
+    "stf-106": "Present",
+    "stf-107": "Absent",
+  });
   const [times, setTimes] = useState({}); // { [staffId]: { in: "08:30", out: "15:30" } }
   const [reviewOpen, setReviewOpen] = useState(false);
   const [noticeModal, setNoticeModal] = useState(null); // { title, body }

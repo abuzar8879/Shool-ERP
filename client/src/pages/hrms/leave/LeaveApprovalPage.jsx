@@ -18,7 +18,7 @@ import {
   Textarea,
   ToastNotification,
 } from "../../../components/ui/index.js";
-import { MOCK_DEPARTMENTS, MOCK_DESIGNATIONS } from "../../../data/hrmsMockData.js";
+import { MOCK_DEPARTMENTS, MOCK_DESIGNATIONS, MOCK_LEAVE_APPLICATIONS } from "../../../data/hrmsMockData.js";
 
 const LEAVE_TYPES = [
   "Casual Leave (CL)",
@@ -49,8 +49,8 @@ export default function LeaveApprovalPage({
   const branchLabel = activeBranch?.name || "Main Campus";
   const yearLabel = activeYear?.name || "2026-2027";
 
-  // Temporary React state ONLY (no persistent store, no dummy records)
-  const [applications, setApplications] = useState([]);
+  // Temporary React state pre-seeded with demo mock data for UI preview
+  const [applications, setApplications] = useState(() => MOCK_LEAVE_APPLICATIONS);
   const [tab, setTab] = useState("Pending"); // Pending | Approved | Rejected | ALL
   const [search, setSearch] = useState("");
   const [deptFilter, setDeptFilter] = useState("");
