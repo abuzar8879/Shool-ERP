@@ -9,13 +9,17 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   Copy,
+  Download,
   Eye,
   FileSpreadsheet,
+  FileText,
   Mail,
   MessageCircle,
   MessageSquare,
   MoreVertical,
+  Paperclip,
   Printer,
   RefreshCw,
   RotateCcw,
@@ -25,6 +29,7 @@ import {
 } from "lucide-react";
 import {
   Button,
+  ConfirmModal,
   Input,
   Pagination,
   Select,
@@ -35,6 +40,7 @@ import {
   COMM_CATEGORIES,
   cancelScheduledNotification,
   duplicateNotificationAsDraft,
+  getCommAttachmentBlob,
   getNotifications,
   rescheduleNotification,
   retryFailedDelivery,
@@ -113,12 +119,13 @@ export default function CommunicationHistoryPage({
   const isStudent = user?.role === "PARENT_STUDENT";
 
   // Tabs & Filters
-  const [tab, setTab] = useState("ALL"); // ALL | MANUAL | AUTOMATED | SCHEDULED | FAILED
+  const [tab, setTab] = useState("ALL"); // ALL | MANUAL | AUTOMATED | SCHEDULED | FAILED | DRAFTS
   const [filterYear, setFilterYear] = useState(activeYear?.id || "ay-2026-27");
   const [search, setSearch] = useState("");
   const [filterChannel, setFilterChannel] = useState("ALL");
   const [filterCategory, setFilterCategory] = useState("ALL");
   const [filterStatus, setFilterStatus] = useState("ALL");
+  const [filterRecipientType, setFilterRecipientType] = useState("ALL");
   const [moreOpen, setMoreOpen] = useState(false);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
@@ -129,10 +136,12 @@ export default function CommunicationHistoryPage({
   const [detailBatch, setDetailBatch] = useState(null);
   const [recTab, setRecTab] = useState("ALL");
   const [recSearch, setRecSearch] = useState("");
+  const [recChannelFilter, setRecChannelFilter] = useState("ALL");
   const [menuState, setMenuState] = useState(null);
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
   const [rescheduleDate, setRescheduleDate] = useState("");
   const [rescheduleTime, setRescheduleTime] = useState("09:00");
+  const [cancelTarget, setCancelTarget] = useState(null);
   const [toast, setToast] = useState(null);
 
   useEffect(() => subscribeCommunicationStore(() => setTick((v) => v + 1)), []);
@@ -167,6 +176,7 @@ export default function CommunicationHistoryPage({
     AUTOMATED: allBatches.filter((x) => x.sourceType === "Automated" || x.sourceType === "Test").length,
     SCHEDULED: allBatches.filter((x) => x.n.status === "Scheduled").length,
     FAILED: allBatches.filter((x) => x.stats.failed > 0).length,
+    DRAFTS: allBatches.filter((x) => x.n.status === "Draft").length,
   }), [allBatches]);
 
   const kpi = useMemo(() => ({
@@ -184,16 +194,23 @@ export default function CommunicationHistoryPage({
       if (tab === "AUTOMATED" && sourceType !== "Automated" && sourceType !== "Test") return false;
       if (tab === "SCHEDULED" && n.status !== "Scheduled") return false;
       if (tab === "FAILED" && stats.failed === 0) return false;
+      if (tab === "DRAFTS" && n.status !== "Draft") return false;
       if (filterChannel !== "ALL" && !(n.channels || []).includes(filterChannel)) return false;
       if (filterCategory !== "ALL" && n.category !== filterCategory) return false;
       if (filterStatus !== "ALL" && stats.displayStatus !== filterStatus) return false;
+      if (filterRecipientType !== "ALL" && String(n.recipientType || "").toLowerCase() !== filterRecipientType.toLowerCase()) return false;
       const d = String(n.createdAt || "").slice(0, 10);
       if (fromDate && d < fromDate) return false;
       if (toDate && d > toDate) return false;
-      if (q && !`${refNo} ${n.subject} ${n.message} ${n.senderName || ""}`.toLowerCase().includes(q)) return false;
+      if (q) {
+        const recText = (n.deliveryRecords || [])
+          .map((r) => `${r.recipientName || ""} ${r.admissionNo || ""} ${r.employeeId || ""} ${r.contact || ""}`)
+          .join(" ");
+        if (!`${refNo} ${n.subject} ${n.message} ${n.senderName || ""} ${recText}`.toLowerCase().includes(q)) return false;
+      }
       return true;
     });
-  }, [allBatches, tab, filterChannel, filterCategory, filterStatus, fromDate, toDate, search]);
+  }, [allBatches, tab, filterChannel, filterCategory, filterStatus, filterRecipientType, fromDate, toDate, search]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -290,16 +307,35 @@ export default function CommunicationHistoryPage({
           { tab: "ALL", label: "Delivered (Live)", value: kpi.delivered, sub: `${kpi.simulated} simulated`, bg: "#DCFCE7", color: "#15803D", Icon: CheckCircle2 },
           { tab: "FAILED", label: "Failed", value: kpi.failed, sub: "Retry eligible", bg: "#FEE2E2", color: "#DC2626", Icon: AlertTriangle },
           { tab: "SCHEDULED", label: "Scheduled", value: kpi.scheduled, sub: "Upcoming", bg: "#DBEAFE", color: "#1E40AF", Icon: CalendarClock },
-        ].map((k) => (
-          <button key={k.label} type="button" onClick={() => setTab(k.tab)} style={{ ...cardStyle, display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer", textAlign: "left" }}>
-            <div>
-              <div style={{ fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>{k.label}</div>
-              <div style={{ fontSize: 24, fontWeight: 700, color: "#0F172A" }}>{k.value}</div>
-              <div style={{ fontSize: 11, color: "#64748B" }}>{k.sub}</div>
-            </div>
-            <div style={{ width: 40, height: 40, borderRadius: 10, background: k.bg, color: k.color, display: "flex", alignItems: "center", justifyContent: "center" }}><k.Icon size={18} /></div>
-          </button>
-        ))}
+        ].map((k) => {
+          const isActive = k.tab !== "ALL" && tab === k.tab;
+          return (
+            <button
+              key={k.label}
+              type="button"
+              onClick={() => { setTab(k.tab); setPage(1); }}
+              style={{
+                ...cardStyle,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 10,
+                height: "100%",
+                cursor: "pointer",
+                textAlign: "left",
+                border: isActive ? "2px solid #2563EB" : "1px solid var(--border)",
+                background: isActive ? "#F8FAFF" : "#fff",
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>{k.label}</div>
+                <div style={{ fontSize: 24, fontWeight: 700, color: "#0F172A", lineHeight: 1.25 }}>{k.value}</div>
+                <div style={{ fontSize: 11, color: "#64748B", marginTop: 2 }}>{k.sub}</div>
+              </div>
+              <div style={{ width: 42, height: 42, borderRadius: 10, background: k.bg, color: k.color, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><k.Icon size={19} /></div>
+            </button>
+          );
+        })}
       </div>
 
       {/* Tabs */}
@@ -310,8 +346,9 @@ export default function CommunicationHistoryPage({
           ["AUTOMATED", "Automated", tabCounts.AUTOMATED],
           ["SCHEDULED", "Scheduled", tabCounts.SCHEDULED],
           ["FAILED", "Failed", tabCounts.FAILED],
+          ["DRAFTS", "Drafts", tabCounts.DRAFTS],
         ].map(([id, lbl, cnt]) => (
-          <button key={id} type="button" onClick={() => { setTab(id); setPage(1); }} style={{ padding: "9px 14px", fontSize: 13, fontWeight: tab === id ? 700 : 500, color: tab === id ? "#2563EB" : "var(--muted)", background: "none", border: "none", borderBottom: tab === id ? "2.5px solid #2563EB" : "2.5px solid transparent", cursor: "pointer" }}>
+          <button key={id} type="button" onClick={() => { setTab(id); setPage(1); }} style={{ padding: "9px 14px", fontSize: 13, fontWeight: tab === id ? 700 : 500, color: tab === id ? "#2563EB" : "var(--muted)", background: "none", border: "none", borderBottom: tab === id ? "2.5px solid #2563EB" : "2.5px solid transparent", cursor: "pointer", whiteSpace: "nowrap" }}>
             {lbl} ({cnt})
           </button>
         ))}
@@ -320,18 +357,19 @@ export default function CommunicationHistoryPage({
       {/* Filters */}
       <div style={cardStyle}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "flex-end" }}>
-          <div style={{ flex: "1 1 200px" }}><label style={labelStyle}>Search</label><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Subject, message, ref no..." /></div>
-          <div style={{ minWidth: 140 }}><label style={labelStyle}>Academic Year</label><Select value={filterYear} onChange={(e) => setFilterYear(e.target.value)}>{(academicYears.length ? academicYears : [{ id: activeYear?.id || "ay-2026-27", name: activeYear?.name || "2026-2027" }]).map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}</Select></div>
-          <div style={{ minWidth: 130 }}><label style={labelStyle}>Channel</label><Select value={filterChannel} onChange={(e) => setFilterChannel(e.target.value)}><option value="ALL">All</option><option value="SMS">SMS</option><option value="WHATSAPP">WhatsApp</option><option value="EMAIL">Email</option><option value="IN_APP">In-app</option></Select></div>
-          <div style={{ minWidth: 135 }}><label style={labelStyle}>Category</label><Select value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)}><option value="ALL">All</option>{COMM_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</Select></div>
+          <div style={{ flex: "1 1 220px" }}><label style={labelStyle}>Search</label><Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Ref no., subject, recipient, adm no..." /></div>
+          <div style={{ minWidth: 140 }}><label style={labelStyle}>Academic Year</label><Select value={filterYear} onChange={(e) => { setFilterYear(e.target.value); setPage(1); }}>{(academicYears.length ? academicYears : [{ id: activeYear?.id || "ay-2026-27", name: activeYear?.name || "2026-2027" }]).map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}</Select></div>
+          <div style={{ minWidth: 130 }}><label style={labelStyle}>Channel</label><Select value={filterChannel} onChange={(e) => { setFilterChannel(e.target.value); setPage(1); }}><option value="ALL">All</option><option value="SMS">SMS</option><option value="WHATSAPP">WhatsApp</option><option value="EMAIL">Email</option><option value="IN_APP">In-app</option></Select></div>
+          <div style={{ minWidth: 135 }}><label style={labelStyle}>Category</label><Select value={filterCategory} onChange={(e) => { setFilterCategory(e.target.value); setPage(1); }}><option value="ALL">All</option>{COMM_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</Select></div>
           <Button variant="secondary" onClick={() => setMoreOpen((o) => !o)}>{moreOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />} More Filters</Button>
-          <Button variant="secondary" onClick={() => { setSearch(""); setFilterChannel("ALL"); setFilterCategory("ALL"); setFilterStatus("ALL"); setFromDate(""); setToDate(""); }}><RotateCcw size={13} /> Reset</Button>
+          <Button variant="secondary" onClick={() => { setSearch(""); setFilterChannel("ALL"); setFilterCategory("ALL"); setFilterStatus("ALL"); setFilterRecipientType("ALL"); setFromDate(""); setToDate(""); setPage(1); }}><RotateCcw size={13} /> Reset</Button>
         </div>
         {moreOpen && (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: 10, marginTop: 10, paddingTop: 10, borderTop: "1px dashed var(--border)" }}>
-            <div><label style={labelStyle}>Delivery Status</label><Select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}><option value="ALL">All</option>{["Draft", "Scheduled", "Sent", "Delivered", "Partially Delivered", "Failed", "Cancelled", "Simulated"].map((s) => <option key={s} value={s}>{s}</option>)}</Select></div>
-            <div><label style={labelStyle}>From Date</label><Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} /></div>
-            <div><label style={labelStyle}>To Date</label><Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} /></div>
+            <div><label style={labelStyle}>Recipient Type</label><Select value={filterRecipientType} onChange={(e) => { setFilterRecipientType(e.target.value); setPage(1); }}><option value="ALL">All</option><option value="Parents">Parents</option><option value="Students">Students</option><option value="Both">Both</option><option value="Teachers">Teachers</option></Select></div>
+            <div><label style={labelStyle}>Delivery Status</label><Select value={filterStatus} onChange={(e) => { setFilterStatus(e.target.value); setPage(1); }}><option value="ALL">All</option>{["Draft", "Scheduled", "Sent", "Delivered", "Partially Delivered", "Failed", "Cancelled", "Simulated"].map((s) => <option key={s} value={s}>{s}</option>)}</Select></div>
+            <div><label style={labelStyle}>From Date</label><Input type="date" value={fromDate} onChange={(e) => { setFromDate(e.target.value); setPage(1); }} /></div>
+            <div><label style={labelStyle}>To Date</label><Input type="date" value={toDate} onChange={(e) => { setToDate(e.target.value); setPage(1); }} /></div>
           </div>
         )}
       </div>
@@ -397,8 +435,14 @@ export default function CommunicationHistoryPage({
           )}
           {menuState.n.status === "Scheduled" && (
             <>
-              <button type="button" style={menuItemStyle} onClick={() => { setRescheduleTarget(menuState.n); setMenuState(null); }}><CalendarClock size={13} /> Reschedule</button>
-              <button type="button" style={{ ...menuItemStyle, color: "#DC2626" }} onClick={() => { cancelScheduledNotification(menuState.n.id, user); setMenuState(null); setToast({ type: "success", message: "Schedule cancelled." }); }}><X size={13} /> Cancel Schedule</button>
+              <button type="button" style={menuItemStyle} onClick={() => {
+                const raw = String(menuState.n.scheduledAt || "");
+                setRescheduleDate(raw.slice(0, 10) || new Date().toISOString().slice(0, 10));
+                setRescheduleTime(raw.slice(11, 16) || "09:00");
+                setRescheduleTarget(menuState.n);
+                setMenuState(null);
+              }}><CalendarClock size={13} /> Reschedule</button>
+              <button type="button" style={{ ...menuItemStyle, color: "#DC2626" }} onClick={() => { setCancelTarget(menuState.n); setMenuState(null); }}><X size={13} /> Cancel Schedule</button>
             </>
           )}
           <button type="button" style={menuItemStyle} onClick={() => { exportRecipientsExcel(menuState.n); setMenuState(null); }}><FileSpreadsheet size={13} /> Export Recipients</button>
@@ -414,18 +458,76 @@ export default function CommunicationHistoryPage({
             if (recTab === "Failed" && r.status !== "Failed") return false;
             if (recTab === "Read" && !r.readAt && r.status !== "Read") return false;
             if (recTab === "Simulated" && r.status !== "Simulated" && r.status !== "Sent") return false;
-            if (recSearch.trim() && !`${r.recipientName} ${r.channel}`.toLowerCase().includes(recSearch.trim().toLowerCase())) return false;
+            if (recChannelFilter !== "ALL" && r.channel !== recChannelFilter) return false;
+            if (recSearch.trim() && !`${r.recipientName} ${r.admissionNo || ""} ${r.employeeId || ""} ${r.channel} ${r.contact || ""}`.toLowerCase().includes(recSearch.trim().toLowerCase())) return false;
             return true;
           });
+          const timelineEvents = [
+            { label: "Created", time: live.n.createdAt, color: "#2563EB", detail: `By ${live.n.senderName || "School Admin"}` },
+            live.n.scheduledAt ? { label: "Scheduled", time: live.n.scheduledAt, color: "#1D4ED8", detail: "Queued for delivery" } : null,
+            live.n.sentAt ? { label: live.n.deliveryMode === "Live" ? "Sent" : "Dispatched (Demo)", time: live.n.sentAt, color: "#15803D", detail: `${live.stats.total} recipient record(s)` } : null,
+            live.stats.failed > 0 ? { label: "Failures Detected", time: live.n.updatedAt || live.n.sentAt, color: "#DC2626", detail: `${live.stats.failed} failed record(s)` } : null,
+            live.stats.read > 0 ? { label: "Read Activity", time: "", color: "#0F766E", detail: `${live.stats.read} recipient(s) opened` } : null,
+            live.n.cancelledAt ? { label: "Cancelled", time: live.n.cancelledAt, color: "#64748B", detail: `By ${live.n.cancelledBy || "School Admin"}` } : null,
+          ].filter(Boolean);
+          const previewAttachment = async (att) => {
+            try {
+              const file = await getCommAttachmentBlob(att.fileId);
+              if (!file?.blob) { setToast({ type: "error", message: "Attachment blob unavailable in this browser." }); return; }
+              const url = URL.createObjectURL(file.blob);
+              window.open(url, "_blank", "noopener,noreferrer");
+              setTimeout(() => URL.revokeObjectURL(url), 10000);
+            } catch {
+              setToast({ type: "error", message: "Could not preview attachment." });
+            }
+          };
           return (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, fontSize: 12, background: "#F8FAFC", padding: 10, borderRadius: 8 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontSize: 12, background: "#F8FAFC", padding: 12, borderRadius: 10, border: "1px solid #E2E8F0" }}>
+                <div><strong>Ref No:</strong> {live.refNo}</div>
                 <div><strong>Type:</strong> {live.sourceType}</div>
                 <div><strong>Mode:</strong> {live.n.deliveryMode || "Demo"}</div>
                 <div><strong>Sent By:</strong> {live.n.senderName || "School Admin"}</div>
+                <div><strong>Category:</strong> {live.n.category || "General"}</div>
                 <div><strong>Date:</strong> {fmtDateTime(live.n.createdAt)}</div>
               </div>
-              <div style={{ border: "1px solid var(--border)", borderRadius: 8, padding: 12, fontSize: 13, whiteSpace: "pre-wrap" }}>{live.n.message}</div>
+              <div style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 12, fontSize: 13, lineHeight: 1.55, whiteSpace: "pre-wrap", color: "#1E293B" }}>{live.n.message}</div>
+
+              {/* Attachment Preview UI */}
+              {Array.isArray(live.n.attachments) && live.n.attachments.length > 0 && (
+                <div style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 12, background: "#F8FAFC" }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: "#17365D", marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
+                    <Paperclip size={13} /> Attachments ({live.n.attachments.length})
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    {live.n.attachments.map((att) => (
+                      <div key={att.fileId} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, background: "#fff", border: "1px solid var(--border)", borderRadius: 8, padding: "7px 10px", fontSize: 12 }}>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          <FileText size={13} color="#2563EB" /> {att.name}
+                        </span>
+                        <Button variant="secondary" onClick={() => previewAttachment(att)}><Download size={12} /> Preview</Button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Delivery Timeline UI */}
+              <div style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 12 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: "#17365D", marginBottom: 10, display: "flex", alignItems: "center", gap: 6 }}>
+                  <Clock size={13} /> Delivery Timeline
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 10, borderLeft: "2px solid #DBEAFE", paddingLeft: 12, marginLeft: 4 }}>
+                  {timelineEvents.map((ev) => (
+                    <div key={ev.label} style={{ position: "relative" }}>
+                      <span style={{ position: "absolute", left: -17, top: 3, width: 8, height: 8, borderRadius: 99, background: ev.color }} />
+                      <div style={{ fontSize: 12, fontWeight: 700, color: "#0F172A" }}>{ev.label}</div>
+                      <div style={{ fontSize: 11, color: "#64748B" }}>{ev.detail}{ev.time ? ` · ${fmtDateTime(ev.time)}` : ""}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
                 <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
                   {["ALL", "Simulated", "Read", "Failed"].map((t) => (
@@ -434,7 +536,16 @@ export default function CommunicationHistoryPage({
                 </div>
                 <Button variant="secondary" onClick={() => exportRecipientsExcel(live.n)}><FileSpreadsheet size={12} /> Export</Button>
               </div>
-              <Input value={recSearch} onChange={(e) => setRecSearch(e.target.value)} placeholder="Search recipient..." />
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 120px", gap: 8 }}>
+                <Input value={recSearch} onChange={(e) => setRecSearch(e.target.value)} placeholder="Search recipient, adm no., contact..." />
+                <Select value={recChannelFilter} onChange={(e) => setRecChannelFilter(e.target.value)}>
+                  <option value="ALL">All Ch.</option>
+                  <option value="SMS">SMS</option>
+                  <option value="WHATSAPP">WhatsApp</option>
+                  <option value="EMAIL">Email</option>
+                  <option value="IN_APP">In-app</option>
+                </Select>
+              </div>
               <div style={{ maxHeight: 320, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 8 }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
                   <thead><tr style={{ background: "#F8FAFC", textAlign: "left" }}><th style={{ padding: 7 }}>Recipient</th><th style={{ padding: 7 }}>Channel</th><th style={{ padding: 7 }}>Status</th><th style={{ padding: 7 }}>Action</th></tr></thead>
@@ -467,19 +578,44 @@ export default function CommunicationHistoryPage({
       {/* Reschedule Modal */}
       {rescheduleTarget && (
         <div style={modalOverlayStyle} onClick={() => setRescheduleTarget(null)}>
-          <div style={{ ...modalCardStyle, maxWidth: 380 }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ margin: "0 0 10px", color: "#17365D" }}>Reschedule Message</h3>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              <div><label style={labelStyle}>Date</label><Input type="date" value={rescheduleDate} onChange={(e) => setRescheduleDate(e.target.value)} /></div>
-              <div><label style={labelStyle}>Time</label><Input type="time" value={rescheduleTime} onChange={(e) => setRescheduleTime(e.target.value)} /></div>
+          <div style={{ ...modalCardStyle, maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+              <CalendarClock size={18} color="#2563EB" />
+              <h3 style={{ margin: 0, color: "#17365D", fontSize: 17 }}>Reschedule Message</h3>
             </div>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 14 }}>
+            <p style={{ margin: "0 0 12px", fontSize: 12.5, color: "var(--muted)" }}>
+              <strong>{rescheduleTarget.refNo || rescheduleTarget.id}</strong> — {rescheduleTarget.subject}
+            </p>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <div><label style={labelStyle}>New Date</label><Input type="date" value={rescheduleDate} onChange={(e) => setRescheduleDate(e.target.value)} /></div>
+              <div><label style={labelStyle}>New Time</label><Input type="time" value={rescheduleTime} onChange={(e) => setRescheduleTime(e.target.value)} /></div>
+            </div>
+            <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 10, background: "#F8FAFC", padding: "7px 10px", borderRadius: 7 }}>
+              Choose a future date and time. Currently scheduled: {fmtDateTime(rescheduleTarget.scheduledAt)}
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
               <Button variant="secondary" onClick={() => setRescheduleTarget(null)}>Cancel</Button>
-              <Button variant="primary" onClick={() => { try { rescheduleNotification(rescheduleTarget.id, `${rescheduleDate}T${rescheduleTime}`); setRescheduleTarget(null); setToast({ type: "success", message: "Rescheduled." }); } catch (e) { setToast({ type: "error", message: e.message }); } }}>Save</Button>
+              <Button variant="primary" disabled={!rescheduleDate || !rescheduleTime} onClick={() => { try { rescheduleNotification(rescheduleTarget.id, `${rescheduleDate}T${rescheduleTime}`); setRescheduleTarget(null); setToast({ type: "success", message: "Rescheduled." }); } catch (e) { setToast({ type: "error", message: e.message }); } }}>Save Schedule</Button>
             </div>
           </div>
         </div>
       )}
+
+      {/* Cancel Confirmation Modal */}
+      <ConfirmModal
+        open={Boolean(cancelTarget)}
+        title="Cancel Scheduled Message"
+        message={cancelTarget ? `Cancel scheduled notification "${cancelTarget.subject}"? Recipients will not receive it.` : ""}
+        confirmLabel="Cancel Schedule"
+        onConfirm={() => {
+          if (cancelTarget) {
+            cancelScheduledNotification(cancelTarget.id, user);
+            setToast({ type: "success", message: "Schedule cancelled." });
+          }
+          setCancelTarget(null);
+        }}
+        onCancel={() => setCancelTarget(null)}
+      />
 
       {toast && <ToastNotification type={toast.type} message={toast.message} onClose={() => setToast(null)} />}
     </div>
