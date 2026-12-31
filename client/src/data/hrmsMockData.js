@@ -387,3 +387,91 @@ export const MOCK_PAYROLL_HISTORY = [
   { id: "pay-3", refNo: "PAY-2026-09", month: "September 2026", fy: "2026-2027", department: "All Departments", employees: 5, gross: 311000, deductions: 31400, net: 279600, processedBy: "HR Manager", status: "Finalised" },
   { id: "pay-4", refNo: "PAY-2026-12", month: "December 2026", fy: "2026-2027", department: "All Departments", employees: 5, gross: 313200, deductions: 31900, net: 281300, processedBy: "School Admin", status: "Under Review" },
 ];
+
+function maskValue(value, keep = 4) {
+  const s = String(value || "").trim();
+  if (!s || s === "—") return "—";
+  if (s.length <= keep) return "*".repeat(s.length);
+  return `${"*".repeat(Math.max(4, s.length - keep))}${s.slice(-keep)}`;
+}
+
+// Placeholder breakdown rows strictly for A4 Salary Slip UI preview (no statutory calculations).
+export const MOCK_SALARY_SLIPS = MOCK_STAFF.map((staff, idx) => {
+  const sal = MOCK_SALARIES.find((r) => r.employeeId === staff.id);
+  const statusMap = {
+    "stf-101": "Generated",
+    "stf-102": "Generated",
+    "stf-103": "Pending",
+    "stf-106": "Pending",
+    "stf-107": "On Hold",
+  };
+  const slipStatus = sal ? statusMap[staff.id] || "Pending" : "Payroll Not Finalised";
+  const basic = sal ? sal.basic : 0;
+  const hra = sal ? Math.round(sal.allowances * 0.45) : 0;
+  const da = sal ? Math.round(sal.allowances * 0.25) : 0;
+  const conv = sal ? Math.round(sal.allowances * 0.12) : 0;
+  const med = sal ? Math.round(sal.allowances * 0.08) : 0;
+  const special = sal ? Math.max(0, sal.allowances - hra - da - conv - med) : 0;
+
+  const pf = sal ? Math.round(sal.deductions * 0.35) : 0;
+  const pt = sal ? 200 : 0;
+  const esic = sal ? 0 : 0;
+  const tds = sal ? Math.round(sal.deductions * 0.35) : 0;
+  const loan = sal ? Math.max(0, sal.deductions - pf - pt - esic - tds) : 0;
+
+  return {
+    id: `slip-${staff.id}`,
+    employeeId: staff.id,
+    empCode: staff.employeeId,
+    name: staff.name,
+    initials: staff.initials,
+    avatarBg: staff.avatarBg,
+    avatarColor: staff.avatarColor,
+    department: staff.department,
+    designation: staff.designation,
+    staffType: staff.staffType,
+    employmentType: staff.employmentType,
+    joiningDate: staff.joiningDate,
+    bankName: staff.bankName || "—",
+    maskedAccountNo: maskValue(staff.accountNo, 4),
+    maskedPan: maskValue(staff.pan, 4),
+    maskedUan: maskValue(staff.uan, 4),
+    maskedEsic: staff.id === "stf-104" ? "******4821" : "—",
+    paymentMode: "Bank Transfer (NEFT)",
+    payrollFinalised: Boolean(sal),
+    slipStatus,
+    slipNumber: sal ? `SLIP/2026-12/${String(idx + 1).padStart(3, "0")}` : "—",
+    issueDate: slipStatus === "Generated" ? "31-12-2026" : "Pending",
+    attendance: {
+      workingDays: 26,
+      presentDays: sal ? [25, 24, 23, 22, 26, 25, 24, 22][idx % 8] : 0,
+      paidLeave: sal ? [1, 2, 2, 0, 0, 1, 1, 0][idx % 8] : 0,
+      unpaidLeave: sal ? [0, 0, 1, 0, 0, 0, 1, 0][idx % 8] : 0,
+      payableDays: sal ? [26, 26, 25, 22, 26, 26, 25, 22][idx % 8] : 0,
+    },
+    earnings: sal
+      ? [
+          { label: "Basic Salary", amount: basic },
+          { label: "House Rent Allowance", amount: hra },
+          { label: "Dearness Allowance", amount: da },
+          { label: "Conveyance Allowance", amount: conv },
+          { label: "Medical Allowance", amount: med },
+          { label: "Special Allowance", amount: special },
+          { label: "Other Earnings", amount: 0 },
+        ]
+      : [],
+    deductions: sal
+      ? [
+          { label: "Provident Fund", amount: pf },
+          { label: "Professional Tax", amount: pt },
+          { label: "ESIC", amount: esic },
+          { label: "TDS", amount: tds },
+          { label: "Loan Recovery", amount: loan },
+          { label: "Other Deductions", amount: 0 },
+        ]
+      : [],
+    gross: sal ? sal.gross : 0,
+    totalDeductions: sal ? sal.deductions : 0,
+    net: sal ? sal.net : 0,
+  };
+});
