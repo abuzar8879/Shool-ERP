@@ -215,7 +215,7 @@
 - **2027-01-01**: **Transport Management — Step 1 (Sidebar, Routing & Blank Page Structure)** added immediately after `HUMAN RESOURCE MANAGEMENT` (UI & navigation only; no forms, tables, maps, GPS API, demo data, backend/DB changes, or push):
   - Collapsible admin sidebar group **`TRANSPORT MANAGEMENT`** (`navigation.js`, `Sidebar.jsx`, `WorkspacePage.jsx`) with 10 heading-only pages under `client/src/pages/transport/`:
     - `[x]` Vehicle Management (`/workspace/transport/vehicles` — *UI completed only; 4 clickable KPIs, horizontal filter bar, Fleet Overview table with portal 3-dot menu, reused full-page Add/Edit form [Sections A–G, conditional GPS, temporary browser document uploads & previews], 6-tab View Details page, document expiry drawer, confirmation modal; zero hardcoded records/localStorage/backend*)
-    - `[ ]` Driver Management (`/workspace/transport/drivers`)
+    - `[x]` Driver Management (`/workspace/transport/drivers` — *UI completed only; 4 clickable KPIs, horizontal filter bar, Driver Directory table with portal 3-dot menu, reused Add/Edit form [reusing `MOCK_STAFF` with auto-filled read-only details & Add New Staff shortcut, licence/verification/assignment/documents], 5-tab View Details page, Assign Vehicle modal with duplicate-assignment warning, custom confirm modal; zero fake drivers/localStorage/backend*)
     - `[ ]` Attendant Management (`/workspace/transport/attendants`)
     - Nested **`Routes & Stops`**: `[ ]` Route Management (`/workspace/transport/routes`), `[ ]` Stop Management (`/workspace/transport/stops`)
     - `[ ]` Student Allocation (`/workspace/transport/student-allocation`)
