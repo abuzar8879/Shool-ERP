@@ -118,14 +118,21 @@ export default function DriverManagementPage({
   academicYears = [],
   user = null,
   permissions = null,
+  drivers: sharedDrivers,
+  onDriversChange,
+  vehicles = [],
+  attendants = [],
+  routes = [],
 }) {
   void activeSchool; void activeYear; void academicYears; void user; void permissions;
 
   const navigate = useNavigate();
   const branchName = activeBranch?.name || "Main Campus";
 
-  // Strictly temporary React state (no fake driver records, no localStorage/API/DB)
-  const [drivers, setDrivers] = useState([]);
+  // Uses the shared browser demo store for cross-module assignments.
+  const [localDrivers, setLocalDrivers] = useState([]);
+  const drivers = sharedDrivers ?? localDrivers;
+  const setDrivers = onDriversChange ?? setLocalDrivers;
   const [mode, setMode] = useState("list"); // list | form | view
   const [editingId, setEditingId] = useState(null);
   const [viewingId, setViewingId] = useState(null);
@@ -154,22 +161,23 @@ export default function DriverManagementPage({
   // Reuse HRMS Staff Directory records for employee selection
   const staffOptions = useMemo(
     () =>
-      MOCK_STAFF.map((s) => ({
-        value: s.id,
-        label: `${s.name} · ${s.employeeId} · ${s.mobile}`,
-      })),
-    []
+      [...MOCK_STAFF.filter((staff) => !attendants.some((attendant) => attendant.staffId === staff.id)), ...drivers.filter((driver) => !MOCK_STAFF.some((staff) => staff.id === driver.staffId))].map((s) => ({
+        value: s.id || s.staffId,
+        label: `${s.name} · ${s.employeeId || s.empCode || s.staffId} · ${s.mobile || "Demo contact"}`,
+      })).concat([{ value: "__new_transport_staff__", label: "+ Add fictional transport employee" }]),
+    [drivers, attendants]
   );
   const selectedStaff = useMemo(
-    () => MOCK_STAFF.find((s) => s.id === form.staffId) || null,
-    [form.staffId]
+    () => form.staffId === "__new_transport_staff__" ? { staffId: form.staffId, employeeId: "Generated on save", name: form.newStaffName || "New transport employee", mobile: form.newStaffMobile || "", initials: "NE" } : MOCK_STAFF.find((s) => s.id === form.staffId) || drivers.find((driver) => driver.staffId === form.staffId) || null,
+    [form.staffId, form.newStaffName, form.newStaffMobile, drivers]
   );
 
   // Prepared empty dropdown for future Vehicle Management integration
   const vehicleOptions = useMemo(
-    () => [{ value: "", label: "Unassigned (No vehicles registered yet)" }],
-    []
+    () => [{ value: "", label: "Unassigned" }, ...vehicles.filter((vehicle) => vehicle.status === "Active" && (!vehicle.driverId || vehicle.driverId === (drivers.find((driver) => driver.id === editingId)?.id || ""))).map((vehicle) => ({ value: vehicle.regNo, label: `${vehicle.regNo} · ${vehicle.vehicleType}` }))],
+    [vehicles, drivers, editingId]
   );
+  const routeOptions = useMemo(() => [{ value: "", label: "Unassigned" }, ...routes.filter((route) => route.status === "Active").map((route) => ({ value: route.routeName, label: `${route.routeCode} · ${route.routeName}` }))], [routes]);
 
   const kpis = useMemo(
     () => ({
@@ -262,15 +270,37 @@ export default function DriverManagementPage({
       setFormError("Licence Expiry Date is required.");
       return;
     }
+    if (form.staffId === "__new_transport_staff__" && (!form.newStaffName?.trim() || !form.newStaffMobile?.trim())) {
+      setFormError("Enter the new employee name and mobile number.");
+      return;
+    }
+    if (drivers.some((driver) => driver.id !== editingId && driver.staffId === form.staffId)) {
+      setFormError("This employee already has a transport driver record.");
+      return;
+    }
+    if (attendants.some((attendant) => attendant.staffId === form.staffId)) {
+      setFormError("This employee already has a transport attendant record.");
+      return;
+    }
+    if (form.staffId === "__new_transport_staff__" && [...drivers, ...attendants].some((person) => String(person.mobile || "").replace(/\D/g, "") === String(form.newStaffMobile).replace(/\D/g, "") || String(person.name || "").trim().toLowerCase() === String(form.newStaffName).trim().toLowerCase())) {
+      setFormError("That employee name or mobile number is already used in Transport Management.");
+      return;
+    }
     setFormError("");
+    const transportEmployeeId = form.staffId === "__new_transport_staff__" ? `TRN-DRV-${Date.now().toString().slice(-6)}` : selectedStaff.employeeId;
     const baseData = {
       ...form,
-      name: selectedStaff.name,
-      empCode: selectedStaff.employeeId,
+      staffId: form.staffId === "__new_transport_staff__" ? `transport-driver-staff-${Date.now()}` : form.staffId,
+      employeeId: transportEmployeeId,
+      schoolId: activeSchool?.id || "school-default",
+      branchId: activeBranch?.id || "branch-default",
+      academicYearId: activeYear?.id || "year-default",
+      name: form.staffId === "__new_transport_staff__" ? form.newStaffName.trim() : selectedStaff.name,
+      empCode: transportEmployeeId,
       initials: selectedStaff.initials,
       avatarBg: selectedStaff.avatarBg,
       avatarColor: selectedStaff.avatarColor,
-      mobile: selectedStaff.mobile,
+      mobile: form.staffId === "__new_transport_staff__" ? form.newStaffMobile.trim() : selectedStaff.mobile,
       email: selectedStaff.email,
       department: selectedStaff.department,
       designation: selectedStaff.designation,
@@ -280,13 +310,13 @@ export default function DriverManagementPage({
     };
     if (editingId) {
       setDrivers((prev) => prev.map((d) => (d.id === editingId ? { ...d, ...baseData } : d)));
-      setToast({ type: "success", message: `Driver ${selectedStaff.name} updated in temporary UI state (not persisted).` });
+      setToast({ type: "success", message: `Driver ${selectedStaff.name} updated in the shared demo store.` });
     } else {
       const history = form.vehicleNo
         ? [{ vehicleNo: form.vehicleNo, vehicleType: "—", route: form.routeName || "—", startDate: form.assignmentStartDate || "2027-01-01", endDate: "—", assignedBy: "School Admin", status: "Active" }]
         : [];
       setDrivers((prev) => [{ id: `drv-${Date.now()}`, ...baseData, assignmentHistory: history }, ...prev]);
-      setToast({ type: "success", message: `Driver ${selectedStaff.name} added to temporary UI state (not persisted).` });
+      setToast({ type: "success", message: `Driver ${selectedStaff.name} added to the shared demo store.` });
     }
     setMode("list");
   };
@@ -326,14 +356,19 @@ export default function DriverManagementPage({
         return { ...d, vehicleNo: assignForm.vehicleNo, routeName: assignForm.routeName, assignmentHistory: nextHistory };
       })
     );
-    setToast({ type: "success", message: `Vehicle assignment updated for ${assignModalDriver.name} (UI preview only).` });
+    setToast({ type: "success", message: `Vehicle assignment updated for ${assignModalDriver.name}.` });
     setAssignModalDriver(null);
   };
 
   const removeAssignment = (d) => {
+    if (routes.some((route) => route.vehicleId === d.vehicleId && route.status === "Active")) {
+      setToast({ type: "error", message: "Deactivate or reassign the active route before removing this driver assignment." });
+      setMenuState(null);
+      return;
+    }
     setConfirmState({
       title: "Remove Vehicle Assignment?",
-      message: `Unassign ${d.vehicleNo || "current vehicle"} from ${d.name} in temporary UI state?`,
+      message: `Unassign ${d.vehicleNo || "current vehicle"} from ${d.name} in the browser demo?`,
       onConfirm: () => {
         setDrivers((prev) => prev.map((x) => (x.id === d.id ? { ...x, vehicleNo: "", routeName: "" } : x)));
         setToast({ type: "success", message: `Assignment removed for ${d.name}.` });
@@ -345,9 +380,14 @@ export default function DriverManagementPage({
 
   const toggleActive = (d) => {
     const nextStatus = d.status === "Active" ? "Inactive" : "Active";
+    if (nextStatus !== "Active" && routes.some((route) => route.vehicleId === d.vehicleId && route.status === "Active")) {
+      setToast({ type: "error", message: "Deactivate or reassign the active route before changing this driver status." });
+      setMenuState(null);
+      return;
+    }
     setConfirmState({
       title: `${nextStatus === "Active" ? "Activate" : "Deactivate"} Driver?`,
-      message: `Set ${d.name} status to "${nextStatus}" in temporary UI state?`,
+      message: `Set ${d.name} status to "${nextStatus}" in the browser demo?`,
       onConfirm: () => {
         setDrivers((prev) => prev.map((x) => (x.id === d.id ? { ...x, status: nextStatus } : x)));
         setToast({ type: "success", message: `${d.name} marked as ${nextStatus}.` });
@@ -398,6 +438,7 @@ export default function DriverManagementPage({
               placeholder="Search by employee name, ID or mobile number..."
             />
           </div>
+          {form.staffId === "__new_transport_staff__" && <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 12 }}><div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Fictional employee name *</label><Input value={form.newStaffName || ""} onChange={(event) => setForm((current) => ({ ...current, newStaffName: event.target.value }))} placeholder="Enter demo staff name"/></div><div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Fictional mobile number *</label><Input value={form.newStaffMobile || ""} onChange={(event) => setForm((current) => ({ ...current, newStaffMobile: event.target.value }))} placeholder="Enter demo contact"/></div></div>}
           {selectedStaff && (
             <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: 16, alignItems: "start", background: "#F8FAFC", border: "1px solid var(--border)", borderRadius: 10, padding: 14 }}>
               <div style={{ width: 54, height: 54, borderRadius: "50%", background: selectedStaff.avatarBg, color: selectedStaff.avatarColor, fontWeight: 800, fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -474,7 +515,7 @@ export default function DriverManagementPage({
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(210px, 1fr))", gap: 12 }}>
             <div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Branch</label><Input value={form.branch} onChange={(e) => setForm((f) => ({ ...f, branch: e.target.value }))} /></div>
             <div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Assigned Vehicle</label><SearchableSelect options={vehicleOptions} value={form.vehicleNo} onChange={(v) => setForm((f) => ({ ...f, vehicleNo: v }))} placeholder="Unassigned" /></div>
-            <div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Assigned Route</label><Input value={form.routeName} onChange={(e) => setForm((f) => ({ ...f, routeName: e.target.value }))} placeholder="Optional route name" /></div>
+            <div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Assigned Route</label><SearchableSelect options={routeOptions} value={form.routeName} onChange={(value) => setForm((f) => ({ ...f, routeName: value || "" }))} placeholder="Select route" /></div>
             <div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Assignment Start Date</label><Input type="date" value={form.assignmentStartDate} onChange={(e) => setForm((f) => ({ ...f, assignmentStartDate: e.target.value }))} /></div>
             <div>
               <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Driver Status</label>
@@ -726,8 +767,8 @@ export default function DriverManagementPage({
         .dm-page .dm-kpi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
         .dm-page .dm-filters { display: grid; grid-template-columns: 1.5fr repeat(3, 1fr) auto; gap: 10px; align-items: end; }
         .dm-page .dm-filters input, .dm-page .dm-filters select { height: 38px; box-sizing: border-box; }
-        .dm-page .dm-card { cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
-        .dm-page .dm-card:hover { border-color: #93C5FD; box-shadow: 0 4px 12px rgba(29,78,216,0.08); }
+        .dm-page .dm-card { cursor: pointer; transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease; }
+        .dm-page .dm-card:hover { transform: translateY(-2px); border-color: #93C5FD; box-shadow: 0 8px 18px rgba(29,78,216,0.10); }
         @media (max-width: 960px) {
           .dm-page .dm-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
           .dm-page .dm-filters { grid-template-columns: 1fr 1fr; }
@@ -930,17 +971,17 @@ export default function DriverManagementPage({
               </div>
               <div>
                 <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Select New Vehicle</label>
-                <Input value={assignForm.vehicleNo} onChange={(e) => setAssignForm((f) => ({ ...f, vehicleNo: e.target.value }))} placeholder="Enter vehicle registration number" />
+                <SearchableSelect options={vehicleOptions} value={assignForm.vehicleNo} onChange={(value) => { const vehicle = vehicles.find((item) => item.regNo === value); setAssignForm((f) => ({ ...f, vehicleNo: value || "", vehicleType: vehicle?.vehicleType || "", seatingCapacity: vehicle?.seatingCapacity || "" })); }} placeholder="Select active vehicle" />
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                 <div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Vehicle Type</label><Input value={assignForm.vehicleType} onChange={(e) => setAssignForm((f) => ({ ...f, vehicleType: e.target.value }))} placeholder="e.g. Bus" /></div>
                 <div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Seating Capacity</label><Input type="number" value={assignForm.seatingCapacity} onChange={(e) => setAssignForm((f) => ({ ...f, seatingCapacity: e.target.value }))} /></div>
-                <div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Assigned Route</label><Input value={assignForm.routeName} onChange={(e) => setAssignForm((f) => ({ ...f, routeName: e.target.value }))} /></div>
+                <div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Assigned Route</label><SearchableSelect options={routeOptions} value={assignForm.routeName} onChange={(value) => setAssignForm((f) => ({ ...f, routeName: value || "" }))} placeholder="Select route" /></div>
                 <div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Effective Date</label><Input type="date" value={assignForm.effectiveDate} onChange={(e) => setAssignForm((f) => ({ ...f, effectiveDate: e.target.value }))} /></div>
               </div>
               {assignForm.vehicleNo && drivers.some((x) => x.id !== assignModalDriver.id && x.vehicleNo.toLowerCase() === assignForm.vehicleNo.trim().toLowerCase()) && (
                 <div style={{ background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 8, padding: 10, fontSize: 12, color: "#92400E" }}>
-                  <strong>Warning:</strong> This vehicle already has an assigned driver in temporary UI state.
+                  <strong>Warning:</strong> This vehicle already has an assigned driver in the shared transport records.
                 </div>
               )}
               <div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Remarks</label><Textarea rows={2} value={assignForm.remarks} onChange={(e) => setAssignForm((f) => ({ ...f, remarks: e.target.value }))} /></div>

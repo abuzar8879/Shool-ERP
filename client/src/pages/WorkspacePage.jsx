@@ -26,6 +26,7 @@ import { LoadingSkeleton, ToastNotification, useDialog } from "../components/ui/
 import { MOCK_ACADEMIC_YEARS, MOCK_BRANCHES, MOCK_CLASSES, MOCK_ENQUIRIES, MOCK_SCHOOL } from "../data/mockDemoData.js";
 import { getApplicableAcademicYears, resolveApplicableActiveYear, resolveViewedYear } from "../utils/academicScope.js";
 import { dateInput, money, request } from "../utils/api.js";
+import { updateTransportCollection, useTransportData } from "../data/transportStore.js";
 
 const StageTwo = lazy(() => import("../StageTwo.jsx"));
 const ClassManagementPage = lazy(() => import("./ClassManagementPage.jsx"));
@@ -700,6 +701,8 @@ export default function WorkspacePage({
 
   const visibleHeaderYears = getApplicableAcademicYears(academicYears, activeBranch?.id || "");
   const viewedYear = resolveViewedYear(academicYears, selectedYearId, activeBranch?.id || "");
+  const transportScope = { schoolId: activeSchool?.id || "school-default", branchId: activeBranch?.id || "branch-default", branchName: activeBranch?.name || "Main Campus", academicYearId: viewedYear?.id || selectedYearId || "year-default" };
+  const { data: transportData } = useTransportData(transportScope);
 
   // When active academic year or branch changes so the currently viewed year is no longer valid, auto-resolve to the applicable active year
   useEffect(() => {
@@ -1326,10 +1329,22 @@ export default function WorkspacePage({
             const transportProps = {
               activeSchool,
               activeBranch,
+              branches,
               activeYear: viewedYear,
               academicYears: visibleHeaderYears,
               user: presenter,
               permissions: null,
+              ...transportData,
+              routeRecords: transportData.routes,
+              allStops: transportData.stops,
+              onVehiclesChange: (update) => updateTransportCollection(transportScope, "vehicles", update),
+              onDriversChange: (update) => updateTransportCollection(transportScope, "drivers", update),
+              onAttendantsChange: (update) => updateTransportCollection(transportScope, "attendants", update),
+              onRoutesChange: (update) => updateTransportCollection(transportScope, "routes", update),
+              onStopsChange: (update) => updateTransportCollection(transportScope, "stops", update),
+              onAllocationsChange: (update) => updateTransportCollection(transportScope, "allocations", update),
+              onFeePlansChange: (update) => updateTransportCollection(transportScope, "feePlans", update),
+              onMaintenanceChange: (update) => updateTransportCollection(transportScope, "maintenance", update),
             };
             const TransportMap = {
               vehicles: VehicleManagementPage,

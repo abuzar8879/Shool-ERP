@@ -1,19 +1,113 @@
-import React from "react";
+import React, { useMemo, useState } from "react";
+import {
+  Activity, Bus, CheckCircle2, CircleHelp, Clock3, LocateFixed, MapPin,
+  Navigation, Radio, RotateCcw, Route as RouteIcon, Search, Signal, Users,
+} from "lucide-react";
+import { Button, Input, SearchableSelect } from "../../components/ui/index.js";
 
-export default function GPSTrackingPage({
-  activeSchool = null,
-  activeBranch = null,
-  activeYear = null,
-  academicYears = [],
-  user = null,
-  permissions = null,
-}) {
-  void activeSchool; void activeBranch; void activeYear; void academicYears; void user; void permissions;
-  return (
-    <div style={{ padding: "4px 0" }}>
-      <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", color: "var(--heading)" }}>
-        GPS Tracking
-      </h1>
-    </div>
-  );
+const display = (value) => value === undefined || value === null || value === "" ? "—" : value;
+const formatTime = (value) => {
+  if (!value) return "—";
+  const [hour, minute] = String(value).split(":").map(Number);
+  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return value;
+  return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour >= 12 ? "PM" : "AM"}`;
+};
+
+export default function GPSTrackingPage({ vehicles = [], routes = [], drivers = [], attendants = [], allStops = [], allocations = [] }) {
+  const [query, setQuery] = useState("");
+  const [routeFilter, setRouteFilter] = useState("");
+  const [vehicleFilter, setVehicleFilter] = useState("");
+  const [trackingFilter, setTrackingFilter] = useState("");
+  const [selectedId, setSelectedId] = useState("");
+  const [trip, setTrip] = useState("Pickup");
+  const [showStops, setShowStops] = useState(true);
+  const [mapExpanded, setMapExpanded] = useState(false);
+
+  const routeFor = (vehicle) => routes.find((route) => route.vehicleId === vehicle.id || route.id === vehicle.routeId);
+  const filtered = useMemo(() => vehicles.filter((vehicle) => {
+    const route = routes.find((item) => item.vehicleId === vehicle.id || item.id === vehicle.routeId);
+    const term = query.trim().toLowerCase();
+    const hasDevice = vehicle.gpsInstalled === "Yes";
+    return (!term || `${vehicle.regNo || ""} ${vehicle.vehicleType || ""} ${route?.routeCode || ""} ${route?.routeName || ""}`.toLowerCase().includes(term))
+      && (!routeFilter || route?.id === routeFilter)
+      && (!vehicleFilter || vehicle.id === vehicleFilter)
+      && (!trackingFilter || (trackingFilter === "GPS Enabled" ? hasDevice : trackingFilter === "GPS Unavailable" ? !hasDevice : false));
+  }), [vehicles, routes, query, routeFilter, vehicleFilter, trackingFilter]);
+  const selected = filtered.find((vehicle) => vehicle.id === selectedId) || vehicles.find((vehicle) => vehicle.id === selectedId) || filtered[0] || null;
+  const selectedRoute = selected ? routeFor(selected) : null;
+  const selectedDriver = selected ? drivers.find((item) => item.id === selected.driverId) : null;
+  const selectedAttendant = selected ? attendants.find((item) => item.id === selected.attendantId) : null;
+  const routeStops = selectedRoute ? (selectedRoute.stops || allStops.filter((stop) => stop.routeId === selectedRoute.id)).slice().sort((a, b) => Number(a.sequence || 0) - Number(b.sequence || 0)) : [];
+  const plannedStops = trip === "Pickup" ? routeStops : [...routeStops].reverse();
+  const tripStart = trip === "Pickup" ? (selectedRoute?.startPoint || "Starting location") : (selectedRoute?.destination || "School destination");
+  const tripEnd = trip === "Pickup" ? (selectedRoute?.destination || "School destination") : (selectedRoute?.startPoint || "Starting location");
+  const enrolledOnRoute = selectedRoute ? allocations.filter((item) => item.routeId === selectedRoute.id && !["discontinued", "cancelled"].includes(String(item.status || "").toLowerCase())).length : 0;
+  const gpsEnabled = vehicles.filter((vehicle) => vehicle.gpsInstalled === "Yes").length;
+
+  function resetFilters() { setQuery(""); setRouteFilter(""); setVehicleFilter(""); setTrackingFilter(""); }
+  function selectCard(vehicle) { setSelectedId(vehicle.id); }
+
+  return <main className="gps-page">
+    <style>{`
+      .gps-page{--gps-navy:#102a56;--gps-blue:#2563eb;--gps-border:var(--border,#e2e8f0);display:flex;flex-direction:column;gap:16px;width:100%;min-width:0;padding:0 0 28px;color:#334155}.gps-page *{box-sizing:border-box}
+      .gps-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}.gps-header h1{margin:2px 0 5px;color:var(--gps-navy);font-size:27px;line-height:1.2;letter-spacing:-.03em}.gps-header p{margin:0;color:#64748b;font-size:14px}.gps-head-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.gps-demo{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid #bfdbfe;border-radius:999px;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:650;white-space:nowrap}.gps-dot{width:7px;height:7px;border-radius:50%;background:#2563eb}
+      .gps-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}.gps-metric{min-height:96px;padding:15px 17px;border:1px solid var(--gps-border);border-radius:12px;background:white;display:flex;align-items:center;justify-content:space-between;gap:9px}.gps-metric span{display:grid;gap:7px}.gps-metric small{font-size:12px;color:#64748b;font-weight:600}.gps-metric strong{font-size:25px;line-height:1;color:var(--gps-navy)}.gps-metric em{font-style:normal;color:#64748b;font-size:11px;font-weight:450}.gps-metric i{width:40px;height:40px;display:grid;place-items:center;border-radius:10px;font-style:normal;flex:none}.gps-metric.available{cursor:pointer;text-align:left;transition:transform .16s,border-color .16s,box-shadow .16s}.gps-metric.available:hover{transform:translateY(-2px);border-color:#93c5fd;box-shadow:0 8px 18px #1d4edb1a}.gps-metric.selected-filter{border-color:#2563eb;box-shadow:0 0 0 3px #2563eb12}
+      .gps-filter{padding:14px;background:#fff;border:1px solid var(--gps-border);border-radius:12px}.gps-filter-grid{display:grid;grid-template-columns:minmax(200px,1.5fr) repeat(3,minmax(140px,1fr)) auto;gap:10px;align-items:end}.gps-field{display:flex;flex-direction:column;gap:6px;min-width:0;color:#334155;font-size:12px;font-weight:600}.gps-search{position:relative}.gps-search svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);z-index:1;color:#94a3b8}.gps-search input{padding-left:32px!important}
+      .gps-layout{display:grid;grid-template-columns:minmax(290px,3fr) minmax(0,7fr);gap:14px;align-items:stretch}.gps-panel{min-width:0;background:#fff;border:1px solid var(--gps-border);border-radius:12px;overflow:hidden}.gps-panel-head{min-height:53px;padding:12px 15px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--gps-border)}.gps-panel-head h2{margin:0;color:var(--gps-navy);font-size:15px}.gps-panel-head span{color:#64748b;font-size:12px}.gps-vehicle-list{max-height:470px;overflow:auto;padding:8px}.gps-vehicle-card{width:100%;display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:10px;align-items:center;padding:11px;border:1px solid transparent;border-radius:9px;background:white;text-align:left;color:#334155;cursor:pointer}.gps-vehicle-card:hover{background:#f8fafc}.gps-vehicle-card.active{border-color:#93c5fd;background:#eff6ff}.gps-vehicle-icon{width:40px;height:36px;border:1px solid var(--gps-border);border-radius:7px;background:#f8fafc;color:#2563eb;display:grid;place-items:center;overflow:hidden}.gps-vehicle-icon img{width:100%;height:100%;object-fit:cover}.gps-vehicle-info{min-width:0;display:grid;gap:4px}.gps-vehicle-info strong{font-size:13px;color:var(--gps-navy)}.gps-vehicle-info small{font-size:11px;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gps-pill{display:inline-flex;align-items:center;padding:2px 9px;border:1px solid;border-radius:999px;font-size:10.5px;font-weight:650;white-space:nowrap}.gps-pill.yes{background:#ecfdf5;border-color:#bbf7d0;color:#15803d}.gps-pill.no{background:#f1f5f9;border-color:#cbd5e1;color:#64748b}
+      .gps-map-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.gps-map-tools{display:flex;align-items:center;gap:6px}.gps-tool{height:30px;padding:0 9px;border:1px solid var(--gps-border);border-radius:6px;background:#fff;color:#475569;font-size:11px;display:inline-flex;align-items:center;gap:5px;cursor:pointer}.gps-tool:hover{background:#eff6ff;border-color:#bfdbfe;color:#1d4ed8}.gps-trip-tabs{display:flex;gap:4px;padding:0 14px;border-bottom:1px solid var(--gps-border)}.gps-trip-tabs button{border:0;border-bottom:2px solid transparent;background:none;padding:10px 11px;color:#64748b;font-size:12px;cursor:pointer}.gps-trip-tabs button.active{color:#1d4ed8;border-color:#2563eb;font-weight:650}.gps-map{position:relative;min-height:260px;margin:12px;border:1px solid #dbeafe;border-radius:10px;overflow:hidden;background:radial-gradient(ellipse at 18% 24%,#e8f2ec 0 17%,transparent 17.5%),radial-gradient(ellipse at 77% 76%,#e8f2ec 0 20%,transparent 20.5%),linear-gradient(135deg,#f8fafc,#eff6ff 55%,#f8fafc)}.gps-map-grid{position:absolute;inset:0;background-image:linear-gradient(#cbd5e155 1px,transparent 1px),linear-gradient(90deg,#cbd5e155 1px,transparent 1px);background-size:35px 35px;opacity:.42}.gps-map-road{position:absolute;height:5px;background:#fff;box-shadow:0 0 0 1px #cbd5e1;border-radius:8px;transform-origin:left center}.gps-map-road.one{width:77%;left:10%;top:69%;transform:rotate(-24deg)}.gps-map-road.two{width:45%;left:38%;top:39%;transform:rotate(27deg)}.gps-map-road.three{width:33%;left:24%;top:54%;transform:rotate(18deg)}.gps-map-route{position:absolute;left:13%;top:70%;width:72%;height:45%;border-top:3px dashed #2563eb;border-radius:50%;transform:rotate(-25deg);opacity:.85}.gps-map-stop{position:absolute;z-index:2;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;border:2px solid #fff;background:#fff;color:#2563eb;box-shadow:0 0 0 1px #93c5fd;font-size:9px;font-weight:750}.gps-map-stop.school{background:#16a34a;color:#fff;box-shadow:0 0 0 1px #86efac}.gps-map-label{position:absolute;z-index:3;padding:3px 6px;border:1px solid #dbeafe;border-radius:5px;background:#ffffffed;color:#334155;font-size:10px;font-weight:600;white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis}.gps-map-callout{position:absolute;right:10px;top:10px;z-index:4;padding:8px 10px;background:#fff;border:1px solid var(--gps-border);border-radius:8px;box-shadow:0 4px 12px #0f172a12;display:grid;gap:3px;max-width:210px}.gps-map-callout strong{font-size:11px;color:var(--gps-navy)}.gps-map-callout small{font-size:10px;color:#64748b}.gps-disclaimer{margin:0 12px 12px;padding:9px 11px;border:1px solid #bfdbfe;border-radius:8px;background:#eff6ff;color:#1e40af;display:flex;align-items:flex-start;gap:8px;font-size:11px;line-height:1.45}.gps-map-empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:#64748b;font-size:12px}.gps-map-empty strong{display:block;color:var(--gps-navy);margin-bottom:4px;font-size:14px}
+      .gps-detail-grid{padding:13px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.gps-detail{min-width:0;padding:9px;background:#f8fafc;border-radius:8px;display:grid;gap:4px}.gps-detail small{font-size:10px;color:#64748b}.gps-detail strong{font-size:12px;color:#334155;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gps-timeline{padding:3px 14px 14px;display:flex;align-items:stretch;overflow-x:auto}.gps-timeline-item{position:relative;flex:1 0 105px;min-width:105px;padding:16px 12px 0;border-top:2px solid #cbd5e1;display:grid;align-content:start;gap:5px}.gps-timeline-item:before{content:"";position:absolute;top:-7px;left:12px;width:10px;height:10px;border:2px solid #fff;border-radius:50%;background:#94a3b8;box-shadow:0 0 0 1px #cbd5e1}.gps-timeline-item.start:before{background:#2563eb;box-shadow:0 0 0 1px #93c5fd}.gps-timeline-item.end:before{background:#16a34a;box-shadow:0 0 0 1px #86efac}.gps-timeline-item strong{font-size:11px;color:#334155;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gps-timeline-item small{font-size:10px;color:#64748b}.gps-timeline-note{padding:0 14px 13px;color:#64748b;font-size:11px}
+      .gps-table-wrap{background:#fff;border:1px solid var(--gps-border);border-radius:12px;overflow:hidden}.gps-table-head{padding:13px 16px;border-bottom:1px solid var(--gps-border);display:flex;align-items:center;justify-content:space-between;gap:12px}.gps-table-head strong{font-size:14.5px;color:var(--gps-navy)}.gps-table-head span{font-size:12px;color:#64748b}.gps-scroll{overflow-x:auto}.gps-table{width:100%;min-width:900px;border-collapse:collapse;font-size:13px}.gps-table th{text-align:left;background:#f8fafc;color:#475569;font-size:11px;letter-spacing:.035em;padding:11px 12px;white-space:nowrap;border-bottom:1px solid var(--gps-border)}.gps-table td{padding:11px 12px;border-bottom:1px solid #edf1f5;color:#334155;vertical-align:middle}.gps-action{width:30px;height:30px;border:1px solid var(--gps-border);border-radius:6px;background:#fff;color:#475569;display:grid;place-items:center;cursor:pointer}.gps-action:hover{background:#eff6ff;border-color:#bfdbfe;color:#1d4ed8}.gps-empty{padding:35px 20px;text-align:center;color:#64748b;font-size:12px}.gps-empty strong{display:block;color:var(--gps-navy);font-size:14px;margin-bottom:4px}
+      @media(max-width:1050px){.gps-filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.gps-layout{grid-template-columns:minmax(260px,2fr) minmax(0,3fr)}.gps-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:760px){.gps-header{flex-direction:column}.gps-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.gps-layout{grid-template-columns:1fr}.gps-vehicle-list{max-height:270px}.gps-map{min-height:230px}.gps-filter-grid{grid-template-columns:1fr 1fr}}@media(max-width:440px){.gps-filter-grid{grid-template-columns:1fr}.gps-head-actions>*{flex:1}.gps-metric{min-height:78px;padding:11px}.gps-metric strong{font-size:20px}.gps-metric i{width:34px;height:34px}.gps-detail-grid{grid-template-columns:1fr 1fr}.gps-map-callout{max-width:150px}.gps-map-label{max-width:110px}}
+    `}</style>
+
+    <header className="gps-header">
+      <div><h1>GPS Tracking</h1><p>Monitor vehicle locations, trip progress and route activity.</p></div>
+      <div className="gps-head-actions"><span className="gps-demo"><i className="gps-dot"/>Demo GPS</span><Button variant="secondary" onClick={() => window.dispatchEvent(new Event("powerstudent:transport-store-change"))}>Refresh</Button><Button variant="primary" onClick={() => setMapExpanded(true)}><LocateFixed size={15}/> Full Screen Map</Button></div>
+    </header>
+
+    <section className="gps-metrics" aria-label="GPS summary">
+      <button type="button" className={`gps-metric available ${trackingFilter === "GPS Enabled" ? "selected-filter" : ""}`} onClick={() => setTrackingFilter((value) => value === "GPS Enabled" ? "" : "GPS Enabled")}><span><small>GPS Enabled Vehicles</small><strong>{gpsEnabled}</strong><em>Device records available</em></span><i style={{ background: "#eff6ff", color: "#2563eb" }}><Radio size={19}/></i></button>
+      {[["Moving Vehicles", Activity, "#ecfdf5", "#15803d"], ["Stopped Vehicles", Clock3, "#fff7ed", "#c2410c"], ["Offline Vehicles", Signal, "#fef2f2", "#b91c1c"]].map(([label, Icon, bg, color]) => <article className="gps-metric" key={label}><span><small>{label}</small><strong>—</strong><em>Tracking status unavailable</em></span><i style={{ background: bg, color }}><Icon size={19}/></i></article>)}
+    </section>
+
+    <section className="gps-filter"><div className="gps-filter-grid">
+      <label className="gps-field">Search Vehicle<div className="gps-search"><Search size={15}/><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Registration, type or route"/></div></label>
+      <label className="gps-field">Route<SearchableSelect options={[{ value: "", label: "All routes" }, ...routes.map((route) => ({ value: route.id, label: `${route.routeCode || "Route"} · ${route.routeName || ""}` }))]} value={routeFilter} onChange={(value) => setRouteFilter(value || "")}/></label>
+      <label className="gps-field">Vehicle<SearchableSelect options={[{ value: "", label: "All vehicles" }, ...vehicles.map((vehicle) => ({ value: vehicle.id, label: vehicle.regNo || vehicle.vehicleType || "Vehicle" }))]} value={vehicleFilter} onChange={(value) => setVehicleFilter(value || "")}/></label>
+      <label className="gps-field">Tracking Status<SearchableSelect options={[{ value: "", label: "All device statuses" }, { value: "GPS Enabled", label: "GPS device listed" }, { value: "GPS Unavailable", label: "GPS unavailable" }]} value={trackingFilter} onChange={(value) => setTrackingFilter(value || "")}/></label>
+      <Button variant="secondary" onClick={resetFilters} icon={<RotateCcw size={14}/>} style={{ height: 38, whiteSpace: "nowrap" }}>Reset Filters</Button>
+    </div></section>
+
+    <section className="gps-layout">
+      <section className="gps-panel"><div className="gps-panel-head"><h2>Vehicle Tracking List</h2><span>{filtered.length} vehicles</span></div><div className="gps-vehicle-list">
+        {filtered.map((vehicle) => {
+          const route = routeFor(vehicle); const driver = drivers.find((item) => item.id === vehicle.driverId);
+          return <button type="button" className={`gps-vehicle-card ${selected?.id === vehicle.id ? "active" : ""}`} key={vehicle.id} onClick={() => selectCard(vehicle)}>
+            <span className="gps-vehicle-icon">{vehicle.photoUrl ? <img src={vehicle.photoUrl} alt=""/> : <Bus size={19}/>}</span>
+            <span className="gps-vehicle-info"><strong>{display(vehicle.regNo)}</strong><small>{route ? `${route.routeCode} · ${route.routeName}` : "Unassigned route"}</small><small>{driver?.name || "Driver unavailable"} · Speed — · Location —</small></span>
+            <span className={`gps-pill ${vehicle.gpsInstalled === "Yes" ? "yes" : "no"}`}>{vehicle.gpsInstalled === "Yes" ? "Device listed" : "Unavailable"}</span>
+          </button>;
+        })}
+        {!filtered.length && <div className="gps-empty"><strong>No vehicles match these filters</strong>Clear filters or choose another route.</div>}
+      </div></section>
+
+      <section className="gps-panel" id="gps-map-panel" style={mapExpanded ? { position: "fixed", zIndex: 100, inset: 14, overflow: "auto", boxShadow: "0 20px 60px #0f172a40" } : undefined}><div className="gps-panel-head gps-map-head"><div><h2>Vehicle Tracking Map</h2><span>{selected ? `${selected.regNo || "Selected vehicle"} · route plan preview` : "No vehicle selected"}</span></div><div className="gps-map-tools"><button className="gps-tool" type="button" onClick={() => setSelectedId(selected?.id || "")}><LocateFixed size={13}/> Recenter</button><button className="gps-tool" type="button" onClick={() => setShowStops((value) => !value)}><MapPin size={13}/>{showStops ? "Hide" : "Show"} Stops</button>{mapExpanded && <button className="gps-tool" type="button" onClick={() => setMapExpanded(false)}>Close full screen</button>}</div></div>
+        <div className="gps-trip-tabs"><button type="button" className={trip === "Pickup" ? "active" : ""} onClick={() => setTrip("Pickup")}>Morning Pickup</button><button type="button" className={trip === "Drop" ? "active" : ""} onClick={() => setTrip("Drop")}>Afternoon Drop</button></div>
+        <div className="gps-map" aria-label="Schematic planned route preview; no live vehicle position is available"><div className="gps-map-grid"/><div className="gps-map-road one"/><div className="gps-map-road two"/><div className="gps-map-road three"/>
+          {selectedRoute ? <><div className="gps-map-route"/><div className="gps-map-stop" style={{ left: "12%", top: "65%" }}>S</div><div className="gps-map-label" style={{ left: "8%", top: "75%" }}>{tripStart}</div>
+            {showStops && plannedStops.slice(0, 5).map((stop, index) => <React.Fragment key={stop.id || index}><div className="gps-map-stop" style={{ left: `${27 + index * (48 / Math.max(1, Math.min(plannedStops.length, 5) - 1))}%`, top: `${57 - (index % 2) * 18}%` }}>{index + 1}</div><div className="gps-map-label" style={{ left: `${23 + index * (48 / Math.max(1, Math.min(plannedStops.length, 5) - 1))}%`, top: `${63 - (index % 2) * 18}%` }}>{stop.stopName || stop.name || `Stop ${index + 1}`}</div></React.Fragment>)}
+            <div className="gps-map-stop school" style={{ right: "12%", top: "27%"}}>S</div><div className="gps-map-label" style={{ right: "7%", top: "38%" }}>{tripEnd}</div>
+          </> : <div className="gps-map-empty"><div><strong>Route preview unavailable</strong>Select a vehicle with an assigned route to view its planned stops.</div></div>}
+          {selected && <div className="gps-map-callout"><strong>{selected.regNo || "Selected vehicle"}</strong><small>{selectedRoute?.routeCode || "No route"} · Current position unavailable</small></div>}
+        </div>
+        <p className="gps-disclaimer"><CircleHelp size={15} style={{ flex: "none" }}/><span>This is a schematic of the saved route and stops. Device records are demo data; no live coordinates, movement, speed, or arrival estimates are available.</span></p>
+      </section>
+    </section>
+
+    {selected && <section className="gps-panel"><div className="gps-panel-head"><h2>Selected Vehicle Details</h2><span>{selectedRoute ? `${selectedRoute.routeCode} · ${selectedRoute.routeName}` : "Route not assigned"}</span></div><div className="gps-detail-grid">{[["Vehicle Registration", selected.regNo], ["Vehicle Type", selected.vehicleType], ["Route Code", selectedRoute?.routeCode], ["Route Name", selectedRoute?.routeName], ["Driver", selectedDriver?.name], ["Driver Contact", selectedDriver?.mobile || selectedDriver?.phone], ["Attendant", selectedAttendant?.name], ["Attendant Contact", selectedAttendant?.mobile || selectedAttendant?.phone], ["Seating Capacity", selected.seatingCapacity], ["Allocated Students", selected.allocatedStudents ?? (selectedRoute ? enrolledOnRoute : null)], ["Current Location", null], ["Current Speed", null], ["Trip Start Time", null], ["Last Updated", null], ["Next Stop", null], ["Estimated Arrival", null], ["Distance Covered", null], ["Remaining Distance", selectedRoute?.distanceKm ? `${selectedRoute.distanceKm} km planned` : null]].map(([label, value]) => <div className="gps-detail" key={label}><small>{label}</small><strong>{display(value)}</strong></div>)}</div>
+      {selectedRoute && <><div className="gps-panel-head" style={{ borderTop: "1px solid var(--gps-border)" }}><h2>Trip Progress Timeline</h2><span>Planned {trip === "Pickup" ? "morning pickup" : "afternoon drop"} sequence</span></div><div className="gps-timeline"><div className="gps-timeline-item start"><strong>{tripStart}</strong><small>{formatTime(trip === "Pickup" ? selectedRoute.morningDeparture : selectedRoute.schoolDeparture)} · Start</small></div>{plannedStops.map((stop, index) => <div className="gps-timeline-item" key={stop.id || index}><strong>{stop.stopName || stop.name || `Stop ${index + 1}`}</strong><small>{formatTime(trip === "Pickup" ? stop.pickupTime : stop.dropTime)} · {Number(stop.allocatedStudents || 0)} students</small></div>)}<div className="gps-timeline-item end"><strong>{tripEnd}</strong><small>{formatTime(trip === "Pickup" ? selectedRoute.schoolArrival : selectedRoute.afternoonFinalDrop)} · Destination</small></div></div><div className="gps-timeline-note">Route timings and stop order are planned values. Actual arrival, completion, and current-stop status are unavailable without simulated trip events.</div></>}
+    </section>}
+
+    <section className="gps-table-wrap"><div className="gps-table-head"><strong>Vehicle Tracking Overview</strong><span>Matching records: {filtered.length}</span></div><div className="gps-scroll"><table className="gps-table"><thead><tr>{["Vehicle Number", "Route", "Driver", "Current Location", "Speed", "Next Stop", "Estimated Arrival", "Last Updated", "Status", "Actions"].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{filtered.map((vehicle) => { const route = routeFor(vehicle); const driver = drivers.find((item) => item.id === vehicle.driverId); return <tr key={vehicle.id}><td style={{ fontWeight: 700, color: "var(--gps-navy)" }}>{vehicle.regNo || "—"}</td><td>{route ? `${route.routeCode} · ${route.routeName}` : "Unassigned"}</td><td>{driver?.name || "—"}</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td><span className={`gps-pill ${vehicle.gpsInstalled === "Yes" ? "yes" : "no"}`}>{vehicle.gpsInstalled === "Yes" ? "GPS device listed" : "GPS unavailable"}</span></td><td><button className="gps-action" type="button" title="View vehicle details" aria-label={`View ${vehicle.regNo || "vehicle"}`} onClick={() => { setSelectedId(vehicle.id); document.getElementById("gps-map-panel")?.scrollIntoView({ behavior: "smooth", block: "center" }); }}><Navigation size={14}/></button></td></tr>; })}{!filtered.length && <tr><td colSpan={10}><div className="gps-empty"><strong>No vehicles match these filters</strong>There are no matching vehicle records in this school and year.</div></td></tr>}</tbody></table></div></section>
+  </main>;
 }

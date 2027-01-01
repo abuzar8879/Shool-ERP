@@ -246,3 +246,33 @@
   - **Shared Store (`client/src/data/studentAttendanceStore.js`)**: Scopes attendance records by `schoolId`, `branchId`, `academicYearId`, `classId`, `sectionId`, `date`, and `studentId` with `localStorage` persistence (`ps_student_attendance_v1`), pub/sub sync, duplicate prevention, and reusable helpers (`getApprovedLeaveStudentIds`, `getAllDailyAttendanceSessions`, `getAbsentStudentsForDate`) prepared for Steps 3–9.
   - **Page (`client/src/pages/attendance/DailyAttendancePage.jsx`)**: 5 clickable dynamic summary cards (`Total Students`, `Present`, `Absent`, `On Leave`, `Late`), Date/Class/dependent Section filters + `Load Students` button (no students shown by default), search (name/roll/adm no.), status filter, `Mark All Present` (marks only unmarked students; never overwrites individual marks or approved leave), **EXACTLY 4 columns** (`Roll No. | Student Name | Admission No. | Attendance` — no Remarks column), 4 color-coded inline buttons (`Present` Blue, `Absent` Red, `On Leave` Purple, `Late` Orange), sticky bottom bar (`X of Y students marked`, `Unsaved changes`, `Reset`, `Save Attendance` disabled until all students marked), and read-only saved view with `Edit Attendance`.
   - Reuses `studentDirectoryStore.js` (active enrolled students sorted by roll number, photos with initials fallback) and `classCapacityStore.js`. Resets loaded view when global branch or academic year changes. No backend/DB/Prisma changes, no push/deploy.
+
+## Route Management UI-only update (2027-01-01)
+- [x] Built the Route Management list, route form, details tabs, filters, KPI cards, responsive layout, and schematic route preview with temporary React state only.
+- [x] Vehicle, driver, and attendant UI state is shared in memory with their existing transport pages; no route data, backend, database, or persistence was added.
+- [x] Production client build completed with `npm run build`. Existing Vite warning: `PublicSite.jsx` has both static and dynamic imports.
+- [ ] Browser interaction pass remains to be done in the local app.
+
+## Stop Management (2027-01-01)
+- [x] Stop Management uses the shared route, vehicle, driver, attendant, and stop records for route selection, route facts, stop tables, detail view, route timelines, and allocated-seat summaries.
+- [x] Add, edit, remove, activate/deactivate, search, stop-type/status filters, pickup/drop timing validation, manual sequence controls, drag-and-drop reorder, save order, reset order, and route context links are implemented with localStorage persistence.
+- [x] Added one-time stop backfill for legacy demo scopes. Existing saved stops are retained and only demo routes below five stops receive realistic additions; refresh does not reseed intentionally removed stops.
+- [x] Store workflow check passed for seven routes with five stops each, preserving an existing custom stop, add/edit/status/reorder/remove persistence, and refresh behavior.
+- [x] `npm run build` passed. Existing Vite warning remains: `PublicSite.jsx` is both statically and dynamically imported.
+- [ ] Browser UI interactions were not run. The location helper only fills fictional sequence-based Pune coordinates; geographic map selection is not connected.
+
+## Shared Transport Demo Store (2027-01-01)
+- [x] Added school, branch, and academic-year scoped browser storage with a one-time fictional seed of 10 vehicles, 10 drivers, 10 attendants, 7 routes, and 35 stops. Existing scoped data is retained.
+- [x] Connected vehicles, drivers, attendants, routes, stops, fee plans, maintenance, GPS summary, allocation summary, and reports to the shared records with stable IDs and cross-page relationships.
+- [x] At this stage, allocation counts derived from allocation records and the allocation view was empty. The follow-up Student Transport Allocation Completion section below supersedes this initial state.
+- [x] Verified seed totals, create/assign/link workflows, stop ordering, capacity updates, persistence after refresh, and preservation of existing records with a store-flow script.
+- [x] `npm run build` passed. Existing Vite warning: `PublicSite.jsx` is both statically and dynamically imported.
+- [ ] Browser UI interaction and responsive checks were not run.
+
+## Student Transport Allocation Completion (2027-01-01)
+- [x] Replaced the route-capacity preview with student listing, allocation/discontinued/history tabs, filters, pagination, single and bulk allocation, route/stop edits, reallocation, and discontinuation confirmation.
+- [x] Uses existing Student Directory records and shared transport routes, vehicles, and stops. The one-time localStorage migration adds demo allocation rows to existing stores without overwriting fleet, route, stop, or manual allocation records.
+- [x] Allocation-derived route, vehicle, stop, morning, and afternoon occupancy updates immediately through the shared transport store.
+- [x] Store-flow verification: 19 enrolled records, 17 active, 11 seeded active allocations, including 3 on RT-001; refresh did not duplicate records; existing route edits and manual allocations were preserved; changing routes and discontinuing released capacity.
+- [x] `npm run build` passed. Existing Vite warning: `PublicSite.jsx` is imported both statically and dynamically.
+- [ ] Browser interaction and screenshots are unverified. Headless Chrome could reach the local app, but the isolated browser profile had no presenter session and the requested route redirected to `/login`; no authorized sign-in credentials were available for that profile.

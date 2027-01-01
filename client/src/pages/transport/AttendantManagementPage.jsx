@@ -108,14 +108,21 @@ export default function AttendantManagementPage({
   academicYears = [],
   user = null,
   permissions = null,
+  attendants: sharedAttendants,
+  onAttendantsChange,
+  vehicles = [],
+  drivers = [],
+  routes = [],
 }) {
   void activeSchool; void activeYear; void academicYears; void user; void permissions;
 
   const navigate = useNavigate();
   const branchName = activeBranch?.name || "Main Campus";
 
-  // Strictly temporary React state (no fake attendant records, no localStorage/API/DB)
-  const [attendants, setAttendants] = useState([]);
+  // Uses the shared browser demo store for cross-module assignments.
+  const [localAttendants, setLocalAttendants] = useState([]);
+  const attendants = sharedAttendants ?? localAttendants;
+  const setAttendants = onAttendantsChange ?? setLocalAttendants;
   const [mode, setMode] = useState("list"); // list | form | view
   const [editingId, setEditingId] = useState(null);
   const [viewingId, setViewingId] = useState(null);
@@ -152,22 +159,23 @@ export default function AttendantManagementPage({
   // Reuse HRMS Staff Directory records
   const staffOptions = useMemo(
     () =>
-      MOCK_STAFF.map((s) => ({
-        value: s.id,
-        label: `${s.name} · ${s.employeeId} · ${s.mobile}`,
-      })),
-    []
+      [...MOCK_STAFF.filter((staff) => !drivers.some((driver) => driver.staffId === staff.id)), ...attendants.filter((attendant) => !MOCK_STAFF.some((staff) => staff.id === attendant.staffId))].map((s) => ({
+        value: s.id || s.staffId,
+        label: `${s.name} · ${s.employeeId || s.empCode || s.staffId} · ${s.mobile || "Demo contact"}`,
+      })).concat([{ value: "__new_transport_staff__", label: "+ Add fictional transport employee" }]),
+    [attendants, drivers]
   );
   const selectedStaff = useMemo(
-    () => MOCK_STAFF.find((s) => s.id === form.staffId) || null,
-    [form.staffId]
+    () => form.staffId === "__new_transport_staff__" ? { staffId: form.staffId, employeeId: "Generated on save", name: form.newStaffName || "New transport employee", mobile: form.newStaffMobile || "", initials: "NE" } : MOCK_STAFF.find((s) => s.id === form.staffId) || attendants.find((attendant) => attendant.staffId === form.staffId) || null,
+    [form.staffId, form.newStaffName, form.newStaffMobile, attendants]
   );
 
   // Prepared empty dropdown for future Vehicle Management integration
   const vehicleOptions = useMemo(
-    () => [{ value: "", label: "Unassigned (No vehicles registered yet)" }],
-    []
+    () => [{ value: "", label: "Unassigned" }, ...vehicles.filter((vehicle) => vehicle.status === "Active" && (!vehicle.attendantId || vehicle.attendantId === (attendants.find((attendant) => attendant.id === editingId)?.id || ""))).map((vehicle) => ({ value: vehicle.regNo, label: `${vehicle.regNo} · ${vehicle.vehicleType}` }))],
+    [vehicles, attendants, editingId]
   );
+  const routeOptions = useMemo(() => [{ value: "", label: "Unassigned" }, ...routes.filter((route) => route.status === "Active").map((route) => ({ value: route.routeName, label: `${route.routeCode} · ${route.routeName}` }))], [routes]);
 
   const kpis = useMemo(
     () => ({
@@ -246,16 +254,38 @@ export default function AttendantManagementPage({
       setFormError("Please select an employee from the HRMS Staff Directory.");
       return;
     }
+    if (form.staffId === "__new_transport_staff__" && (!form.newStaffName?.trim() || !form.newStaffMobile?.trim())) {
+      setFormError("Enter the new employee name and mobile number.");
+      return;
+    }
+    if (attendants.some((attendant) => attendant.id !== editingId && attendant.staffId === form.staffId)) {
+      setFormError("This employee already has a transport attendant record.");
+      return;
+    }
+    if (drivers.some((driver) => driver.staffId === form.staffId)) {
+      setFormError("This employee already has a transport driver record.");
+      return;
+    }
+    if (form.staffId === "__new_transport_staff__" && [...drivers, ...attendants].some((person) => String(person.mobile || "").replace(/\D/g, "") === String(form.newStaffMobile).replace(/\D/g, "") || String(person.name || "").trim().toLowerCase() === String(form.newStaffName).trim().toLowerCase())) {
+      setFormError("That employee name or mobile number is already used in Transport Management.");
+      return;
+    }
     setFormError("");
+    const transportEmployeeId = form.staffId === "__new_transport_staff__" ? `TRN-ATT-${Date.now().toString().slice(-6)}` : selectedStaff.employeeId;
     const baseData = {
       ...form,
-      name: selectedStaff.name,
-      empCode: selectedStaff.employeeId,
+      staffId: form.staffId === "__new_transport_staff__" ? `transport-attendant-staff-${Date.now()}` : form.staffId,
+      employeeId: transportEmployeeId,
+      schoolId: activeSchool?.id || "school-default",
+      branchId: activeBranch?.id || "branch-default",
+      academicYearId: activeYear?.id || "year-default",
+      name: form.staffId === "__new_transport_staff__" ? form.newStaffName.trim() : selectedStaff.name,
+      empCode: transportEmployeeId,
       gender: selectedStaff.gender || "—",
       initials: selectedStaff.initials,
       avatarBg: selectedStaff.avatarBg,
       avatarColor: selectedStaff.avatarColor,
-      mobile: selectedStaff.mobile,
+      mobile: form.staffId === "__new_transport_staff__" ? form.newStaffMobile.trim() : selectedStaff.mobile,
       email: selectedStaff.email,
       department: selectedStaff.department,
       designation: selectedStaff.designation,
@@ -265,13 +295,13 @@ export default function AttendantManagementPage({
     };
     if (editingId) {
       setAttendants((prev) => prev.map((a) => (a.id === editingId ? { ...a, ...baseData } : a)));
-      setToast({ type: "success", message: `Attendant ${selectedStaff.name} updated in temporary UI state (not persisted).` });
+      setToast({ type: "success", message: `Attendant ${selectedStaff.name} updated in the shared demo store.` });
     } else {
       const history = form.vehicleNo
         ? [{ vehicleNo: form.vehicleNo, driverName: form.driverName || "—", route: form.routeName || "—", dutyType: form.dutyType, startDate: form.assignmentStartDate || "2027-01-01", endDate: "—", assignedBy: "School Admin", status: "Active" }]
         : [];
       setAttendants((prev) => [{ id: `att-${Date.now()}`, ...baseData, assignmentHistory: history }, ...prev]);
-      setToast({ type: "success", message: `Attendant ${selectedStaff.name} added to temporary UI state (not persisted).` });
+      setToast({ type: "success", message: `Attendant ${selectedStaff.name} added to the shared demo store.` });
     }
     setMode("list");
   };
@@ -330,14 +360,19 @@ export default function AttendantManagementPage({
         };
       })
     );
-    setToast({ type: "success", message: `Vehicle assignment updated for ${assignModalAttendant.name} (UI preview only).` });
+    setToast({ type: "success", message: `Vehicle assignment updated for ${assignModalAttendant.name}.` });
     setAssignModalAttendant(null);
   };
 
   const removeAssignment = (a) => {
+    if (routes.some((route) => route.vehicleId === a.vehicleId && route.status === "Active")) {
+      setToast({ type: "error", message: "Deactivate or reassign the active route before removing this attendant assignment." });
+      setMenuState(null);
+      return;
+    }
     setConfirmState({
       title: "Remove Vehicle Assignment?",
-      message: `Unassign ${a.vehicleNo || "current vehicle"} from ${a.name} in temporary UI state?`,
+      message: `Unassign ${a.vehicleNo || "current vehicle"} from ${a.name} in the browser demo?`,
       onConfirm: () => {
         setAttendants((prev) => prev.map((x) => (x.id === a.id ? { ...x, vehicleNo: "", driverName: "", routeName: "" } : x)));
         setToast({ type: "success", message: `Assignment removed for ${a.name}.` });
@@ -349,9 +384,14 @@ export default function AttendantManagementPage({
 
   const toggleActive = (a) => {
     const nextStatus = a.status === "Active" ? "Inactive" : "Active";
+    if (nextStatus !== "Active" && routes.some((route) => route.vehicleId === a.vehicleId && route.status === "Active")) {
+      setToast({ type: "error", message: "Deactivate or reassign the active route before changing this attendant status." });
+      setMenuState(null);
+      return;
+    }
     setConfirmState({
       title: `${nextStatus === "Active" ? "Activate" : "Deactivate"} Attendant?`,
-      message: `Set ${a.name} status to "${nextStatus}" in temporary UI state?`,
+      message: `Set ${a.name} status to "${nextStatus}" in the browser demo?`,
       onConfirm: () => {
         setAttendants((prev) => prev.map((x) => (x.id === a.id ? { ...x, status: nextStatus } : x)));
         setToast({ type: "success", message: `${a.name} marked as ${nextStatus}.` });
@@ -397,6 +437,7 @@ export default function AttendantManagementPage({
             <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Select Employee *</label>
             <SearchableSelect options={staffOptions} value={form.staffId} onChange={(v) => setForm((f) => ({ ...f, staffId: v }))} placeholder="Search by employee name, ID or mobile number..." />
           </div>
+          {form.staffId === "__new_transport_staff__" && <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 12 }}><div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Fictional employee name *</label><Input value={form.newStaffName || ""} onChange={(event) => setForm((current) => ({ ...current, newStaffName: event.target.value }))} placeholder="Enter demo staff name"/></div><div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Fictional mobile number *</label><Input value={form.newStaffMobile || ""} onChange={(event) => setForm((current) => ({ ...current, newStaffMobile: event.target.value }))} placeholder="Enter demo contact"/></div></div>}
           {selectedStaff && (
             <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: 16, alignItems: "start", background: "#F8FAFC", border: "1px solid var(--border)", borderRadius: 10, padding: 14 }}>
               <div style={{ width: 54, height: 54, borderRadius: "50%", background: selectedStaff.avatarBg, color: selectedStaff.avatarColor, fontWeight: 800, fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -491,7 +532,7 @@ export default function AttendantManagementPage({
             <div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Branch</label><Input value={form.branch} onChange={(e) => setForm((f) => ({ ...f, branch: e.target.value }))} /></div>
             <div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Assigned Vehicle</label><SearchableSelect options={vehicleOptions} value={form.vehicleNo} onChange={(v) => setForm((f) => ({ ...f, vehicleNo: v }))} placeholder="Unassigned" /></div>
             <div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Assigned Driver</label><Input value={form.driverName} readOnly placeholder="Auto-filled from vehicle" /></div>
-            <div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Assigned Route</label><Input value={form.routeName} onChange={(e) => setForm((f) => ({ ...f, routeName: e.target.value }))} placeholder="Optional route name" /></div>
+            <div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Assigned Route</label><SearchableSelect options={routeOptions} value={form.routeName} onChange={(value) => setForm((f) => ({ ...f, routeName: value || "" }))} placeholder="Select route" /></div>
             <div>
               <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Duty Type</label>
               <select value={form.dutyType} onChange={(e) => setForm((f) => ({ ...f, dutyType: e.target.value }))} style={{ width: "100%", height: 38, borderRadius: 8, border: "1px solid var(--border)", padding: "0 10px" }}>
@@ -721,8 +762,8 @@ export default function AttendantManagementPage({
         .atm-page .atm-kpi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
         .atm-page .atm-filters { display: grid; grid-template-columns: 1.4fr repeat(4, 1fr) auto; gap: 10px; align-items: end; }
         .atm-page .atm-filters input, .atm-page .atm-filters select { height: 38px; box-sizing: border-box; }
-        .atm-page .atm-card { cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
-        .atm-page .atm-card:hover { border-color: #93C5FD; box-shadow: 0 4px 12px rgba(29,78,216,0.08); }
+        .atm-page .atm-card { cursor: pointer; transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease; }
+        .atm-page .atm-card:hover { transform: translateY(-2px); border-color: #93C5FD; box-shadow: 0 8px 18px rgba(29,78,216,0.10); }
         @media (max-width: 1120px) { .atm-page .atm-filters { grid-template-columns: 1fr 1fr 1fr; } }
         @media (max-width: 960px) { .atm-page .atm-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         @media (max-width: 520px) {
@@ -921,11 +962,11 @@ export default function AttendantManagementPage({
               </div>
               <div>
                 <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Vehicle Registration Number</label>
-                <Input value={assignForm.vehicleNo} onChange={(e) => setAssignForm((f) => ({ ...f, vehicleNo: e.target.value }))} placeholder="Enter vehicle registration number" />
+                <SearchableSelect options={[{ value: "", label: "Unassigned" }, ...vehicles.filter((vehicle) => vehicle.status === "Active" && (!vehicle.attendantId || vehicle.attendantId === assignModalAttendant.id)).map((vehicle) => ({ value: vehicle.regNo, label: `${vehicle.regNo} · ${vehicle.vehicleType}` }))]} value={assignForm.vehicleNo} onChange={(value) => { const vehicle = vehicles.find((item) => item.regNo === value); setAssignForm((f) => ({ ...f, vehicleNo: value || "", driverName: drivers.find((driver) => driver.id === vehicle?.driverId)?.name || "" })); }} placeholder="Select active vehicle" />
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                 <div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Assigned Driver</label><Input value={assignForm.driverName} onChange={(e) => setAssignForm((f) => ({ ...f, driverName: e.target.value }))} /></div>
-                <div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Assigned Route</label><Input value={assignForm.routeName} onChange={(e) => setAssignForm((f) => ({ ...f, routeName: e.target.value }))} /></div>
+                <div><label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Assigned Route</label><SearchableSelect options={routeOptions} value={assignForm.routeName} onChange={(value) => setAssignForm((f) => ({ ...f, routeName: value || "" }))} placeholder="Select route" /></div>
                 <div>
                   <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Duty Type</label>
                   <select value={assignForm.dutyType} onChange={(e) => setAssignForm((f) => ({ ...f, dutyType: e.target.value }))} style={{ width: "100%", height: 38, borderRadius: 8, border: "1px solid var(--border)", padding: "0 10px" }}>

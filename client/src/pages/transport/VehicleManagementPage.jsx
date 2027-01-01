@@ -138,13 +138,20 @@ export default function VehicleManagementPage({
   academicYears = [],
   user = null,
   permissions = null,
+  vehicles: sharedVehicles,
+  onVehiclesChange,
+  drivers = [],
+  attendants = [],
+  routes = [],
 }) {
-  void activeSchool; void activeYear; void academicYears; void user; void permissions;
+  void academicYears; void user; void permissions;
 
   const branchName = activeBranch?.name || "Main Campus";
 
-  // Strictly temporary React state (no hardcoded vehicles, no fake drivers/attendants, no localStorage)
-  const [vehicles, setVehicles] = useState([]);
+  // Uses the school, branch, and year-scoped shared browser demo store.
+  const [localVehicles, setLocalVehicles] = useState([]);
+  const vehicles = sharedVehicles ?? localVehicles;
+  const setVehicles = onVehiclesChange ?? setLocalVehicles;
   const [mode, setMode] = useState("list"); // list | form | view
   const [editingId, setEditingId] = useState(null);
   const [viewingId, setViewingId] = useState(null);
@@ -170,9 +177,15 @@ export default function VehicleManagementPage({
   const [toast, setToast] = useState(null);
 
   // Prepared empty dropdown options for future Driver/Attendant/Route Management integration
-  const driverOptions = useMemo(() => [{ value: "", label: "Unassigned (No drivers available yet)" }], []);
-  const attendantOptions = useMemo(() => [{ value: "", label: "Unassigned (No attendants available yet)" }], []);
-  const routeOptions = useMemo(() => [{ value: "", label: "Unassigned (No routes available yet)" }], []);
+  const driverOptions = useMemo(() => [
+    { value: "", label: "Unassigned" },
+    ...drivers.filter((driver) => driver.status === "Active" && (!driver.vehicleId || driver.vehicleId === editingId)).map((driver) => ({ value: driver.id, label: `${driver.name || driver.fullName || "Staff member"}${driver.staffId ? ` · ${driver.staffId}` : ""}` })),
+  ], [drivers, editingId]);
+  const attendantOptions = useMemo(() => [
+    { value: "", label: "Unassigned" },
+    ...attendants.filter((attendant) => attendant.status === "Active" && (!attendant.vehicleId || attendant.vehicleId === editingId)).map((attendant) => ({ value: attendant.id, label: `${attendant.name || attendant.fullName || "Staff member"}${attendant.staffId ? ` · ${attendant.staffId}` : ""}` })),
+  ], [attendants, editingId]);
+  const routeOptions = useMemo(() => [{ value: "", label: "Unassigned" }, ...routes.filter((route) => route.status === "Active" && (!route.vehicleId || route.vehicleId === editingId)).map((route) => ({ value: route.id, label: `${route.routeCode} · ${route.routeName}` }))], [routes, editingId]);
 
   const kpis = useMemo(() => ({
     total: vehicles.length,
@@ -265,11 +278,11 @@ export default function VehicleManagementPage({
     const regClean = form.regNo.trim().toUpperCase();
     if (editingId) {
       setVehicles((prev) => prev.map((v) => (v.id === editingId ? { ...v, ...form, regNo: regClean } : v)));
-      setToast({ type: "success", message: `Vehicle ${regClean} updated in temporary UI state (not persisted).` });
+      setToast({ type: "success", message: `Vehicle ${regClean} updated in the shared demo store.` });
     } else {
-      const next = { id: `veh-${Date.now()}`, ...form, regNo: regClean };
+      const next = { id: `veh-${Date.now()}`, ...form, regNo: regClean, schoolId: activeSchool?.id || "school-default", branchId: activeBranch?.id || "branch-default", academicYearId: activeYear?.id || "year-default" };
       setVehicles((prev) => [next, ...prev]);
-      setToast({ type: "success", message: `Vehicle ${regClean} added to temporary UI state (not persisted).` });
+      setToast({ type: "success", message: `Vehicle ${regClean} added to the shared demo store.` });
     }
     setMode("list");
   };
@@ -283,9 +296,14 @@ export default function VehicleManagementPage({
   };
 
   const updateVehicleStatus = (v, nextStatus) => {
+    if (nextStatus !== "Active" && routes.some((route) => route.vehicleId === v.id && route.status === "Active")) {
+      setToast({ type: "error", message: "Deactivate or reassign the active route before changing this vehicle status." });
+      setMenuState(null);
+      return;
+    }
     setConfirmState({
       title: `Update status to ${nextStatus}?`,
-      message: `Change ${v.regNo} status from "${v.status}" to "${nextStatus}" in temporary UI state?`,
+      message: `Change ${v.regNo} status from "${v.status}" to "${nextStatus}" in the browser demo?`,
       onConfirm: () => {
         setVehicles((prev) => prev.map((x) => (x.id === v.id ? { ...x, status: nextStatus } : x)));
         setToast({ type: "success", message: `${v.regNo} marked as ${nextStatus}.` });
@@ -305,7 +323,7 @@ export default function VehicleManagementPage({
               {editingId ? "Edit Vehicle" : "Add Vehicle"}
             </h1>
             <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--text-muted)" }}>
-              Frontend UI preview only — records stay in temporary React state and are not saved to a server.
+              Demo data is saved in this browser only. No server or live fleet integration is connected.
             </p>
           </div>
           <Button type="button" variant="secondary" onClick={() => setMode("list")}>
@@ -575,11 +593,11 @@ export default function VehicleManagementPage({
                 ["Vehicle Type", v.vehicleType],
                 ["Manufacturer & Model", `${v.manufacturer || "—"} ${v.model || ""}`.trim()],
                 ["Seating Capacity", v.seatingCapacity],
-                ["Allocated Students", "0"],
-                ["Available Seats", v.seatingCapacity],
-                ["Assigned Driver", v.driverId || "Unassigned"],
-                ["Assigned Attendant", v.attendantId || "Unassigned"],
-                ["Assigned Route", v.routeId || "Unassigned"],
+                ["Allocated Students", v.allocatedStudents ?? 0],
+                ["Available Seats", v.morningAvailableSeats ?? Math.max(0, Number(v.seatingCapacity || 0) - Number(v.allocatedStudents || 0))],
+                ["Assigned Driver", drivers.find((d) => d.id === v.driverId)?.name || v.driverId || "Unassigned"],
+                ["Assigned Attendant", attendants.find((a) => a.id === v.attendantId)?.name || v.attendantId || "Unassigned"],
+                ["Assigned Route", (() => { const r = routes.find((rt) => rt.id === v.routeId); return r ? `${r.routeCode} · ${r.routeName}` : (v.routeId || "Unassigned"); })()],
                 ["Vehicle Status", v.status],
                 ["GPS Availability", v.gpsInstalled === "Yes" ? `Installed (${v.gpsDeviceId || "ID pending"})` : "Not Installed"],
               ].map(([k, val]) => (
@@ -648,8 +666,8 @@ export default function VehicleManagementPage({
         .vm-tr-page .vm-tr-kpi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
         .vm-tr-page .vm-tr-filters { display: grid; grid-template-columns: 1.5fr repeat(3, 1fr) auto; gap: 10px; align-items: end; }
         .vm-tr-page .vm-tr-filters input, .vm-tr-page .vm-tr-filters select { height: 38px; box-sizing: border-box; }
-        .vm-tr-page .vm-tr-card { cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
-        .vm-tr-page .vm-tr-card:hover { border-color: #93C5FD; box-shadow: 0 4px 12px rgba(29,78,216,0.08); }
+        .vm-tr-page .vm-tr-card { cursor: pointer; transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease; }
+        .vm-tr-page .vm-tr-card:hover { transform: translateY(-2px); border-color: #93C5FD; box-shadow: 0 8px 18px rgba(29,78,216,0.10); }
         @media (max-width: 960px) {
           .vm-tr-page .vm-tr-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
           .vm-tr-page .vm-tr-filters { grid-template-columns: 1fr 1fr; }
@@ -761,7 +779,7 @@ export default function VehicleManagementPage({
                       </div>
                       <div style={{ fontWeight: 600, fontSize: 15, color: "var(--heading)" }}>No vehicles registered yet</div>
                       <div style={{ fontSize: 13, color: "var(--text-muted)", maxWidth: 380 }}>
-                        Click <strong>+ Add Vehicle</strong> to register a school vehicle in temporary UI preview state.
+                        Click <strong>+ Add Vehicle</strong> to register a school vehicle in the shared browser demo store.
                       </div>
                     </div>
                   </td>
@@ -786,8 +804,8 @@ export default function VehicleManagementPage({
                       </td>
                       <td style={{ padding: "10px 12px" }}>{v.vehicleType}</td>
                       <td style={{ padding: "10px 12px", textAlign: "center", fontWeight: 600 }}>{v.seatingCapacity}</td>
-                      <td style={{ padding: "10px 12px", color: "#475569" }}>{v.driverId || "Unassigned"}</td>
-                      <td style={{ padding: "10px 12px", color: "#475569" }}>{v.routeId || "Unassigned"}</td>
+                      <td style={{ padding: "10px 12px", color: "#475569" }}>{drivers.find((d) => d.id === v.driverId)?.name || v.driverId || "Unassigned"}</td>
+                      <td style={{ padding: "10px 12px", color: "#475569" }}>{(() => { const r = routes.find((rt) => rt.id === v.routeId); return r ? `${r.routeCode} · ${r.routeName}` : (v.routeId || "Unassigned"); })()}</td>
                       <td style={{ padding: "10px 12px" }}>
                         <button
                           type="button"
