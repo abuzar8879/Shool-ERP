@@ -334,6 +334,8 @@ export default function MisReportPage({ reportId, onBack = () => {}, years = [],
 
   const formatCard = (value, mode) => mode === "currency" ? money(value) : mode === "rate" || mode === "average" || mode === "growth" ? `${Number(value || 0).toFixed(1)}%` : typeof value === "number" ? value.toLocaleString("en-IN", { maximumFractionDigits: 1 }) : value;
   const formatCell = (value, column, rowIndex) => column.type === "serial" ? (page - 1) * pageSize + rowIndex + 1 : showValue(value, column.type);
+  const title = custom ? "Custom Report Builder" : config?.title || "MIS Report";
+  const description = custom ? "Select fields and preview a locally generated demo report." : config?.description || "Illustrative demo report.";
   const footerValue = (column) => {
     if (reportId === "admission-analysis" && column.key === "applicationNo") return `${filtered.length} applications`;
     if (reportId === "admission-analysis" && column.key === "status") return `Approved ${filtered.filter((row) => row.status === "Approved").length} | Pending ${filtered.filter((row) => row.status === "Pending").length} | Rejected ${filtered.filter((row) => row.status === "Rejected").length}`;
@@ -398,8 +400,6 @@ export default function MisReportPage({ reportId, onBack = () => {}, years = [],
   const clearCustomFilters = () => { const empty = { year: "" }; setFilterValues(empty); setAppliedFilters(empty); setPage(1); };
   const changeSort = (key) => setSort((old) => ({ key, dir: old.key === key && old.dir === "asc" ? "desc" : "asc" }));
   const changeFilter = (key, value) => setFilterValues((old) => ({ ...old, [key]: value, ...(key === "year" ? { className: "", sectionId: "" } : {}), ...(key === "className" ? { sectionId: "" } : {}) }));
-  const title = custom ? "Custom Report Builder" : config?.title || "MIS Report";
-  const description = custom ? "Select fields and preview a locally generated demo report." : config?.description || "Illustrative demo report.";
   const charts = custom ? (customGenerated ? chartSpecs("custom-builder", filtered, customChartType, columns) : []) : chartSpecs(reportId, filtered);
   const filterDisplayValue = (filter) => {
     const selected = appliedFilters[filter.key];

@@ -140,10 +140,27 @@ const PurchaseOrdersPage = lazy(() => import("./PurchaseOrdersPage.jsx"));
 const GoodsReceiptPage = lazy(() => import("./GoodsReceiptPage.jsx"));
 const InventoryOperationsPage = lazy(() => import("./InventoryOperationsPage.jsx"));
 const HelpdeskPage = lazy(() => import("./HelpdeskPage.jsx"));
+const HealthDashboardPage = lazy(() => import("./health/HealthDashboardPage.jsx"));
+const StudentHealthCardPage = lazy(() => import("./health/StudentHealthCardPage.jsx"));
+const HealthCheckupsPage = lazy(() => import("./health/HealthCheckupsPage.jsx"));
+const IncidentsFirstAidPage = lazy(() => import("./health/IncidentsFirstAidPage.jsx"));
+const MedicationRecordsPage = lazy(() => import("./health/MedicationRecordsPage.jsx"));
+const SafetyIncidentsPage = lazy(() => import("./health/SafetyIncidentsPage.jsx"));
+const EmergencyNotificationsPage = lazy(() => import("./health/EmergencyNotificationsPage.jsx"));
+const HealthReportsPage = lazy(() => import("./health/HealthReportsPage.jsx"));
+const EventDashboardPage = lazy(() => import("./events/EventDashboardPage.jsx"));
+const SchoolCalendarPage = lazy(() => import("./events/SchoolCalendarPage.jsx"));
+const EventsListPage = lazy(() => import("./events/EventsListPage.jsx"));
+const EventFormPage = lazy(() => import("./events/EventFormPage.jsx"));
+const EventDetailsPage = lazy(() => import("./events/EventDetailsPage.jsx"));
+const EventRegistrationPage = lazy(() => import("./events/EventRegistrationPage.jsx"));
+const EventNotificationsPage = lazy(() => import("./events/EventNotificationsPage.jsx"));
+const EventPhotoGalleryPage = lazy(() => import("./events/EventPhotoGalleryPage.jsx"));
+const EventReportsPage = lazy(() => import("./events/EventReportsPage.jsx"));
 const MisReportsDashboardPage = lazy(() => import("./MisReportsDashboardPage.jsx"));
 const MisReportPage = lazy(() => import("./MisReportPage.jsx"));
 
-const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "certificates", "academics", "learning", "communication", "hrms", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "late-fee-setups", "fee-collection", "fee-receipts", "fee-reminders", "fee-collection-reports", "student-fees-report", "balance-fees-report", "fees-summary-report", "financial-mis-reports", "mis-reports-dashboard", "mis-report-student-strength", "mis-report-admission-analysis", "mis-report-attendance-analysis", "mis-report-fee-collection", "mis-report-fee-outstanding", "mis-report-examination-analysis", "mis-report-student-performance", "mis-report-teacher-performance", "mis-report-staff-attendance", "mis-report-transport", "mis-report-inventory", "mis-report-classwise", "mis-report-yearwise", "mis-report-custom-builder", "inventory-dashboard", "inventory-categories", "inventory-items", "inventory-units", "inventory-stores", "inventory-departments", "inventory-vendors", "inventory-requisitions", "inventory-purchase-orders", "inventory-grn", "inventory-stock", "inventory-consumables", "inventory-assets", "inventory-alerts", "inventory-reports", "helpdesk-dashboard", "helpdesk-tickets", "helpdesk-create", "helpdesk-ticket", "helpdesk-ticket-assignment", "helpdesk-department-allocation", "helpdesk-priority-escalation", "helpdesk-response-management", "helpdesk-resolution-tracking", "helpdesk-query-reports"]);
+const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "certificates", "academics", "learning", "communication", "hrms", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "late-fee-setups", "fee-collection", "fee-receipts", "fee-reminders", "fee-collection-reports", "student-fees-report", "balance-fees-report", "fees-summary-report", "financial-mis-reports", "mis-reports-dashboard", "mis-report-student-strength", "mis-report-admission-analysis", "mis-report-attendance-analysis", "mis-report-fee-collection", "mis-report-fee-outstanding", "mis-report-examination-analysis", "mis-report-student-performance", "mis-report-teacher-performance", "mis-report-staff-attendance", "mis-report-transport", "mis-report-inventory", "mis-report-classwise", "mis-report-yearwise", "mis-report-custom-builder", "inventory-dashboard", "inventory-categories", "inventory-items", "inventory-units", "inventory-stores", "inventory-departments", "inventory-vendors", "inventory-requisitions", "inventory-purchase-orders", "inventory-grn", "inventory-stock", "inventory-consumables", "inventory-assets", "inventory-alerts", "inventory-reports", "helpdesk-dashboard", "helpdesk-tickets", "helpdesk-create", "helpdesk-ticket", "helpdesk-ticket-assignment", "helpdesk-department-allocation", "helpdesk-priority-escalation", "helpdesk-response-management", "helpdesk-resolution-tracking", "helpdesk-query-reports", "health-dashboard", "health-cards", "health-checkups", "health-incidents", "health-medications", "health-safety-incidents", "health-emergency-notifications", "health-reports", "event-dashboard", "event-calendar", "events", "event-add", "event-details", "event-registration", "event-notifications", "event-gallery", "event-reports"]);
 
 const INVENTORY_PLACEHOLDERS = {};
 
@@ -360,6 +377,8 @@ export default function WorkspacePage({
   const activeNavSection =
     section === "verify" || section === "edit-student"
       ? "applications"
+      : section === "event-add" || section === "event-details"
+      ? "events"
       : section === "enquiries"
       ? `enquiries/${enquirySubpage === "new" || enquirySubpage === "reports" ? enquirySubpage : "manage"}`
       : section === "assessments"
@@ -417,7 +436,46 @@ export default function WorkspacePage({
         ? `hrms/${hrmsSubpage}`
         : "hrms/staff"
       : section;
+  const [healthNavState, setHealthNavState] = useState({ target: "", openAdd: false, prefillName: "", nonce: 0 });
+  const handleHealthNavigate = (target, opts = {}) => {
+    setHealthNavState({
+      target,
+      openAdd: Boolean(opts?.openAdd || opts?.openForm),
+      prefillName: String(opts?.prefillName || ""),
+      nonce: Date.now(),
+    });
+    navigate(`/workspace/${target}`);
+  };
+  const handleAddNewStudentFromHealth = (prefillName = "") => {
+    handleHealthNavigate("health-cards", { openAdd: true, prefillName });
+  };
+  const [eventNavState, setEventNavState] = useState({ eventId: "", prefillDate: "", returnTo: "events", nonce: 0 });
+  const openEventAdd = (prefillDate = "", returnTo = "events") => {
+    setEventNavState({ eventId: "", prefillDate: String(prefillDate || ""), returnTo, nonce: Date.now() });
+    navigate("/workspace/event-add");
+  };
+  const openEventEdit = (eventId, returnTo = "events") => {
+    setEventNavState({ eventId: String(eventId || ""), prefillDate: "", returnTo, nonce: Date.now() });
+    navigate("/workspace/event-add");
+  };
+  const openEventDetails = (eventId, returnTo = "events") => {
+    setEventNavState({ eventId: String(eventId || ""), prefillDate: "", returnTo, nonce: Date.now() });
+    navigate(`/workspace/event-details/${encodeURIComponent(eventId)}`);
+  };
+  const openEventRegistrationFor = (eventId = "") => {
+    setEventNavState({ eventId: String(eventId || ""), prefillDate: "", returnTo: "event-registration", nonce: Date.now() });
+    navigate("/workspace/event-registration");
+  };
+  const openEventNotificationsFor = (eventId = "") => {
+    setEventNavState({ eventId: String(eventId || ""), prefillDate: "", returnTo: "event-notifications", nonce: Date.now() });
+    navigate("/workspace/event-notifications");
+  };
+  const openEventGalleryFor = (eventId = "") => {
+    setEventNavState({ eventId: String(eventId || ""), prefillDate: "", returnTo: "event-gallery", nonce: Date.now() });
+    navigate("/workspace/event-gallery");
+  };
   const setSection = (nextSection) => {
+    setHealthNavState({ target: "", openAdd: false, prefillName: "", nonce: 0 });
     if (
       String(nextSection || "").startsWith("enquiries/") ||
       String(nextSection || "").startsWith("assessments/") ||
@@ -1260,6 +1318,110 @@ export default function WorkspacePage({
           </Suspense>
         ) : section.startsWith("helpdesk-") ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}><HelpdeskPage view={section} ticketId={section === "helpdesk-ticket" ? routeItemId : ""} onNavigate={(target, ticketId = "") => navigate(target === "helpdesk-ticket" ? `/workspace/helpdesk-ticket/${ticketId}` : `/workspace/${target}`)} /></Suspense>
+        ) : section === "health-dashboard" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><HealthDashboardPage onNavigate={handleHealthNavigate} /></Suspense>
+        ) : section === "health-cards" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><StudentHealthCardPage key={healthNavState.target === "health-cards" && healthNavState.openAdd ? `add-${healthNavState.nonce}` : "list"} autoOpenAdd={healthNavState.target === "health-cards" && healthNavState.openAdd} prefillName={healthNavState.target === "health-cards" ? healthNavState.prefillName : ""} academicYears={academicYears} classes={classYearRecords} /></Suspense>
+        ) : section === "health-checkups" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><HealthCheckupsPage key={healthNavState.target === "health-checkups" && healthNavState.openAdd ? `add-${healthNavState.nonce}` : "list"} autoOpenAdd={healthNavState.target === "health-checkups" && healthNavState.openAdd} onAddNewStudent={handleAddNewStudentFromHealth} /></Suspense>
+        ) : section === "health-incidents" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><IncidentsFirstAidPage key={healthNavState.target === "health-incidents" && healthNavState.openAdd ? `add-${healthNavState.nonce}` : "list"} autoOpenAdd={healthNavState.target === "health-incidents" && healthNavState.openAdd} onAddNewStudent={handleAddNewStudentFromHealth} /></Suspense>
+        ) : section === "health-medications" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><MedicationRecordsPage key={healthNavState.target === "health-medications" && healthNavState.openAdd ? `add-${healthNavState.nonce}` : "list"} autoOpenAdd={healthNavState.target === "health-medications" && healthNavState.openAdd} onAddNewStudent={handleAddNewStudentFromHealth} /></Suspense>
+        ) : section === "health-safety-incidents" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><SafetyIncidentsPage key={healthNavState.target === "health-safety-incidents" && healthNavState.openAdd ? `add-${healthNavState.nonce}` : "list"} autoOpenAdd={healthNavState.target === "health-safety-incidents" && healthNavState.openAdd} /></Suspense>
+        ) : section === "health-emergency-notifications" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><EmergencyNotificationsPage key={healthNavState.target === "health-emergency-notifications" && healthNavState.openAdd ? `add-${healthNavState.nonce}` : "list"} autoOpenAdd={healthNavState.target === "health-emergency-notifications" && healthNavState.openAdd} onAddNewStudent={handleAddNewStudentFromHealth} /></Suspense>
+        ) : section === "health-reports" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}><HealthReportsPage academicYears={academicYears} classes={classYearRecords} /></Suspense>
+        ) : section === "event-dashboard" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <EventDashboardPage
+              onAddEvent={(dateStr) => openEventAdd(dateStr, "event-dashboard")}
+              onViewEvent={(id) => openEventDetails(id, "event-dashboard")}
+              onNavigate={(target) => navigate(`/workspace/${target}`)}
+            />
+          </Suspense>
+        ) : section === "event-calendar" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <SchoolCalendarPage
+              onViewEvent={(id) => openEventDetails(id, "event-calendar")}
+              onAddEventOnDate={(dateStr) => openEventAdd(dateStr, "event-calendar")}
+            />
+          </Suspense>
+        ) : section === "events" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <EventsListPage
+              onAddEvent={(dateStr) => openEventAdd(dateStr, "events")}
+              onViewEvent={(id) => openEventDetails(id, "events")}
+              onEditEvent={(id) => openEventEdit(id, "events")}
+              onToast={showToast}
+            />
+          </Suspense>
+        ) : section === "event-add" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <EventFormPage
+              key={`ev-form-${eventNavState.nonce}-${eventNavState.eventId || "new"}`}
+              editEventId={eventNavState.eventId}
+              prefillDate={eventNavState.prefillDate}
+              academicYears={academicYears}
+              classes={classYearRecords}
+              onCancel={() => navigate(`/workspace/${eventNavState.returnTo || "events"}`)}
+              onSaved={(savedEvent, message) => {
+                showToast(message);
+                navigate(`/workspace/${eventNavState.returnTo || "events"}`);
+              }}
+            />
+          </Suspense>
+        ) : section === "event-details" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <EventDetailsPage
+              eventId={routeItemId || eventNavState.eventId}
+              backLabel={
+                eventNavState.returnTo === "event-dashboard"
+                  ? "Back to Dashboard"
+                  : eventNavState.returnTo === "event-calendar"
+                  ? "Back to Calendar"
+                  : "Back to Events"
+              }
+              onBack={() => navigate(`/workspace/${eventNavState.returnTo || "events"}`)}
+              onEdit={(ev) => openEventEdit(ev.id, eventNavState.returnTo || "events")}
+              onToast={showToast}
+              onOpenRegistration={openEventRegistrationFor}
+              onOpenNotifications={openEventNotificationsFor}
+              onOpenGallery={openEventGalleryFor}
+            />
+          </Suspense>
+        ) : section === "event-registration" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <EventRegistrationPage
+              key={`ev-reg-${eventNavState.nonce}`}
+              initialEventFilter={eventNavState.returnTo === "event-registration" ? eventNavState.eventId : ""}
+              academicYears={academicYears}
+              classes={classYearRecords}
+            />
+          </Suspense>
+        ) : section === "event-notifications" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <EventNotificationsPage
+              key={`ev-ntf-${eventNavState.nonce}`}
+              initialEventFilter={eventNavState.returnTo === "event-notifications" ? eventNavState.eventId : ""}
+            />
+          </Suspense>
+        ) : section === "event-gallery" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <EventPhotoGalleryPage
+              key={`ev-gal-${eventNavState.nonce}`}
+              initialEventFilter={eventNavState.returnTo === "event-gallery" ? eventNavState.eventId : ""}
+            />
+          </Suspense>
+        ) : section === "event-reports" ? (
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <EventReportsPage
+              academicYears={academicYears}
+              classes={classYearRecords}
+            />
+          </Suspense>
         ) : section === "inventory-categories" ? (
           <Suspense fallback={<LoadingSkeleton rows={5} />}><InventoryMasterPage kind="categories" /></Suspense>
         ) : section === "inventory-items" ? (

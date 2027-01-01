@@ -762,6 +762,37 @@ export const WORKSPACE_NAV_GROUPS = [
       { id: "helpdesk-query-reports", label: "Query Reports", icon: "FileBarChart", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
     ],
   },
+  {
+    id: "health-safety",
+    label: "Health & Safety Management",
+    collapsible: true,
+    icon: "HeartPulse",
+    items: [
+      { id: "health-dashboard", label: "Health Dashboard", icon: "LayoutDashboard", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "health-cards", label: "Student Health Records", icon: "HeartPulse", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "health-checkups", label: "Health Check-ups", icon: "Stethoscope", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "health-incidents", label: "Incidents & First Aid", icon: "Activity", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "health-medications", label: "Medication Records", icon: "Pill", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "health-safety-incidents", label: "Safety Incidents", icon: "ShieldAlert", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "health-emergency-notifications", label: "Emergency Notifications", icon: "Siren", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "health-reports", label: "Health Reports", icon: "FileBarChart", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+    ],
+  },
+  {
+    id: "event-calendar",
+    label: "Event & Calendar Management",
+    collapsible: true,
+    icon: "CalendarRange",
+    items: [
+      { id: "event-dashboard", label: "Event Dashboard", icon: "LayoutDashboard", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "event-calendar", label: "School Calendar", icon: "CalendarDays", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "events", label: "Events", icon: "CalendarCheck", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "event-registration", label: "Event Registration", icon: "UserRoundPlus", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "event-notifications", label: "Event Notifications", icon: "BellRing", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "event-gallery", label: "Event Photo Gallery", icon: "Images", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "event-reports", label: "Event Reports", icon: "FileBarChart", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+    ],
+  },
 ];
 
 export function getAuthorizedNavGroups(role) {
