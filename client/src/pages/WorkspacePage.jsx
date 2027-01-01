@@ -110,6 +110,17 @@ const InterviewSelectionPage = lazy(() => import("./hrms/recruitment/InterviewSe
 const StaffOnboardingPage = lazy(() => import("./hrms/recruitment/StaffOnboardingPage.jsx"));
 const StaffExitManagementPage = lazy(() => import("./hrms/StaffExitManagementPage.jsx"));
 const HrReportsPage = lazy(() => import("./hrms/HrReportsPage.jsx"));
+// Module — Transport Management
+const VehicleManagementPage = lazy(() => import("./transport/VehicleManagementPage.jsx"));
+const DriverManagementPage = lazy(() => import("./transport/DriverManagementPage.jsx"));
+const AttendantManagementPage = lazy(() => import("./transport/AttendantManagementPage.jsx"));
+const RouteManagementPage = lazy(() => import("./transport/RouteManagementPage.jsx"));
+const StopManagementPage = lazy(() => import("./transport/StopManagementPage.jsx"));
+const StudentTransportAllocationPage = lazy(() => import("./transport/StudentTransportAllocationPage.jsx"));
+const TransportFeesPage = lazy(() => import("./transport/TransportFeesPage.jsx"));
+const GPSTrackingPage = lazy(() => import("./transport/GPSTrackingPage.jsx"));
+const VehicleMaintenancePage = lazy(() => import("./transport/VehicleMaintenancePage.jsx"));
+const TransportReportsPage = lazy(() => import("./transport/TransportReportsPage.jsx"));
 const DashboardPage = lazy(() => import("./DashboardPage.jsx"));
 const SchoolBranchesPage = lazy(() => import("./SchoolBranchesPage.jsx"));
 const AcademicYearsPage = lazy(() => import("./AcademicYearsPage.jsx"));
@@ -160,7 +171,7 @@ const EventReportsPage = lazy(() => import("./events/EventReportsPage.jsx"));
 const MisReportsDashboardPage = lazy(() => import("./MisReportsDashboardPage.jsx"));
 const MisReportPage = lazy(() => import("./MisReportPage.jsx"));
 
-const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "certificates", "academics", "learning", "communication", "hrms", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "late-fee-setups", "fee-collection", "fee-receipts", "fee-reminders", "fee-collection-reports", "student-fees-report", "balance-fees-report", "fees-summary-report", "financial-mis-reports", "mis-reports-dashboard", "mis-report-student-strength", "mis-report-admission-analysis", "mis-report-attendance-analysis", "mis-report-fee-collection", "mis-report-fee-outstanding", "mis-report-examination-analysis", "mis-report-student-performance", "mis-report-teacher-performance", "mis-report-staff-attendance", "mis-report-transport", "mis-report-inventory", "mis-report-classwise", "mis-report-yearwise", "mis-report-custom-builder", "inventory-dashboard", "inventory-categories", "inventory-items", "inventory-units", "inventory-stores", "inventory-departments", "inventory-vendors", "inventory-requisitions", "inventory-purchase-orders", "inventory-grn", "inventory-stock", "inventory-consumables", "inventory-assets", "inventory-alerts", "inventory-reports", "helpdesk-dashboard", "helpdesk-tickets", "helpdesk-create", "helpdesk-ticket", "helpdesk-ticket-assignment", "helpdesk-department-allocation", "helpdesk-priority-escalation", "helpdesk-response-management", "helpdesk-resolution-tracking", "helpdesk-query-reports", "health-dashboard", "health-cards", "health-checkups", "health-incidents", "health-medications", "health-safety-incidents", "health-emergency-notifications", "health-reports", "event-dashboard", "event-calendar", "events", "event-add", "event-details", "event-registration", "event-notifications", "event-gallery", "event-reports"]);
+const VALID_SECTIONS = new Set(["dashboard", "enquiries", "applications", "assessments", "merit-list", "students", "attendance", "certificates", "academics", "learning", "communication", "hrms", "transport", "add-student", "seat-statistics", "bulk-import", "verify", "edit-student", "parent-access", "academic-years", "classes", "schools", "settings", "fee-heads", "fee-structures", "late-fee-setups", "fee-collection", "fee-receipts", "fee-reminders", "fee-collection-reports", "student-fees-report", "balance-fees-report", "fees-summary-report", "financial-mis-reports", "mis-reports-dashboard", "mis-report-student-strength", "mis-report-admission-analysis", "mis-report-attendance-analysis", "mis-report-fee-collection", "mis-report-fee-outstanding", "mis-report-examination-analysis", "mis-report-student-performance", "mis-report-teacher-performance", "mis-report-staff-attendance", "mis-report-transport", "mis-report-inventory", "mis-report-classwise", "mis-report-yearwise", "mis-report-custom-builder", "inventory-dashboard", "inventory-categories", "inventory-items", "inventory-units", "inventory-stores", "inventory-departments", "inventory-vendors", "inventory-requisitions", "inventory-purchase-orders", "inventory-grn", "inventory-stock", "inventory-consumables", "inventory-assets", "inventory-alerts", "inventory-reports", "helpdesk-dashboard", "helpdesk-tickets", "helpdesk-create", "helpdesk-ticket", "helpdesk-ticket-assignment", "helpdesk-department-allocation", "helpdesk-priority-escalation", "helpdesk-response-management", "helpdesk-resolution-tracking", "helpdesk-query-reports", "health-dashboard", "health-cards", "health-checkups", "health-incidents", "health-medications", "health-safety-incidents", "health-emergency-notifications", "health-reports", "event-dashboard", "event-calendar", "events", "event-add", "event-details", "event-registration", "event-notifications", "event-gallery", "event-reports"]);
 
 const INVENTORY_PLACEHOLDERS = {};
 
@@ -374,6 +385,7 @@ export default function WorkspacePage({
   const communicationSubpage = section === "communication" ? (routeItemId || "") : "";
   const hrmsSubpage = section === "hrms" ? (routeItemId || "") : "";
   const hrmsSubId = section === "hrms" ? (routeSubId || "") : "";
+  const transportSubpage = section === "transport" ? (routeItemId || "") : "";
   const activeNavSection =
     section === "verify" || section === "edit-student"
       ? "applications"
@@ -435,6 +447,10 @@ export default function WorkspacePage({
         : hrmsSubpage
         ? `hrms/${hrmsSubpage}`
         : "hrms/staff"
+      : section === "transport"
+      ? transportSubpage
+        ? `transport/${transportSubpage}`
+        : "transport/vehicles"
       : section;
   const [healthNavState, setHealthNavState] = useState({ target: "", openAdd: false, prefillName: "", nonce: 0 });
   const handleHealthNavigate = (target, opts = {}) => {
@@ -485,7 +501,8 @@ export default function WorkspacePage({
       String(nextSection || "").startsWith("academics/") ||
       String(nextSection || "").startsWith("learning/") ||
       String(nextSection || "").startsWith("communication/") ||
-      String(nextSection || "").startsWith("hrms/")
+      String(nextSection || "").startsWith("hrms/") ||
+      String(nextSection || "").startsWith("transport/")
     ) {
       navigate(`/workspace/${nextSection}`);
       return;
@@ -1301,6 +1318,35 @@ export default function WorkspacePage({
             return (
               <Suspense fallback={<LoadingSkeleton rows={2} />}>
                 <HrmsComponent {...hrmsProps} />
+              </Suspense>
+            );
+          })()
+        ) : section === "transport" ? (
+          (() => {
+            const transportProps = {
+              activeSchool,
+              activeBranch,
+              activeYear: viewedYear,
+              academicYears: visibleHeaderYears,
+              user: presenter,
+              permissions: null,
+            };
+            const TransportMap = {
+              vehicles: VehicleManagementPage,
+              drivers: DriverManagementPage,
+              attendants: AttendantManagementPage,
+              routes: RouteManagementPage,
+              stops: StopManagementPage,
+              "student-allocation": StudentTransportAllocationPage,
+              fees: TransportFeesPage,
+              "gps-tracking": GPSTrackingPage,
+              maintenance: VehicleMaintenancePage,
+              reports: TransportReportsPage,
+            };
+            const TransportComponent = TransportMap[transportSubpage] || VehicleManagementPage;
+            return (
+              <Suspense fallback={<LoadingSkeleton rows={2} />}>
+                <TransportComponent {...transportProps} />
               </Suspense>
             );
           })()
