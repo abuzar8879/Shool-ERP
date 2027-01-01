@@ -620,6 +620,32 @@ export const WORKSPACE_NAV_GROUPS = [
     ],
   },
   {
+    id: "transport",
+    label: "TRANSPORT MANAGEMENT",
+    collapsible: true,
+    icon: "Bus",
+    items: [
+      { id: "transport/vehicles", label: "Vehicle Management", icon: "Bus", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "transport/drivers", label: "Driver Management", icon: "UserCheck", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "transport/attendants", label: "Attendant Management", icon: "Users", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      {
+        id: "transport/routes",
+        label: "Routes & Stops",
+        icon: "Route",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+        children: [
+          { id: "transport/routes", label: "Route Management", icon: "Route", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+          { id: "transport/stops", label: "Stop Management", icon: "MapPin", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+        ],
+      },
+      { id: "transport/student-allocation", label: "Student Allocation", icon: "UserPlus", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "transport/fees", label: "Transport Fees", icon: "CircleDollarSign", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "transport/gps-tracking", label: "GPS Tracking", icon: "Navigation", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "transport/maintenance", label: "Vehicle Maintenance", icon: "Wrench", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+      { id: "transport/reports", label: "Transport Reports", icon: "BarChart3", roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"] },
+    ],
+  },
+  {
     id: "fee-management",
     label: "FEE MANAGEMENT",
     collapsible: true,

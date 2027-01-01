@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   BookOpen,
   Building2,
+  Bus,
   Calendar,
   Check,
   CheckCircle2,
@@ -16,6 +17,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Navigation,
   PanelLeft,
   Printer,
   Receipt,
@@ -33,6 +35,9 @@ import StudentMyProgressSection from "../components/portal/StudentMyProgressSect
 import ParentNotificationsSection from "../components/portal/communication/ParentNotificationsSection.jsx";
 import ParentCircularsSection from "../components/portal/communication/ParentCircularsSection.jsx";
 import ParentNoticeBoardSection from "../components/portal/communication/ParentNoticeBoardSection.jsx";
+import ParentTransportDetailsSection from "../components/portal/transport/ParentTransportDetailsSection.jsx";
+import ParentLiveBusTrackingSection from "../components/portal/transport/ParentLiveBusTrackingSection.jsx";
+import ParentTransportNotificationsSection from "../components/portal/transport/ParentTransportNotificationsSection.jsx";
 import { NotificationBell, resolveRelatedTarget } from "../components/communication/NotificationBell.jsx";
 import { getStudentLinkStatus } from "../data/learningContentStore.js";
 import {
@@ -182,7 +187,7 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
   const [applications, setApplications] = useState(loadApps);
   const [syncing, setSyncing] = useState(() => isStudentMode && loadApps().length === 0);
   const [activeTab, setActiveTab] = useState("applications");
-  const [openPortalGroups, setOpenPortalGroups] = useState({ "my-learning": true, communication: true });
+  const [openPortalGroups, setOpenPortalGroups] = useState({ "my-learning": true, communication: true, "my-transport": true });
   const [pendingOpenMaterialId, setPendingOpenMaterialId] = useState("");
   const [selectedAppId, setSelectedAppId] = useState(() => applications[0]?.id || "");
   const [receiptModal, setReceiptModal] = useState(null);
@@ -512,6 +517,16 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
         { id: "comm-notifications", label: "Notifications", Icon: CheckCircle2 },
         { id: "comm-circulars", label: "Circulars", Icon: FileText },
         { id: "comm-notice-board", label: "Notice Board", Icon: BookOpen },
+      ],
+    },
+    {
+      id: "my-transport",
+      label: "MY TRANSPORT",
+      collapsible: true,
+      items: [
+        { id: "transport-details", label: "Transport Details", Icon: Bus },
+        { id: "transport-live-tracking", label: "Live Bus Tracking", Icon: Navigation },
+        { id: "transport-notifications", label: "Transport Notifications", Icon: CheckCircle2 },
       ],
     },
   ];
@@ -1692,6 +1707,9 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
               presenter={presenter}
             />
           )}
+          {activeTab === "transport-details" && <ParentTransportDetailsSection />}
+          {activeTab === "transport-live-tracking" && <ParentLiveBusTrackingSection />}
+          {activeTab === "transport-notifications" && <ParentTransportNotificationsSection />}
         </main>
       </div>
 
