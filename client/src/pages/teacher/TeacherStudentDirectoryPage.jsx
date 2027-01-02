@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   BookOpen,
   CalendarCheck,
@@ -87,6 +87,7 @@ function formatDate(iso) {
 
 export default function TeacherStudentDirectoryPage({ teacher, accessContext = null }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const [storeVersion, setStoreVersion] = useState(0);
   const [viewMode, setViewMode] = useState("list");
   const [search, setSearch] = useState("");
@@ -520,7 +521,7 @@ export default function TeacherStudentDirectoryPage({ teacher, accessContext = n
                             className="tsd-icon-btn"
                             title="View Academic Progress"
                             aria-label={`View academic progress for ${stu.name}`}
-                            onClick={() => openProfile(stu, "academic")}
+                            onClick={() => navigate(`/teacher-portal/student-progress?student=${encodeURIComponent(stu.id)}&class=${encodeURIComponent(stu.className)}&section=${encodeURIComponent(stu.section)}`)}
                           >
                             <TrendingUp size={14} />
                           </button>
@@ -587,7 +588,7 @@ export default function TeacherStudentDirectoryPage({ teacher, accessContext = n
                   <Button size="sm" variant="secondary" onClick={() => openProfile(stu, "attendance")}>
                     <CalendarCheck size={13} /> Attendance
                   </Button>
-                  <Button size="sm" variant="secondary" onClick={() => openProfile(stu, "academic")}>
+                  <Button size="sm" variant="secondary" onClick={() => navigate(`/teacher-portal/student-progress?student=${encodeURIComponent(stu.id)}&class=${encodeURIComponent(stu.className)}&section=${encodeURIComponent(stu.section)}`)}>
                     <TrendingUp size={13} /> Progress
                   </Button>
                 </div>

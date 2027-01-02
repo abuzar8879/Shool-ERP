@@ -10,6 +10,7 @@ import { TEACHER_NAV_GROUPS, TEACHER_PAGE_ROUTES, TEACHER_PROFILE_ROUTES } from 
 import TeacherDashboardPage from "./TeacherDashboardPage.jsx";
 import TeacherAssignedClassesPage from "./TeacherAssignedClassesPage.jsx";
 import TeacherStudentDirectoryPage from "./TeacherStudentDirectoryPage.jsx";
+import TeacherStudentProgressPage from "./TeacherStudentProgressPage.jsx";
 
 function PortalPage({ title, teacher, accessContext, logout, demoMode }) {
   const location = useLocation();
@@ -56,6 +57,8 @@ function PortalPage({ title, teacher, accessContext, logout, demoMode }) {
         <TeacherAssignedClassesPage teacher={teacher} accessContext={accessContext} />
       ) : currentPath === "student-directory" ? (
         <TeacherStudentDirectoryPage teacher={teacher} accessContext={accessContext} />
+      ) : currentPath === "student-progress" ? (
+        <TeacherStudentProgressPage teacher={teacher} accessContext={accessContext} />
       ) : (
         <div className="page-heading" style={{ marginBottom: 0 }}>
           <div>
