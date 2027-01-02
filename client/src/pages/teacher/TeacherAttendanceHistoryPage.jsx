@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import * as XLSX from "xlsx";
 import {
   Bar,
@@ -94,6 +95,7 @@ function sanitizeCell(value) {
 }
 
 export default function TeacherAttendanceHistoryPage({ teacher, accessContext = null }) {
+  const navigate = useNavigate();
   const [storeVersion, setStoreVersion] = useState(0);
   useEffect(() => {
     const bump = () => setStoreVersion((v) => v + 1);
@@ -758,7 +760,21 @@ export default function TeacherAttendanceHistoryPage({ teacher, accessContext = 
         footer={
           <div style={{ display: "flex", justifyContent: "space-between", width: "100%" }}>
             <Button variant="secondary" onClick={() => setDrawerSession(null)}>Close</Button>
-            <Button variant="secondary" disabled title="Correction Requests page is not implemented yet">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                const type = drawerSession.type === "Daily" ? "DAILY" : "PERIOD";
+                const qs = new URLSearchParams({
+                  type,
+                  date: drawerSession.date,
+                  class: drawerSession.className,
+                  section: drawerSession.sectionName,
+                  ...(drawerSession.periodId ? { period: drawerSession.periodId } : {}),
+                }).toString();
+                setDrawerSession(null);
+                navigate(`/teacher-portal/correction-requests?${qs}`);
+              }}
+            >
               Request Correction
             </Button>
           </div>
