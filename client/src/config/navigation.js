@@ -225,6 +225,12 @@ export const WORKSPACE_NAV_GROUPS = [
         roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
       },
       {
+        id: "attendance/correction-approval",
+        label: "Attendance Correction Approval",
+        icon: "ClipboardCheck",
+        roles: ["SCHOOL_ADMIN", "SUPER_ADMIN"],
+      },
+      {
         id: "attendance/reports",
         label: "Attendance Reports",
         icon: "FileBarChart",

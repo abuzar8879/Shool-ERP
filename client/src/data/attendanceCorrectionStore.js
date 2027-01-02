@@ -4,7 +4,13 @@
  * Submitting a request NEVER modifies the original attendance record in studentAttendanceStore.
  */
 
-import { ATTENDANCE_STATUS, getDailyAttendance, getPeriodAttendance } from "./studentAttendanceStore.js";
+import {
+  ATTENDANCE_STATUS,
+  getDailyAttendance,
+  getPeriodAttendance,
+  saveDailyAttendance,
+  savePeriodAttendance,
+} from "./studentAttendanceStore.js";
 
 export const CORRECTION_STORAGE_KEY = "ps_attendance_correction_requests_v1";
 const listeners = new Set();
@@ -17,6 +23,17 @@ export const CORRECTION_REASONS = [
   "Attendance Recorded Incorrectly",
   "Other",
 ];
+
+export const REJECTION_REASONS = [
+  "Insufficient Information",
+  "Incorrect Attendance Request",
+  "Attendance Already Correct",
+  "Conflicting Attendance Records",
+  "Leave Record Conflict",
+  "Other",
+];
+
+const ADMIN_ROLES = new Set(["SCHOOL_ADMIN", "SUPER_ADMIN"]);
 
 function readStorage() {
   try {
@@ -252,6 +269,224 @@ export function withdrawCorrectionRequest(requestId, context) {
             timeline: [
               ...(r.timeline || []),
               { event: "Withdrawn", at: now, by: context.displayName || context.teacherId, note: "Withdrawn by requesting teacher." },
+            ],
+          }
+        : r
+    ),
+  };
+  persist();
+  notify();
+  return state.records.find((r) => r.id === requestId);
+}
+
+/** Reads the live actual attendance status for a correction request's target record. */
+export function getCurrentAttendanceStatus(record) {
+  if (!record) return null;
+  const scope = {
+    schoolId: record.schoolId,
+    branchId: record.branchId,
+    academicYearId: record.academicYearId,
+    classId: record.className,
+    sectionId: record.sectionName,
+    date: record.attendanceDate,
+    ...(record.attendanceType === "PERIOD" ? { periodId: record.periodId } : {}),
+  };
+  const session = record.attendanceType === "DAILY" ? getDailyAttendance(scope) : getPeriodAttendance(scope);
+  if (!session) return null;
+  return session.records?.[String(record.studentId)]?.status || null;
+}
+
+/** Returns correction requests strictly scoped for an authorized Admin view. */
+export function getAdminCorrectionRequests(scope = {}, filters = {}) {
+  const q = String(filters.search || "").trim().toLowerCase();
+  return [...state.records]
+    .filter((r) => {
+      if (scope.schoolId && String(r.schoolId || "") !== String(scope.schoolId)) return false;
+      if (scope.branchId && String(r.branchId || "") !== String(scope.branchId)) return false;
+      if (scope.academicYearId && String(r.academicYearId || "") !== String(scope.academicYearId)) return false;
+      if (filters.status && filters.status !== "ALL" && r.status !== filters.status) return false;
+      if (filters.teacherId && filters.teacherId !== "ALL" && String(r.requestingTeacherId) !== String(filters.teacherId)) return false;
+      if (filters.attendanceType && filters.attendanceType !== "ALL" && r.attendanceType !== filters.attendanceType) return false;
+      if (filters.className && filters.className !== "ALL" && r.className !== filters.className) return false;
+      if (filters.sectionName && filters.sectionName !== "ALL" && r.sectionName !== filters.sectionName) return false;
+      if (filters.subjectId && filters.subjectId !== "ALL" && r.subjectId !== filters.subjectId) return false;
+      if (filters.dateFrom && r.attendanceDate < filters.dateFrom) return false;
+      if (filters.dateTo && r.attendanceDate > filters.dateTo) return false;
+      if (q) {
+        const hay = `${r.referenceNo} ${r.studentName} ${r.admissionNo} ${r.requestingTeacherName} ${r.requestingTeacherId}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => String(b.requestedAt || "").localeCompare(String(a.requestedAt || "")));
+}
+
+export function getPendingCorrectionCount(scope = {}) {
+  return getAdminCorrectionRequests(scope, { status: "Pending" }).length;
+}
+
+/**
+ * Atomically validates and approves a Pending correction request, updating ONLY
+ * the target student's status in the original attendance session.
+ */
+export function approveCorrectionRequest(
+  requestId,
+  { reviewerId = "", reviewerName = "School Admin", reviewerRole = "", note = "", schoolId = "", branchId = "", academicYearId = "" } = {}
+) {
+  if (!ADMIN_ROLES.has(String(reviewerRole || "").toUpperCase())) {
+    throw new Error("You do not have permission to approve attendance corrections.");
+  }
+  const target = state.records.find((r) => r.id === requestId);
+  if (!target) throw new Error("Correction request not found.");
+  if (schoolId && String(target.schoolId) !== String(schoolId)) {
+    throw new Error("Cross-school approval is not permitted.");
+  }
+  if (branchId && String(target.branchId) !== String(branchId)) {
+    throw new Error("Cross-branch approval is not permitted.");
+  }
+  if (academicYearId && String(target.academicYearId) !== String(academicYearId)) {
+    throw new Error("Academic year scope mismatch.");
+  }
+  if (reviewerId && String(reviewerId) === String(target.requestingTeacherId)) {
+    throw new Error("Self-approval of your own correction request is not allowed.");
+  }
+  if (target.status !== "Pending") {
+    throw new Error(`Cannot approve a request with status "${target.status}".`);
+  }
+
+  const attScope = {
+    schoolId: target.schoolId,
+    branchId: target.branchId,
+    academicYearId: target.academicYearId,
+    classId: target.className,
+    sectionId: target.sectionName,
+    date: target.attendanceDate,
+    ...(target.attendanceType === "PERIOD" ? { periodId: target.periodId } : {}),
+  };
+
+  const session = target.attendanceType === "DAILY" ? getDailyAttendance(attScope) : getPeriodAttendance(attScope);
+  if (!session) throw new Error("Original attendance session could not be found.");
+
+  const currentStatus = session.records?.[String(target.studentId)]?.status || null;
+  if (!currentStatus) throw new Error("Original student attendance record could not be found.");
+  if (currentStatus !== target.originalStatus) {
+    throw new Error(
+      "This attendance record has changed since the correction request was submitted. Please review the latest record."
+    );
+  }
+
+  // Build updated status map preserving EVERY other student untouched
+  const nextStatusMap = {};
+  Object.entries(session.records || {}).forEach(([sid, rec]) => {
+    nextStatusMap[sid] = rec.status;
+  });
+  nextStatusMap[String(target.studentId)] = target.requestedStatus;
+
+  // Update the exact original attendance session first; abort if it throws
+  if (target.attendanceType === "DAILY") {
+    saveDailyAttendance(attScope, nextStatusMap, {
+      source: session.records?.[String(target.studentId)]?.source || "DAILY_WEB",
+      markedBy: session.markedBy || "",
+    });
+  } else {
+    savePeriodAttendance(attScope, nextStatusMap, {
+      subjectId: session.subjectId || target.subjectId,
+      subjectName: session.subjectName || target.subjectName,
+      teacherId: session.teacherId || target.originalTeacherId,
+      teacherName: session.teacherName || "",
+      markedBy: session.markedBy || session.teacherName || "",
+      isSubstitution: Boolean(session.isSubstitution),
+      originalTeacherId: session.originalTeacherId || "",
+      startTime: session.startTime || "",
+      endTime: session.endTime || "",
+      source: session.records?.[String(target.studentId)]?.source || "PERIOD_WEB",
+    });
+  }
+
+  const now = new Date().toISOString();
+  const cleanNote = String(note || "").trim();
+  state = {
+    ...state,
+    records: state.records.map((r) =>
+      r.id === requestId
+        ? {
+            ...r,
+            status: "Approved",
+            finalStatus: target.requestedStatus,
+            reviewedBy: String(reviewerName || reviewerId || "School Admin"),
+            reviewedAt: now,
+            reviewReason: cleanNote,
+            timeline: [
+              ...(r.timeline || []),
+              {
+                event: "Approved",
+                at: now,
+                by: String(reviewerName || reviewerId || "School Admin"),
+                note: cleanNote || "Correction request approved.",
+              },
+              {
+                event: "Attendance Updated",
+                at: now,
+                by: "System",
+                note: `${target.originalStatus} → ${target.requestedStatus}`,
+              },
+            ],
+          }
+        : r
+    ),
+  };
+  persist();
+  notify();
+  return state.records.find((r) => r.id === requestId);
+}
+
+/** Rejects a Pending correction request WITHOUT modifying the original attendance record. */
+export function rejectCorrectionRequest(
+  requestId,
+  { reviewerId = "", reviewerName = "School Admin", reviewerRole = "", reason = "", note = "", schoolId = "", branchId = "", academicYearId = "" } = {}
+) {
+  if (!ADMIN_ROLES.has(String(reviewerRole || "").toUpperCase())) {
+    throw new Error("You do not have permission to reject attendance corrections.");
+  }
+  if (!String(reason || "").trim()) {
+    throw new Error("Rejection reason is required.");
+  }
+  const target = state.records.find((r) => r.id === requestId);
+  if (!target) throw new Error("Correction request not found.");
+  if (schoolId && String(target.schoolId) !== String(schoolId)) {
+    throw new Error("Cross-school rejection is not permitted.");
+  }
+  if (branchId && String(target.branchId) !== String(branchId)) {
+    throw new Error("Cross-branch rejection is not permitted.");
+  }
+  if (academicYearId && String(target.academicYearId) !== String(academicYearId)) {
+    throw new Error("Academic year scope mismatch.");
+  }
+  if (target.status !== "Pending") {
+    throw new Error(`Cannot reject a request with status "${target.status}".`);
+  }
+
+  const now = new Date().toISOString();
+  const fullReason = [String(reason).trim(), String(note || "").trim()].filter(Boolean).join(" — ");
+  state = {
+    ...state,
+    records: state.records.map((r) =>
+      r.id === requestId
+        ? {
+            ...r,
+            status: "Rejected",
+            finalStatus: target.originalStatus,
+            reviewedBy: String(reviewerName || reviewerId || "School Admin"),
+            reviewedAt: now,
+            reviewReason: fullReason,
+            timeline: [
+              ...(r.timeline || []),
+              {
+                event: "Rejected",
+                at: now,
+                by: String(reviewerName || reviewerId || "School Admin"),
+                note: fullReason,
+              },
             ],
           }
         : r

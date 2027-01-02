@@ -50,6 +50,7 @@ const PeriodWiseAttendancePage = lazy(() => import("./attendance/PeriodWiseAtten
 const RfidAttendancePage = lazy(() => import("./attendance/RfidAttendancePage.jsx"));
 const AbsenteeNotificationsPage = lazy(() => import("./attendance/AbsenteeNotificationsPage.jsx"));
 const LeaveManagementPage = lazy(() => import("./attendance/LeaveManagementPage.jsx"));
+const CorrectionApprovalPage = lazy(() => import("./attendance/CorrectionApprovalPage.jsx"));
 const AttendanceReportsPage = lazy(() => import("./attendance/AttendanceReportsPage.jsx"));
 const AttendanceAnalysisPage = lazy(() => import("./attendance/AttendanceAnalysisPage.jsx"));
 const BonafideCertificatePage = lazy(() => import("./certificates/BonafideCertificatePage.jsx"));
@@ -933,6 +934,15 @@ export default function WorkspacePage({
           ) : attendanceSubpage === "leave" ? (
             <Suspense fallback={<LoadingSkeleton rows={3} />}>
               <LeaveManagementPage
+                activeSchool={headerSchool}
+                activeBranch={activeBranch}
+                activeYear={viewedYear}
+                user={presenter}
+              />
+            </Suspense>
+          ) : attendanceSubpage === "correction-approval" ? (
+            <Suspense fallback={<LoadingSkeleton rows={3} />}>
+              <CorrectionApprovalPage
                 activeSchool={headerSchool}
                 activeBranch={activeBranch}
                 activeYear={viewedYear}
