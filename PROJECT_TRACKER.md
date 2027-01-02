@@ -292,3 +292,11 @@
 - [x] Added explicit `tch-*` → `stf-*` mappings and a reusable scoped teacher identity service resolving HRMS profile data, academic allocations, class/section/subject assignments, and published timetable entries.
 - [x] Teacher Portal demo now selects a linked active teacher with allocations, uses the linked HRMS employee for profile identity, and shows an HR profile-linking message instead of falling back when a teacher is unlinked.
 - [x] Existing allocation, timetable, and attendance stores were not rewritten or reset. Build and identity/record-preservation verification are recorded in the task completion report.
+
+### Teacher Access Permissions and Shared Data Filtering (2027-01-02)
+- [x] Added `teacherAccessService.js` as the deny-by-default frontend access layer, requiring an explicit teacher identity and school/branch/academic-year scope, active linked employment for operational access, and the existing exact teacher allocation tuples.
+- [x] Added reusable class-section-subject, student, published-period, substitution, academic plan, syllabus, lesson, diary, assignment, quiz, learning-material, report-row, personal-HR, communication, and Helpdesk ID-filter helpers.
+- [x] Added eight automated permission tests covering teacher/subject/section isolation, scope isolation, inactive/unassigned/unknown identities, HR ownership, schedule weekday checks, substitutions, audience filtering, and no access-query localStorage writes. All passed.
+- [!] Class-teacher responsibility has no explicit mapping in the current class/section mock data; daily attendance access is denied until that dependency is supplied.
+- [!] Helpdesk tickets are currently page-local and assignees are stored as display names; access helpers accept explicit teacher/employee IDs only, so legacy name-only tickets are not exposed.
+- [x] No Teacher Portal pages or workflows were added or changed.
