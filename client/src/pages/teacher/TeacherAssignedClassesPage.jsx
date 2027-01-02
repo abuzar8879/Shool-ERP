@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   BookOpen,
   CalendarClock,
@@ -103,6 +104,7 @@ function responsibilityTone(resp) {
 }
 
 export default function TeacherAssignedClassesPage({ teacher, accessContext = null }) {
+  const navigate = useNavigate();
   const [storeVersion, setStoreVersion] = useState(0);
   const [viewMode, setViewMode] = useState("list");
   const [search, setSearch] = useState("");
@@ -778,7 +780,14 @@ export default function TeacherAssignedClassesPage({ teacher, accessContext = nu
                 </Button>
                 <Button
                   variant={drawerTab === "timetable" ? "primary" : "secondary"}
-                  onClick={() => setDrawerTab("timetable")}
+                  onClick={() =>
+                    navigate(
+                      `/teacher-portal/class-timetable?${new URLSearchParams({
+                        class: drawerRow.className,
+                        section: drawerRow.sectionName,
+                      }).toString()}`
+                    )
+                  }
                 >
                   <CalendarDays size={14} /> View Timetable
                 </Button>
