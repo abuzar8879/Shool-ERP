@@ -28,6 +28,7 @@ import { MOCK_ACADEMIC_YEARS, MOCK_BRANCHES } from "../../data/mockDemoData.js";
 import { getTeacherAccessContext, getAccessibleStudents } from "../../data/teacherAccessService.js";
 import { DEFAULT_TEACHER_SCOPE } from "../../data/teacherIdentityService.js";
 import { subscribeAllocationStore } from "../../data/subjectTeacherAllocationStore.js";
+import { subscribeClassTeacherStore } from "../../data/classTeacherStore.js";
 import { getSubjectById, subscribeSubjectStore } from "../../data/subjectManagementStore.js";
 import { getTeacherTimetable, subscribeTimetableStore } from "../../data/timetableStore.js";
 
@@ -121,10 +122,12 @@ export default function TeacherAssignedClassesPage({ teacher, accessContext = nu
   useEffect(() => {
     const bump = () => setStoreVersion((v) => v + 1);
     const unsubAlloc = subscribeAllocationStore(bump);
+    const unsubCt = subscribeClassTeacherStore(bump);
     const unsubSubject = subscribeSubjectStore(bump);
     const unsubTt = subscribeTimetableStore(bump);
     return () => {
       unsubAlloc();
+      unsubCt();
       unsubSubject();
       unsubTt();
     };

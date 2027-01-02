@@ -17,15 +17,24 @@ import {
   FieldError,
   FormField,
   Input,
+  SearchableSelect,
   Select,
   StatusBadge,
   ToastNotification,
+  useDialog,
 } from "../components/ui/index.js";
 import {
   MOCK_ACADEMIC_YEARS,
   MOCK_BRANCHES,
 } from "../data/mockDemoData.js";
 import { getClassCapacityData, saveClassCapacityData } from "../data/classCapacityStore.js";
+import {
+  assignClassTeacher,
+  getClassTeacherMapping,
+  getEligibleClassTeachers,
+  removeClassTeacher,
+  subscribeClassTeacherStore,
+} from "../data/classTeacherStore.js";
 import { request } from "../utils/api.js";
 
 function generateRows(count, defaultCap, existing = []) {
@@ -42,6 +51,7 @@ function generateRows(count, defaultCap, existing = []) {
         capacity: safeCap,
         customCapacity: false,
         enrolled: 0,
+        classTeacherId: "",
       });
     }
   }
@@ -89,6 +99,28 @@ export default function ClassManagementPage({ years = [], allAcademicYears = yea
   const [sectionCount, setSectionCount] = useState(2);
   const [defaultSeats, setDefaultSeats] = useState(60);
   const [sections, setSections] = useState(() => generateRows(2, 60));
+
+  const dialog = useDialog();
+  const [ctTick, setCtTick] = useState(0);
+  const [ctModal, setCtModal] = useState(null); // { className, sectionName, sectionId, branchId, academicYearId, currentTeacherId, currentTeacherName }
+  const [ctSelection, setCtSelection] = useState("");
+  useEffect(() => subscribeClassTeacherStore(() => setCtTick((t) => t + 1)), []);
+
+  const currentScope = useMemo(() => ({
+    schoolId: "default-school",
+    branchId: branchId || "main-campus",
+    academicYearId: yearId || "ay-2026-27",
+  }), [branchId, yearId]);
+
+  const eligibleTeachers = useMemo(() => {
+    void ctTick;
+    return getEligibleClassTeachers(currentScope);
+  }, [currentScope, ctTick]);
+
+  const teacherSelectOptions = useMemo(() => [
+    { value: "", label: "Unassigned" },
+    ...eligibleTeachers.map((t) => ({ value: t.id, label: t.displayLabel })),
+  ], [eligibleTeachers]);
 
   const [touched, setTouched] = useState(false);
   const [toast, setToast] = useState("");
@@ -232,6 +264,74 @@ export default function ClassManagementPage({ years = [], allAcademicYears = yea
     );
   }
 
+  function updateSectionClassTeacher(index, teacherId) {
+    setSections((prev) =>
+      prev.map((row, idx) =>
+        idx === index ? { ...row, classTeacherId: teacherId || "" } : row
+      )
+    );
+  }
+
+  function openClassTeacherModal(clsItem, sec) {
+    const scope = {
+      schoolId: "default-school",
+      branchId: clsItem.branchId || branchId || "main-campus",
+      academicYearId: clsItem.academicYearId || yearId || "ay-2026-27",
+    };
+    const secName = sec.sectionName || sec.name || "";
+    const existing = getClassTeacherMapping(scope, clsItem.className, secName);
+    setCtModal({
+      scope,
+      className: clsItem.className,
+      sectionName: secName,
+      sectionId: sec.id || "",
+      currentTeacherId: existing?.teacherId || "",
+      currentTeacherName: existing?.teacherName || "",
+    });
+    setCtSelection(existing?.teacherId || "");
+  }
+
+  async function saveClassTeacherModal() {
+    if (!ctModal) return;
+    try {
+      if (!ctSelection) {
+        if (ctModal.currentTeacherId) {
+          const ok = await dialog.confirm({
+            title: "Remove Class Teacher",
+            message: `Remove ${ctModal.currentTeacherName} as Class Teacher for ${ctModal.className} - ${ctModal.sectionName}?`,
+            confirmLabel: "Remove",
+            tone: "danger",
+          });
+          if (!ok) return;
+          removeClassTeacher({ scope: ctModal.scope, className: ctModal.className, sectionName: ctModal.sectionName });
+          setToast(`Class Teacher removed for ${ctModal.className} - ${ctModal.sectionName}.`);
+        }
+        setCtModal(null);
+        return;
+      }
+      if (ctModal.currentTeacherId && ctModal.currentTeacherId !== ctSelection) {
+        const nextName = eligibleTeachers.find((t) => t.id === ctSelection)?.name || "the selected teacher";
+        const ok = await dialog.confirm({
+          title: "Change Class Teacher",
+          message: `Replace ${ctModal.currentTeacherName} with ${nextName} as Class Teacher for ${ctModal.className} - ${ctModal.sectionName}?`,
+          confirmLabel: "Change Class Teacher",
+        });
+        if (!ok) return;
+      }
+      assignClassTeacher({
+        scope: ctModal.scope,
+        className: ctModal.className,
+        sectionName: ctModal.sectionName,
+        sectionId: ctModal.sectionId,
+        teacherId: ctSelection,
+      });
+      setToast(`Class Teacher updated for ${ctModal.className} - ${ctModal.sectionName}.`);
+      setCtModal(null);
+    } catch (err) {
+      setToast(err.message);
+    }
+  }
+
   function addSectionRow() {
     setSections((prev) => {
       const next = [
@@ -242,6 +342,7 @@ export default function ClassManagementPage({ years = [], allAcademicYears = yea
           capacity: Math.max(1, Number(defaultSeats) || 60),
           customCapacity: false,
           enrolled: 0,
+          classTeacherId: "",
         },
       ];
       setSectionCount(next.length);
@@ -277,16 +378,27 @@ export default function ClassManagementPage({ years = [], allAcademicYears = yea
 
   function loadClassForEdit(item) {
     setEditingClassId(item.id);
+    const nextYear = item.academicYearId || yearId || "ay-2026-27";
+    const nextBranch = item.branchId || branchId || "main-campus";
     if (item.academicYearId) setYearId(item.academicYearId);
     if (item.branchId) setBranchId(item.branchId);
     setClassName(item.className || item.name || "");
-    const mapped = (item.sections || []).map((s) => ({
-      id: s.id || null,
-      name: s.sectionName || s.name || "",
-      capacity: Number(s.seatLimit ?? s.capacity ?? 60),
-      customCapacity: true,
-      enrolled: Number(s.enrolledCount ?? s.enrolled ?? 0),
-    }));
+    const mapped = (item.sections || []).map((s) => {
+      const secName = s.sectionName || s.name || "";
+      const ct = getClassTeacherMapping(
+        { schoolId: "default-school", branchId: nextBranch, academicYearId: nextYear },
+        item.className || item.name || "",
+        secName
+      );
+      return {
+        id: s.id || null,
+        name: secName,
+        capacity: Number(s.seatLimit ?? s.capacity ?? 60),
+        customCapacity: true,
+        enrolled: Number(s.enrolledCount ?? s.enrolled ?? 0),
+        classTeacherId: ct?.teacherId || "",
+      };
+    });
     setSections(mapped.length ? mapped : generateRows(2, 60));
     setSectionCount(mapped.length || 2);
     setTouched(false);
@@ -331,6 +443,17 @@ export default function ClassManagementPage({ years = [], allAcademicYears = yea
       const school = await request("/api/my-school");
       setExistingClasses(toClassEditorRecords(school.classRecords || [], activeBranchId || "ALL"));
       await onMasterDataImported?.(school);
+      // Persist optional Class Teacher assignments to the shared frontend mapping store
+      const ctScope = { schoolId: "default-school", branchId: branchId || "main-campus", academicYearId: yearId || "ay-2026-27" };
+      sections.forEach((sec) => {
+        const secName = sec.name.trim();
+        if (!secName) return;
+        if (sec.classTeacherId) {
+          assignClassTeacher({ scope: ctScope, className: savedClass.className, sectionName: secName, sectionId: sec.id || "", teacherId: sec.classTeacherId });
+        } else {
+          removeClassTeacher({ scope: ctScope, className: savedClass.className, sectionName: secName });
+        }
+      });
       setToast(`${savedClass.className} ${editingClassId ? "updated" : "saved"}.`);
     } catch (error) { setToast(error.message); return; }
 
@@ -604,6 +727,15 @@ export default function ClassManagementPage({ years = [], allAcademicYears = yea
                         style={{ width: 78, padding: "6px 8px" }}
                       />
                       <span style={{ fontSize: 12, color: "var(--text-muted)" }}>seats</span>
+                      <div style={{ minWidth: 195 }}>
+                        <SearchableSelect
+                          ariaLabel={`Class Teacher for section ${sec.name || idx + 1}`}
+                          options={teacherSelectOptions}
+                          value={sec.classTeacherId || ""}
+                          onChange={(val) => updateSectionClassTeacher(idx, val)}
+                          placeholder="Class Teacher (Optional)"
+                        />
+                      </div>
                       {(sec.enrolled || 0) > 0 && (
                         <StatusBadge tone="amber">{sec.enrolled} enrolled</StatusBadge>
                       )}
@@ -729,6 +861,7 @@ export default function ClassManagementPage({ years = [], allAcademicYears = yea
                   <th style={{ textAlign: "left", padding: "10px 12px", fontSize: 12, color: "var(--text-muted)", whiteSpace: "nowrap" }}>ACADEMIC YEAR</th>
                   <th style={{ textAlign: "left", padding: "10px 12px", fontSize: 12, color: "var(--text-muted)" }}>BRANCH</th>
                   <th style={{ textAlign: "left", padding: "10px 12px", fontSize: 12, color: "var(--text-muted)" }}>SECTIONS (SEATS)</th>
+                  <th style={{ textAlign: "left", padding: "10px 12px", fontSize: 12, color: "var(--text-muted)", whiteSpace: "nowrap" }}>CLASS TEACHER</th>
                   <th style={{ textAlign: "right", padding: "10px 12px", fontSize: 12, color: "var(--text-muted)", whiteSpace: "nowrap" }}>TOTAL CAPACITY</th>
                   <th style={{ textAlign: "right", padding: "10px 12px", fontSize: 12, color: "var(--text-muted)" }}>ENROLLED</th>
                   <th style={{ textAlign: "right", padding: "10px 12px", fontSize: 12, color: "var(--text-muted)" }}>AVAILABLE</th>
@@ -758,6 +891,53 @@ export default function ClassManagementPage({ years = [], allAcademicYears = yea
                       <td style={{ padding: "12px", color: "var(--text-secondary)" }}>
                         {secList.map((s) => `${s.sectionName}(${s.seatLimit ?? s.capacity})`).join(", ")}
                       </td>
+                      <td style={{ padding: "10px 12px" }}>
+                        <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                          {secList.map((s) => {
+                            const secName = s.sectionName || s.name || "";
+                            const ct = getClassTeacherMapping(
+                              { schoolId: "default-school", branchId: item.branchId || "main-campus", academicYearId: item.academicYearId || "ay-2026-27" },
+                              item.className,
+                              secName
+                            );
+                            return (
+                              <button
+                                key={secName}
+                                type="button"
+                                onClick={() => openClassTeacherModal(item, s)}
+                                title={ct ? `Change or remove Class Teacher for ${item.className} - ${secName}` : `Assign Class Teacher for ${item.className} - ${secName}`}
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 6,
+                                  border: "1px solid var(--border)",
+                                  background: "#fff",
+                                  borderRadius: 7,
+                                  padding: "3px 8px",
+                                  cursor: "pointer",
+                                  fontSize: 12,
+                                  textAlign: "left",
+                                  width: "fit-content",
+                                }}
+                              >
+                                <span style={{ fontWeight: 700, color: "var(--heading)" }}>{secName}:</span>
+                                {ct ? (
+                                  <>
+                                    <span style={{ width: 20, height: 20, borderRadius: "50%", background: ct.avatarBg, color: ct.avatarColor, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 9.5, fontWeight: 700, flexShrink: 0 }}>
+                                      {ct.initials}
+                                    </span>
+                                    <span style={{ fontWeight: 500, color: "#1E293B", whiteSpace: "nowrap" }}>
+                                      {ct.teacherName}{ct.employeeId ? ` · ${ct.employeeId}` : ""}
+                                    </span>
+                                  </>
+                                ) : (
+                                  <StatusBadge tone="neutral">Unassigned</StatusBadge>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </td>
                       <td style={{ padding: "12px", textAlign: "right", fontWeight: 600 }}>{cap}</td>
                       <td style={{ padding: "12px", textAlign: "right" }}>{enr}</td>
                       <td style={{ padding: "12px", textAlign: "right" }}>
@@ -781,6 +961,42 @@ export default function ClassManagementPage({ years = [], allAcademicYears = yea
           </div>
         )}
       </section>
+
+      {/* Class Teacher Assignment Modal */}
+      {ctModal && (
+        <div className="ps-backdrop" role="dialog" aria-modal="true" aria-label="Assign Class Teacher">
+          <div className="ps-modal">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>
+                Class Teacher — {ctModal.className} {ctModal.sectionName}
+              </h2>
+              <Button size="sm" variant="ghost" onClick={() => setCtModal(null)}><X size={16} /></Button>
+            </div>
+            <FormField label="Class Teacher (Optional)" htmlFor="cm-ct-select">
+              <SearchableSelect
+                ariaLabel="Select Class Teacher"
+                options={teacherSelectOptions}
+                value={ctSelection}
+                onChange={setCtSelection}
+                placeholder="Search teacher name or employee ID..."
+              />
+            </FormField>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 18 }}>
+              <Button variant="secondary" onClick={() => setCtModal(null)}>Cancel</Button>
+              {ctModal.currentTeacherId && (
+                <Button
+                  variant="ghost"
+                  onClick={() => setCtSelection("")}
+                  style={{ color: "var(--red-700)" }}
+                >
+                  Clear Assignment
+                </Button>
+              )}
+              <Button variant="primary" onClick={saveClassTeacherModal}>Save</Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Copy Class Structure Modal */}
       {copyModalOpen && (

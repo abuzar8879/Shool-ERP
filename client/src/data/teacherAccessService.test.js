@@ -102,7 +102,9 @@ test("period attendance requires the exact scheduled subject and weekday", () =>
   assert.ok(!access.canMarkPeriodAttendance(priya, {
     date: "2027-01-07", className: "Class 1", sectionName: "A", subjectId: "sub-eng", periodId: "P2",
   }));
-  assert.equal(access.canMarkDailyAttendance(priya, "Class 1", "A"), false);
+  assert.equal(access.canMarkDailyAttendance(priya, "Class 1", "A"), true);
+  assert.equal(access.canMarkDailyAttendance(priya, "Class 1", "B"), false);
+  assert.equal(access.canMarkDailyAttendance(priya, "Class 2", "A"), false);
 });
 
 test("substitution duties are limited to this teacher, branch, date and period", () => {

@@ -13,6 +13,7 @@ import { getAllLessons, getLessonPlans } from "./lessonPlanningStore.js";
 import { deriveContentStatus, getLearningContents } from "./learningContentStore.js";
 import { deriveNoticeStatus, getNotices } from "./noticeBoardStore.js";
 import { getClassCapacityData } from "./classCapacityStore.js";
+import { getClassTeachersForTeacher } from "./classTeacherStore.js";
 import { getEnrolledStudents } from "./studentDirectoryStore.js";
 import { getQuizzes } from "./quizStore.js";
 import { getSubstitutions } from "./substitutionStore.js";
@@ -145,26 +146,38 @@ export function getTeacherAccessContext(teacherId, scope = {}) {
   return context;
 }
 
-/** Reads only explicit classTeacherId/classTeacher.teacherId fields if a store adds them. */
+/** Reads explicit class teacher mappings from classTeacherStore and optional classTeacherId fields. */
 export function getTeacherClassTeacherResponsibilities(context) {
   if (!context?.operationalAllowed) return [];
+  const seen = new Set();
   const result = [];
+  const add = (className, sectionName) => {
+    const key = `${clean(className)}::${clean(sectionName)}`;
+    if (!className || !sectionName || seen.has(key)) return;
+    seen.add(key);
+    result.push({ className, sectionName });
+  };
+
+  getClassTeachersForTeacher(context.teacherId, context).forEach((rec) => {
+    add(rec.className, rec.sectionName);
+  });
+
   getClassCapacityData().forEach((classRecord) => {
     if (classRecord.branchId && classRecord.branchId !== context.branchId) return;
     if (classRecord.academicYearId && classRecord.academicYearId !== context.academicYearId) return;
     const classTeacherId = classRecord.classTeacherId || classRecord.classTeacher?.teacherId || "";
     if (String(classTeacherId) === String(context.teacherId)) {
-      (classRecord.sections || []).forEach((section) => result.push({
-        className: classRecord.className || classRecord.name,
-        sectionName: section.sectionName || section.name,
-      }));
+      (classRecord.sections || []).forEach((section) => add(
+        classRecord.className || classRecord.name,
+        section.sectionName || section.name
+      ));
     }
     (classRecord.sections || []).forEach((section) => {
       const sectionTeacherId = section.classTeacherId || section.classTeacher?.teacherId || "";
-      if (String(sectionTeacherId) === String(context.teacherId)) result.push({
-        className: classRecord.className || classRecord.name,
-        sectionName: section.sectionName || section.name,
-      });
+      if (String(sectionTeacherId) === String(context.teacherId)) add(
+        classRecord.className || classRecord.name,
+        section.sectionName || section.name
+      );
     });
   });
   return result;
