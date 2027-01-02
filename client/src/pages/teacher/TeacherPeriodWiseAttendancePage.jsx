@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
   CalendarCheck,
@@ -80,6 +80,7 @@ const STATUS_BUTTONS = [
 
 export default function TeacherPeriodWiseAttendancePage({ teacher, accessContext = null }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const dialog = useDialog();
   const [storeVersion, setStoreVersion] = useState(0);
 
@@ -513,7 +514,7 @@ export default function TeacherPeriodWiseAttendancePage({ teacher, accessContext
           <h1>Period-wise Attendance</h1>
           <p>Mark attendance for your scheduled lectures and substitution duties.</p>
         </div>
-        <Button variant="secondary" disabled title="My Timetable page is not available yet">
+        <Button variant="secondary" onClick={() => navigate("/teacher-portal/my-timetable")}>
           <CalendarDays size={15} /> My Timetable
         </Button>
       </div>

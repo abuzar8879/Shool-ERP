@@ -16,6 +16,7 @@ import TeacherPeriodWiseAttendancePage from "./TeacherPeriodWiseAttendancePage.j
 import TeacherAttendanceHistoryPage from "./TeacherAttendanceHistoryPage.jsx";
 import TeacherCorrectionRequestsPage from "./TeacherCorrectionRequestsPage.jsx";
 import TeacherStudentLeavePage from "./TeacherStudentLeavePage.jsx";
+import TeacherMyTimetablePage from "./TeacherMyTimetablePage.jsx";
 
 function PortalPage({ title, teacher, accessContext, logout, demoMode }) {
   const location = useLocation();
@@ -74,6 +75,8 @@ function PortalPage({ title, teacher, accessContext, logout, demoMode }) {
         <TeacherCorrectionRequestsPage teacher={teacher} accessContext={accessContext} />
       ) : currentPath === "student-leave-applications" ? (
         <TeacherStudentLeavePage teacher={teacher} accessContext={accessContext} />
+      ) : currentPath === "my-timetable" ? (
+        <TeacherMyTimetablePage teacher={teacher} accessContext={accessContext} />
       ) : (
         <div className="page-heading" style={{ marginBottom: 0 }}>
           <div>
