@@ -21,6 +21,8 @@ sessionValues.set("ps_teacher_portal_demo_session_v1", JSON.stringify({ id: "leg
 
 const identityService = await import("./teacherIdentityService.js");
 const accessService = await import("./teacherAccessService.js");
+const portalSession = await import("./teacherPortalSession.js");
+const { isDevelopmentTeacherPortalPath } = await import("./teacherPortalRoute.js");
 
 test("legacy development demo resolves the stable linked teacher and persists that identity", () => {
   const context = identityService.getDevelopmentTeacherContext();
@@ -60,6 +62,28 @@ test("a fresh development demo session initializes the expected linked teacher",
   assert.equal(context?.schoolId, "default-school");
   assert.equal(context?.branchId, "main-campus");
   assert.equal(context?.academicYearId, "ay-2026-27");
+});
+
+test("direct development dashboard route initializes the portal identity flow", () => {
+  const pathname = "/teacher-portal/dashboard";
+  assert.equal(isDevelopmentTeacherPortalPath(pathname, true), true);
+  const teacher = portalSession.resolveTeacherPortalIdentity({
+    pathname,
+    isDevelopment: true,
+    demoMode: true,
+    teacherIdentity: null,
+    scope: identityService.DEFAULT_TEACHER_SCOPE,
+  });
+  assert.equal(teacher?.teacherId, "tch-001");
+  assert.equal(teacher?.employeeRecordId, "stf-109");
+  assert.equal(teacher?.employeeId, "EMP-2026-009");
+  assert.equal(portalSession.resolveTeacherPortalIdentity({
+    pathname,
+    isDevelopment: false,
+    demoMode: true,
+    teacherIdentity: null,
+    scope: identityService.DEFAULT_TEACHER_SCOPE,
+  }), null);
 });
 
 test("resolved demo context exposes only Priya's connected assignments", () => {

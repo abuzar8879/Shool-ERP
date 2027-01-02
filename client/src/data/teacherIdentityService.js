@@ -141,3 +141,37 @@ export function getDevelopmentTeacherContext(defaultScope = DEFAULT_TEACHER_SCOP
   persistDemoSession(context);
   return context;
 }
+
+/** Minimal, development-only diagnostics for a failed default demo resolution. */
+export function getTeacherDemoResolutionDiagnostics(scope = DEFAULT_TEACHER_SCOPE) {
+  const mappedTeacher = getTeacherById(DEFAULT_TEACHER_DEMO_ID);
+  const link = TEACHER_EMPLOYEE_LINKS[DEFAULT_TEACHER_DEMO_ID];
+  const employee = link
+    ? MOCK_STAFF.find((staff) => String(staff.id) === String(link.employeeRecordId) && staff.staffType === "Teaching")
+    : null;
+  const allocations = getAllocationsByTeacher(DEFAULT_TEACHER_DEMO_ID, scope).filter((record) =>
+    String(record.schoolId || "") === String(scope.schoolId || "") &&
+    String(record.branchId || "") === String(scope.branchId || "") &&
+    String(record.academicYearId || "") === String(scope.academicYearId || "")
+  );
+  const session = readDemoSession();
+  let failure = "The linked demo identity resolved successfully.";
+  if (!mappedTeacher) failure = "The canonical mapped teacher record is unavailable from the teacher store.";
+  else if (!link) failure = "The stable academic teacher has no teacher-to-HRMS link.";
+  else if (!employee) failure = "The mapped HRMS Teaching employee record is missing.";
+  else if (!new Set(["ACTIVE", "EMPLOYED"]).has(String(employee.status || "").toUpperCase())) failure = "The mapped HRMS employee is not active.";
+  else if (!allocations.length) failure = "No allocations match this teacher, school, branch, and academic year.";
+  const sessionState = !session ? "no recognized namespaced demo session" : session.teacherId === DEFAULT_TEACHER_DEMO_ID ? "default demo identity present" : "another teacher identity present";
+  return {
+    demoSession: sessionState,
+    teacherRecord: mappedTeacher ? "available" : "missing",
+    employeeLink: employee ? "available and active" : "missing or inactive",
+    allocationCount: allocations.length,
+    scope: {
+      schoolId: String(scope.schoolId || ""),
+      branchId: String(scope.branchId || ""),
+      academicYearId: String(scope.academicYearId || ""),
+    },
+    result: failure,
+  };
+}

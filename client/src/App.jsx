@@ -5,6 +5,7 @@ import { BrandLogo } from "./components/BrandLogo.jsx";
 import "./parent.css";
 import { ArrowRight, CircleHelp, GraduationCap, LoaderCircle, ShieldCheck, Sparkles, UserRound } from "lucide-react";
 import { request } from "./utils/api.js";
+import { isDevelopmentTeacherPortalPath } from "./data/teacherPortalRoute.js";
 import {
   clearActiveDemoStudentSession,
   getActiveDemoStudentSession,
@@ -171,7 +172,7 @@ function App() {
       location.pathname.startsWith("/apply/") ||
       location.pathname.startsWith("/application-form/") ||
       location.pathname === "/register-student" ||
-      (import.meta.env.DEV && location.pathname.startsWith("/teacher-portal")) ||
+      isDevelopmentTeacherPortalPath(location.pathname, import.meta.env.DEV) ||
       ["/", "/about", "/inquiry", "/register"].includes(location.pathname)
     ) {
       return;
@@ -284,7 +285,7 @@ function App() {
   if (location.pathname === "/inquiry") return <Suspense fallback={PageLoader}><PublicInquiry /></Suspense>;
   if (location.pathname === "/register") return <Suspense fallback={PageLoader}><PublicRegistration /></Suspense>;
 
-  if (import.meta.env.DEV && location.pathname.startsWith("/teacher-portal")) {
+  if (isDevelopmentTeacherPortalPath(location.pathname, import.meta.env.DEV)) {
     return <Suspense fallback={PageLoader}><TeacherPortalPage demoMode /></Suspense>;
   }
 
