@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Activity, AlarmClock, ArrowRight, Bell, BookOpen, CalendarClock, CalendarDays,
   CheckCircle2, ClipboardCheck, ClipboardList, Clock3, FileText, GraduationCap,
@@ -68,6 +69,7 @@ function ProgressRow({ label, percent, detail, tone = "blue", unavailable = fals
 }
 
 export default function TeacherDashboardPage({ teacher, accessContext = null }) {
+  const navigate = useNavigate();
   const [classValue, setClassValue] = useState("");
   const [subjectValue, setSubjectValue] = useState("");
   const [feedTab, setFeedTab] = useState("notifications");
@@ -211,10 +213,27 @@ export default function TeacherDashboardPage({ teacher, accessContext = null }) 
       <aside className="td-side-col">
         <Panel title="Quick Actions" icon={Activity}>
           <div className="td-actions-grid">{ACTIONS.map(({ label, icon: Icon, path, capability }) => {
-            const permitted = capability === "attendance" && sections.some((entry) => canMarkPeriodAttendance(context, { date: today, className: entry.className, sectionName: entry.sectionName, subjectId: getAccessibleSubjects(context, entry)[0], periodId: context.timetable.find((period) => period.className === entry.className && period.sectionName === entry.sectionName)?.periodId }));
-            const available = false; // All destination screens are currently title-only placeholders.
-            const reason = capability === "attendance" && !permitted ? "Period attendance is not currently available for your assignments." : "This page is not available yet.";
-            return <button key={path} type="button" className="td-action" disabled={!available} title={reason} aria-label={`${label}. ${reason}`}><span className={`td-action-icon td-action-${path}`}><Icon size={16} /></span><span className="td-action-label">{label}</span></button>;
+            const isClassTeacher = (context.classTeacherResponsibilities || []).length > 0;
+            const available = capability === "attendance" && isClassTeacher;
+            const reason = available
+              ? "Open Daily Attendance for your assigned class."
+              : capability === "attendance"
+                ? "You are not currently assigned as a Class Teacher."
+                : "This page is not available yet.";
+            return (
+              <button
+                key={path}
+                type="button"
+                className="td-action"
+                disabled={!available}
+                onClick={available ? () => navigate("/teacher-portal/daily-attendance") : undefined}
+                title={reason}
+                aria-label={`${label}. ${reason}`}
+              >
+                <span className={`td-action-icon td-action-${path}`}><Icon size={16} /></span>
+                <span className="td-action-label">{label}</span>
+              </button>
+            );
           })}</div>
         </Panel>
 

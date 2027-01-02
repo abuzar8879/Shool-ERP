@@ -84,7 +84,17 @@ const STATUS_BUTTONS = [
   },
 ];
 
-export default function DailyAttendancePage({ activeSchool, activeBranch, activeYear }) {
+export default function DailyAttendancePage({
+  activeSchool,
+  activeBranch,
+  activeYear,
+  allowedSections = null,
+  actorName = "",
+  canMarkSection = null,
+  subtitle = "",
+  preventFutureDate = false,
+  attendanceSource = "DAILY_WEB",
+}) {
   const [studentTick, setStudentTick] = useState(0);
   const [attendanceTick, setAttendanceTick] = useState(0);
   const [calendarTick, setCalendarTick] = useState(0);
@@ -106,6 +116,18 @@ export default function DailyAttendancePage({ activeSchool, activeBranch, active
 
   // Combine configured class/section names with enrolled student classes
   const classList = useMemo(() => {
+    if (Array.isArray(allowedSections)) {
+      const map = new Map();
+      allowedSections.forEach(({ className, sectionName }) => {
+        if (!className || !sectionName) return;
+        if (!map.has(className)) map.set(className, new Set());
+        map.get(className).add(sectionName);
+      });
+      return Array.from(map.entries()).map(([name, secSet]) => ({
+        name,
+        sections: Array.from(secSet).sort(),
+      }));
+    }
     const capClasses = getClassCapacityData() || [];
     const map = new Map();
     capClasses.forEach((cls) => {
@@ -122,7 +144,7 @@ export default function DailyAttendancePage({ activeSchool, activeBranch, active
       name,
       sections: Array.from(secSet).sort(),
     }));
-  }, [enrolledStudents]);
+  }, [enrolledStudents, allowedSections]);
 
   // Filter inputs (before clicking Load Students)
   const [dateInput, setDateInput] = useState(getTodayIso);
@@ -144,6 +166,18 @@ export default function DailyAttendancePage({ activeSchool, activeBranch, active
   const [isEditing, setIsEditing] = useState(true);
   const [dirty, setDirty] = useState(false);
   const [toast, setToast] = useState("");
+  const [lastUpdatedBy, setLastUpdatedBy] = useState("");
+  const [lastUpdatedAt, setLastUpdatedAt] = useState("");
+
+  // Auto-preselect when restricted to exactly one authorized class-section (e.g. Class Teacher)
+  useEffect(() => {
+    if (!Array.isArray(allowedSections)) return;
+    if (allowedSections.length === 1) {
+      const only = allowedSections[0];
+      setClassInput((prev) => prev || only.className);
+      setSectionInput((prev) => prev || only.sectionName);
+    }
+  }, [allowedSections]);
 
   const availableSections = useMemo(() => {
     const found = classList.find((c) => c.name === classInput);
@@ -216,6 +250,8 @@ export default function DailyAttendancePage({ activeSchool, activeBranch, active
       });
       setDraftMarks(nextMap);
       setSavedSnapshot(nextMap);
+      setLastUpdatedBy(existing.markedBy || "");
+      setLastUpdatedAt(existing.savedAt || "");
       setIsSaved(true);
       setIsEditing(false);
       setDirty(false);
@@ -226,6 +262,8 @@ export default function DailyAttendancePage({ activeSchool, activeBranch, active
       });
       setDraftMarks(initialMap);
       setSavedSnapshot(initialMap);
+      setLastUpdatedBy("");
+      setLastUpdatedAt("");
       setIsSaved(false);
       setIsEditing(true);
       setDirty(false);
@@ -245,13 +283,22 @@ export default function DailyAttendancePage({ activeSchool, activeBranch, active
       setToast("Please select both Class and Section before loading students.");
       return;
     }
+    const targetDate = dateInput || getTodayIso();
+    if (preventFutureDate && targetDate > getTodayIso()) {
+      setToast("Attendance cannot be marked for a future date.");
+      return;
+    }
+    if (typeof canMarkSection === "function" && !canMarkSection(classInput, sectionInput)) {
+      setToast("You are not authorized to access daily attendance for this class and section.");
+      return;
+    }
     const nextScope = {
       schoolId,
       branchId,
       academicYearId,
       classId: classInput,
       sectionId: sectionInput,
-      date: dateInput || getTodayIso(),
+      date: targetDate,
     };
     setLoadedScope(nextScope);
     setSearch("");
@@ -300,13 +347,23 @@ export default function DailyAttendancePage({ activeSchool, activeBranch, active
 
   function handleSaveAttendance() {
     if (!loadedScope || loadedStudents.length === 0) return;
+    if (preventFutureDate && loadedScope.date > getTodayIso()) {
+      setToast("Attendance cannot be marked for a future date.");
+      return;
+    }
+    if (typeof canMarkSection === "function" && !canMarkSection(loadedScope.classId, loadedScope.sectionId)) {
+      setToast("You are not authorized to save daily attendance for this class and section.");
+      return;
+    }
     const allMarked = loadedStudents.every((s) => Boolean(draftMarks[String(s.id)]));
     if (!allMarked) {
       setToast("Please mark attendance for all students before saving.");
       return;
     }
-    saveDailyAttendance(loadedScope, draftMarks, { source: "DAILY_WEB" });
+    const saved = saveDailyAttendance(loadedScope, draftMarks, { source: attendanceSource, markedBy: actorName });
     setSavedSnapshot({ ...draftMarks });
+    setLastUpdatedBy(saved?.markedBy || actorName || "");
+    setLastUpdatedAt(saved?.savedAt || new Date().toISOString());
     setIsSaved(true);
     setIsEditing(false);
     setDirty(false);
@@ -360,7 +417,10 @@ export default function DailyAttendancePage({ activeSchool, activeBranch, active
             Daily Attendance
           </h1>
           <p style={{ margin: "4px 0 0", fontSize: 13.5, color: "var(--text-secondary)" }}>
-            {branchName} · Academic Year {yearName}
+            {subtitle || `${branchName} · Academic Year ${yearName}`}
+            {lastUpdatedBy && lastUpdatedAt && loadedScope
+              ? ` · Last updated by ${lastUpdatedBy}`
+              : ""}
           </p>
         </div>
 
@@ -432,6 +492,7 @@ export default function DailyAttendancePage({ activeSchool, activeBranch, active
             <Input
               type="date"
               value={dateInput}
+              max={preventFutureDate ? getTodayIso() : undefined}
               onChange={(e) => setDateInput(e.target.value)}
               required
             />

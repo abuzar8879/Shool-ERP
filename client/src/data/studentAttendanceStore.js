@@ -108,7 +108,7 @@ export function getDailyAttendance(scope) {
  * Saves or updates daily attendance for the given scope.
  * Prevents duplicate student records by keying `records` by studentId.
  */
-export function saveDailyAttendance(scope, statusMap, { source = "DAILY_WEB" } = {}) {
+export function saveDailyAttendance(scope, statusMap, { source = "DAILY_WEB", markedBy = "" } = {}) {
   const key = makeScopeKey(scope);
   const now = new Date().toISOString();
   const records = {};
@@ -134,6 +134,7 @@ export function saveDailyAttendance(scope, statusMap, { source = "DAILY_WEB" } =
         sectionId: String(scope.sectionId || "default-section"),
         date: String(scope.date || ""),
         records,
+        ...(markedBy ? { markedBy: String(markedBy) } : {}),
         savedAt: now,
       },
     },
