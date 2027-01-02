@@ -258,8 +258,8 @@ const styles = `
 .td-date-chip svg{color:#1D4ED8}
 
 .td-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.td-kpi-card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;transition:border-color .15s ease,box-shadow .15s ease;min-width:0}
-.td-kpi-card:hover{border-color:#93C5FD;box-shadow:0 4px 12px rgba(29,78,216,.08)}
+.td-kpi-card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease;min-width:0}
+.td-kpi-card:hover{transform:translateY(-2px);border-color:#93C5FD;box-shadow:0 8px 18px rgba(29,78,216,.10)}
 .td-kpi-label{font-size:12.5px;color:var(--text-muted);font-weight:500;line-height:1.3}
 .td-kpi-value{font-size:24px;font-weight:700;color:var(--heading);margin-top:4px;line-height:1.2;letter-spacing:-.02em}
 .td-kpi-icon{width:42px;height:42px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0}

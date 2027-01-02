@@ -999,8 +999,8 @@ const styles = `
 .tac-header-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 
 .tac-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.tac-kpi-card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;transition:border-color .15s ease,box-shadow .15s ease}
-.tac-kpi-card:hover{border-color:#93C5FD;box-shadow:0 4px 12px rgba(29,78,216,.08)}
+.tac-kpi-card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
+.tac-kpi-card:hover{transform:translateY(-2px);border-color:#93C5FD;box-shadow:0 8px 18px rgba(29,78,216,.10)}
 .tac-kpi-label{font-size:12.5px;color:var(--text-muted);font-weight:500}
 .tac-kpi-value{font-size:24px;font-weight:700;color:var(--heading);margin-top:4px;line-height:1.2}
 .tac-kpi-icon{width:42px;height:42px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
@@ -1042,8 +1042,8 @@ const styles = `
 .tac-page-size select{height:32px;border-radius:7px;border:1px solid var(--border);padding:0 8px;font-size:12.5px;color:var(--heading);background:#fff}
 
 .tac-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;padding:16px}
-.tac-class-card{border:1px solid var(--border);border-radius:12px;padding:14px 16px;background:#fff;display:flex;flex-direction:column;gap:12px;transition:border-color .15s ease,box-shadow .15s ease}
-.tac-class-card:hover{border-color:#93C5FD;box-shadow:0 4px 12px rgba(29,78,216,.08)}
+.tac-class-card{border:1px solid var(--border);border-radius:12px;padding:14px 16px;background:#fff;display:flex;flex-direction:column;gap:12px;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
+.tac-class-card:hover{transform:translateY(-2px);border-color:#93C5FD;box-shadow:0 8px 18px rgba(29,78,216,.10)}
 .tac-card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .tac-card-top h3{margin:0;font-size:15.5px;font-weight:700;color:var(--heading)}
 .tac-card-subject{margin-top:6px}
