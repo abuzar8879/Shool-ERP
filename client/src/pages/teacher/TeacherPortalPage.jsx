@@ -13,6 +13,7 @@ import TeacherStudentDirectoryPage from "./TeacherStudentDirectoryPage.jsx";
 import TeacherStudentProgressPage from "./TeacherStudentProgressPage.jsx";
 import TeacherDailyAttendancePage from "./TeacherDailyAttendancePage.jsx";
 import TeacherPeriodWiseAttendancePage from "./TeacherPeriodWiseAttendancePage.jsx";
+import TeacherAttendanceHistoryPage from "./TeacherAttendanceHistoryPage.jsx";
 
 function PortalPage({ title, teacher, accessContext, logout, demoMode }) {
   const location = useLocation();
@@ -65,6 +66,8 @@ function PortalPage({ title, teacher, accessContext, logout, demoMode }) {
         <TeacherDailyAttendancePage teacher={teacher} accessContext={accessContext} />
       ) : currentPath === "period-wise-attendance" ? (
         <TeacherPeriodWiseAttendancePage teacher={teacher} accessContext={accessContext} />
+      ) : currentPath === "attendance-history" ? (
+        <TeacherAttendanceHistoryPage teacher={teacher} accessContext={accessContext} />
       ) : (
         <div className="page-heading" style={{ marginBottom: 0 }}>
           <div>
