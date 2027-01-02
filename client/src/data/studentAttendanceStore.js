@@ -224,7 +224,18 @@ export function getPeriodAttendance(scope) {
 export function savePeriodAttendance(
   scope,
   statusMap,
-  { subjectId = "", subjectName = "", teacherId = "", teacherName = "", startTime = "", endTime = "", source = "PERIOD_WEB" } = {}
+  {
+    subjectId = "",
+    subjectName = "",
+    teacherId = "",
+    teacherName = "",
+    markedBy = "",
+    originalTeacherId = "",
+    isSubstitution = false,
+    startTime = "",
+    endTime = "",
+    source = "PERIOD_WEB",
+  } = {}
 ) {
   const key = makePeriodScopeKey(scope);
   const now = new Date().toISOString();
@@ -255,6 +266,8 @@ export function savePeriodAttendance(
         subjectName: String(subjectName || ""),
         teacherId: String(teacherId || ""),
         teacherName: String(teacherName || ""),
+        ...(markedBy ? { markedBy: String(markedBy) } : {}),
+        ...(isSubstitution ? { isSubstitution: true, originalTeacherId: String(originalTeacherId || "") } : {}),
         startTime: String(startTime || ""),
         endTime: String(endTime || ""),
         records,
