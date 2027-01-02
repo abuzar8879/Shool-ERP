@@ -19,14 +19,104 @@ export const ABSENCE_REASONS = [
   "Other",
 ];
 
+function buildSeedSubstitutions() {
+  const createdAt = "2026-12-27T10:00:00.000Z";
+  const make = (overrides) => ({
+    schoolId: "default-school",
+    branchId: "main-campus",
+    academicYearId: "ay-2026-27",
+    createdBy: "School Admin",
+    createdAt,
+    updatedAt: createdAt,
+    status: "Assigned",
+    ...overrides,
+  });
+
+  // Conflict-free against seed Class 1-A and Class 2-A published timetables (Mon–Fri)
+  return [
+    make({
+      id: "sub-seed-past-001",
+      date: "2026-12-28",
+      day: "Monday",
+      periodId: "P3",
+      periodName: "P3",
+      startTime: "09:45",
+      endTime: "10:30",
+      className: "Class 1",
+      sectionName: "A",
+      subjectId: "sub-sci",
+      originalTeacherId: "tch-003",
+      substituteTeacherId: "tch-001",
+      reason: "Casual Leave",
+      history: [{ action: "Assigned", by: "School Admin", at: "2026-12-27T10:00:00.000Z", substituteTeacherId: "tch-001" }],
+    }),
+    make({
+      id: "sub-seed-up-001",
+      date: "2027-01-05",
+      day: "Tuesday",
+      periodId: "P3",
+      periodName: "P3",
+      startTime: "09:45",
+      endTime: "10:30",
+      className: "Class 1",
+      sectionName: "A",
+      subjectId: "sub-comp",
+      originalTeacherId: "tch-006",
+      substituteTeacherId: "tch-001",
+      reason: "Official Duty",
+      history: [{ action: "Assigned", by: "School Admin", at: "2026-12-30T11:30:00.000Z", substituteTeacherId: "tch-001" }],
+    }),
+    make({
+      id: "sub-seed-reassigned-001",
+      date: "2027-01-04",
+      day: "Monday",
+      periodId: "P1",
+      periodName: "P1",
+      startTime: "08:00",
+      endTime: "08:45",
+      className: "Class 1",
+      sectionName: "A",
+      subjectId: "sub-eng",
+      originalTeacherId: "tch-001",
+      substituteTeacherId: "tch-004",
+      reason: "Official Duty",
+      history: [{ action: "Assigned", by: "School Admin", at: "2026-12-30T14:00:00.000Z", substituteTeacherId: "tch-004" }],
+    }),
+    make({
+      id: "sub-seed-cancelled-001",
+      date: "2027-01-06",
+      day: "Wednesday",
+      periodId: "P4",
+      periodName: "P4",
+      startTime: "10:30",
+      endTime: "11:15",
+      className: "Class 1",
+      sectionName: "A",
+      subjectId: "sub-comp",
+      originalTeacherId: "tch-006",
+      substituteTeacherId: "tch-001",
+      reason: "Casual Leave",
+      status: "Cancelled",
+      history: [
+        { action: "Cancelled", by: "School Admin", at: "2026-12-31T09:15:00.000Z" },
+        { action: "Assigned", by: "School Admin", at: "2026-12-30T08:00:00.000Z", substituteTeacherId: "tch-001" },
+      ],
+    }),
+  ];
+}
+
 function readStorage() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { records: [] };
+    if (!raw) {
+      const seeded = { records: buildSeedSubstitutions() };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
+      return seeded;
+    }
     const parsed = JSON.parse(raw);
     return { records: Array.isArray(parsed?.records) ? parsed.records : [] };
   } catch {
-    return { records: [] };
+    return { records: buildSeedSubstitutions() };
   }
 }
 

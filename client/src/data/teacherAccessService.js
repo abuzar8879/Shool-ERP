@@ -16,7 +16,7 @@ import { getClassCapacityData } from "./classCapacityStore.js";
 import { getClassTeachersForTeacher } from "./classTeacherStore.js";
 import { getEnrolledStudents } from "./studentDirectoryStore.js";
 import { getQuizzes } from "./quizStore.js";
-import { getSubstitutions } from "./substitutionStore.js";
+import { getSubstitutionForSlot, getSubstitutions } from "./substitutionStore.js";
 import { getSyllabusPlans } from "./syllabusPlanningStore.js";
 import { getTeacherIdentityContext } from "./teacherIdentityService.js";
 import { getDiaryHistory } from "./teacherWorkDiaryStore.js";
@@ -285,6 +285,22 @@ export function canMarkPeriodAttendance(context, { date, className, sectionName,
     duty.date === date && duty.className === className && duty.sectionName === sectionName && duty.periodId === periodId
   );
   if (substitution) return Boolean(substitution.subjectId && substitution.subjectId === subjectId);
+  // If another substitute teacher has been actively assigned to this exact slot,
+  // revoke conflicting attendance access from the original teacher.
+  const slotSub = getSubstitutionForSlot({
+    scope: {
+      schoolId: context.schoolId,
+      branchId: context.branchId,
+      academicYearId: context.academicYearId,
+    },
+    date,
+    className,
+    sectionName,
+    periodId,
+  });
+  if (slotSub && String(slotSub.substituteTeacherId) !== String(context.teacherId)) {
+    return false;
+  }
   const weekday = weekdayForDate(date);
   return context.timetable.some((period) =>
     period.className === className && period.sectionName === sectionName &&
