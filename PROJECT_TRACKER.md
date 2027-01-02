@@ -300,3 +300,10 @@
 - [!] Class-teacher responsibility has no explicit mapping in the current class/section mock data; daily attendance access is denied until that dependency is supplied.
 - [!] Helpdesk tickets are currently page-local and assignees are stored as display names; access helpers accept explicit teacher/employee IDs only, so legacy name-only tickets are not exposed.
 - [x] No Teacher Portal pages or workflows were added or changed.
+
+### Teacher Portal Dashboard (2027-01-02)
+- [x] Implemented the personalized `/teacher-portal/dashboard` with scoped lecture and attendance summary, assigned class counts, evaluation counts, academic progress filters, recent assignments, task list, personal HR summary, and teacher notifications / academic calendar tabs.
+- [x] Reused `DashboardCard`, `StatusBadge`, `SearchableSelect`, shared teacher identity/access services, timetable, calendar, assignment, work diary, HRMS, and communication stores. Other Teacher Portal routes remain unchanged.
+- [x] Added two linked English assignment records and two student submissions to the shared assignment demo store only when that localStorage key has never existed; populated or intentionally empty saved data is retained. Dashboard figures are calculated from the scoped records.
+- [x] Teacher access test suite passed (8/8); a separate default-store check confirmed Priya sees her two English assignments and Rakesh sees none. Production build passed.
+- [!] Browser visual/interaction check and screenshots were unavailable in this environment. Dashboard timetable and progress panels correctly show source-backed empty states when today's schedule or academic plan/diary records are absent; unavailable destination pages have disabled actions.

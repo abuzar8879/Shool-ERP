@@ -131,7 +131,65 @@ export async function downloadAssignmentFile(att) {
 function readStorage() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { assignments: [], submissions: [] };
+    if (!raw) {
+      const createdAt = new Date().toISOString();
+      const dueAt = (days) => {
+        const date = new Date();
+        date.setDate(date.getDate() + days);
+        date.setHours(23, 59, 0, 0);
+        return date.toISOString().slice(0, 16);
+      };
+      const first = {
+        id: "asg-demo-teacher-english-1",
+        schoolId: "default-school",
+        branchId: "main-campus",
+        academicYearId: "ay-2026-27",
+        teacherId: "tch-001",
+        title: "Reading Comprehension Practice",
+        description: "Read the assigned passage and answer the comprehension questions.",
+        className: "Class 1",
+        sectionNames: ["A", "B"],
+        subjectId: "sub-eng",
+        assignmentType: "Homework",
+        assignMode: "SELECTED_SECTIONS",
+        selectedStudentIds: [],
+        isDraft: false,
+        isClosed: false,
+        isGraded: true,
+        maxMarks: 20,
+        publishAt: createdAt.slice(0, 16),
+        dueAt: dueAt(5),
+        allowLateSubmission: true,
+        createdBy: "tch-001",
+        createdAt,
+        updatedAt: createdAt,
+      };
+      const second = {
+        ...first,
+        id: "asg-demo-teacher-english-2",
+        title: "Vocabulary and Sentence Building",
+        className: "Class 2",
+        sectionNames: ["A"],
+        dueAt: dueAt(8),
+      };
+      return {
+        assignments: [first, second],
+        submissions: ["sis-stu-001", "sis-stu-002"].map((studentId, index) => ({
+          id: `sub-demo-teacher-english-${index + 1}`,
+          assignmentId: first.id,
+          studentId,
+          textResponse: "Completed the reading practice.",
+          attachments: [],
+          status: "Submitted",
+          evaluationStatus: "Pending Evaluation",
+          resultReleased: false,
+          marksAwarded: null,
+          feedback: "",
+          submittedAt: createdAt,
+          history: [],
+        })),
+      };
+    }
     const parsed = JSON.parse(raw);
     return {
       assignments: Array.isArray(parsed?.assignments) ? parsed.assignments : [],
@@ -143,6 +201,16 @@ function readStorage() {
 }
 
 let state = readStorage();
+
+// Persist the starter demo assignments once when this store has never existed.
+// Existing (including intentionally empty) localStorage records are retained.
+try {
+  if (!localStorage.getItem(STORAGE_KEY) && state.assignments.length) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+} catch {
+  // Keep the in-memory demo available when browser storage is unavailable.
+}
 
 function persist() {
   try {
