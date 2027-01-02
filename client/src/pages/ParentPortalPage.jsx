@@ -2,26 +2,45 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
+  Award,
+  BarChart3,
   BookOpen,
   Building2,
   Bus,
   Calendar,
+  CalendarCheck,
+  CalendarDays,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  ClipboardCheck,
+  Clock3,
+  CreditCard,
   Edit3,
   Eye,
   FileCheck2,
+  FilePlus2,
   FileText,
+  History,
+  IdCard,
+  IndianRupee,
+  KeyRound,
+  Layers,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Menu,
+  MessageSquare,
   Navigation,
+  NotebookPen,
   PanelLeft,
   Printer,
   Receipt,
+  Search,
   Send,
+  TicketCheck,
+  TicketPlus,
   Upload,
   UserPlus,
   UserRound,
@@ -35,6 +54,33 @@ import StudentMyProgressSection from "../components/portal/StudentMyProgressSect
 import ParentNotificationsSection from "../components/portal/communication/ParentNotificationsSection.jsx";
 import ParentCircularsSection from "../components/portal/communication/ParentCircularsSection.jsx";
 import ParentNoticeBoardSection from "../components/portal/communication/ParentNoticeBoardSection.jsx";
+import ParentTeacherMessagesSection from "../components/portal/communication/ParentTeacherMessagesSection.jsx";
+import ParentRequestCertificateSection from "../components/portal/certificates/ParentRequestCertificateSection.jsx";
+import ParentMyCertificatesSection from "../components/portal/certificates/ParentMyCertificatesSection.jsx";
+import ParentRaiseTicketSection from "../components/portal/helpdesk/ParentRaiseTicketSection.jsx";
+import ParentMyTicketsSection from "../components/portal/helpdesk/ParentMyTicketsSection.jsx";
+import ParentBookSearchSection from "../components/portal/library/ParentBookSearchSection.jsx";
+import ParentMyBooksSection from "../components/portal/library/ParentMyBooksSection.jsx";
+import ParentFineDetailsSection from "../components/portal/library/ParentFineDetailsSection.jsx";
+import ParentStudentProfileSection from "../components/portal/mychild/ParentStudentProfileSection.jsx";
+import ParentAcademicHistorySection from "../components/portal/mychild/ParentAcademicHistorySection.jsx";
+import ParentIdCardSection from "../components/portal/mychild/ParentIdCardSection.jsx";
+import ParentAttendanceSection from "../components/portal/attendance/ParentAttendanceSection.jsx";
+import ParentLeaveHistorySection from "../components/portal/attendance/ParentLeaveHistorySection.jsx";
+import ParentClassTimetableSection from "../components/portal/academics/ParentClassTimetableSection.jsx";
+import ParentAcademicCalendarSection from "../components/portal/academics/ParentAcademicCalendarSection.jsx";
+import ParentSyllabusProgressSection from "../components/portal/academics/ParentSyllabusProgressSection.jsx";
+import ParentHomeworkSection from "../components/portal/academics/ParentHomeworkSection.jsx";
+import ParentExamScheduleSection from "../components/portal/exams/ParentExamScheduleSection.jsx";
+import ParentHallTicketSection from "../components/portal/exams/ParentHallTicketSection.jsx";
+import ParentResultsReportCardsSection from "../components/portal/exams/ParentResultsReportCardsSection.jsx";
+import ParentPerformanceAnalysisSection from "../components/portal/exams/ParentPerformanceAnalysisSection.jsx";
+import ParentFeeDetailsSection from "../components/portal/fees/ParentFeeDetailsSection.jsx";
+import ParentPayFeesSection from "../components/portal/fees/ParentPayFeesSection.jsx";
+import ParentPaymentHistorySection from "../components/portal/fees/ParentPaymentHistorySection.jsx";
+import ParentAccountProfileSection from "../components/portal/account/ParentAccountProfileSection.jsx";
+import ParentChangePasswordSection from "../components/portal/account/ParentChangePasswordSection.jsx";
+import StudentQuickOverviewPanel from "../components/portal/StudentQuickOverviewPanel.jsx";
 import ParentTransportDetailsSection from "../components/portal/transport/ParentTransportDetailsSection.jsx";
 import ParentLiveBusTrackingSection from "../components/portal/transport/ParentLiveBusTrackingSection.jsx";
 import ParentTransportNotificationsSection from "../components/portal/transport/ParentTransportNotificationsSection.jsx";
@@ -187,7 +233,21 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
   const [applications, setApplications] = useState(loadApps);
   const [syncing, setSyncing] = useState(() => isStudentMode && loadApps().length === 0);
   const [activeTab, setActiveTab] = useState("applications");
-  const [openPortalGroups, setOpenPortalGroups] = useState({ "my-learning": true, communication: true, "my-transport": true });
+  const [openPortalGroups, setOpenPortalGroups] = useState({
+    "my-child": true,
+    admissions: true,
+    "attendance-leave": true,
+    academics: true,
+    "fee-management": true,
+    certificates: true,
+    "my-learning": true,
+    "examination-results": true,
+    communication: true,
+    helpdesk: true,
+    library: true,
+    "my-transport": true,
+    account: true,
+  });
   const [pendingOpenMaterialId, setPendingOpenMaterialId] = useState("");
   const [selectedAppId, setSelectedAppId] = useState(() => applications[0]?.id || "");
   const [receiptModal, setReceiptModal] = useState(null);
@@ -488,14 +548,63 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
       items: [{ id: "applications", label: isStudentMode ? "Dashboard" : "My Applications", Icon: LayoutDashboard }],
     },
     {
+      id: "my-child",
+      label: "MY CHILD",
+      collapsible: true,
+      items: [
+        { id: "child-profile", label: "Student Profile", Icon: UserRound },
+        { id: "child-academic-history", label: "Academic History", Icon: History },
+        { id: "child-id-card", label: "ID Card", Icon: IdCard },
+      ],
+    },
+    {
       id: "admissions",
       label: "ADMISSIONS",
+      collapsible: true,
       items: [
         { id: "edit-profile", label: "Edit Profile", Icon: Edit3 },
         { id: "documents", label: "Documents", Icon: FileCheck2 },
         { id: "form", label: "Application Form", Icon: FileText },
-        { id: "receipts", label: "Fee Receipts", Icon: Receipt },
-        { id: "leave", label: "Leave Management", Icon: Calendar },
+      ],
+    },
+    {
+      id: "fee-management",
+      label: "FEES & PAYMENTS",
+      collapsible: true,
+      items: [
+        { id: "fees-details", label: "Fee Details", Icon: IndianRupee },
+        { id: "fees-history", label: "Payment History & Receipts", Icon: History },
+        { id: "receipts", label: "Registration Fees Receipt", Icon: Receipt },
+      ],
+    },
+    {
+      id: "attendance-leave",
+      label: "ATTENDANCE & LEAVE",
+      collapsible: true,
+      items: [
+        { id: "child-attendance", label: "Attendance", Icon: CalendarCheck },
+        { id: "leave", label: "Apply Leave", Icon: Calendar },
+        { id: "child-leave-history", label: "Leave History", Icon: History },
+      ],
+    },
+    {
+      id: "certificates",
+      label: "CERTIFICATES",
+      collapsible: true,
+      items: [
+        { id: "cert-request", label: "Request Certificate", Icon: FilePlus2 },
+        { id: "cert-my", label: "My Certificates", Icon: Award },
+      ],
+    },
+    {
+      id: "academics",
+      label: "ACADEMICS",
+      collapsible: true,
+      items: [
+        { id: "acad-timetable", label: "Class Timetable", Icon: Clock3 },
+        { id: "acad-calendar", label: "Academic Calendar", Icon: CalendarDays },
+        { id: "acad-syllabus", label: "Syllabus & Progress", Icon: Layers },
+        { id: "acad-homework", label: "Homework", Icon: NotebookPen },
         { id: "assignments", label: "Assignments", Icon: BookOpen },
         { id: "quizzes", label: "Quizzes", Icon: CheckCircle2 },
       ],
@@ -506,7 +615,18 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
       collapsible: true,
       items: [
         { id: "study-materials", label: "Study Materials", Icon: FileText },
-        { id: "my-progress", label: "My Progress", Icon: CheckCircle2 },
+        { id: "my-progress", label: "Learning Progress", Icon: CheckCircle2 },
+      ],
+    },
+    {
+      id: "examination-results",
+      label: "EXAMINATION & RESULTS",
+      collapsible: true,
+      items: [
+        { id: "exam-schedule", label: "Exam Schedule", Icon: CalendarDays },
+        { id: "exam-hall-ticket", label: "Hall Ticket", Icon: IdCard },
+        { id: "exam-results", label: "Results & Report Cards", Icon: ClipboardCheck },
+        { id: "exam-analysis", label: "Performance Analysis", Icon: BarChart3 },
       ],
     },
     {
@@ -517,6 +637,16 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
         { id: "comm-notifications", label: "Notifications", Icon: CheckCircle2 },
         { id: "comm-circulars", label: "Circulars", Icon: FileText },
         { id: "comm-notice-board", label: "Notice Board", Icon: BookOpen },
+        { id: "comm-teacher-messages", label: "Teacher Messages", Icon: MessageSquare },
+      ],
+    },
+    {
+      id: "helpdesk",
+      label: "HELPDESK & GRIEVANCE",
+      collapsible: true,
+      items: [
+        { id: "helpdesk-raise-ticket", label: "Raise Ticket", Icon: TicketPlus },
+        { id: "helpdesk-my-tickets", label: "My Tickets", Icon: TicketCheck },
       ],
     },
     {
@@ -529,7 +659,35 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
         { id: "transport-notifications", label: "Transport Notifications", Icon: CheckCircle2 },
       ],
     },
+    {
+      id: "account",
+      label: "ACCOUNT",
+      collapsible: true,
+      items: [
+        { id: "account-profile", label: "My Profile", Icon: UserRound },
+        { id: "account-change-password", label: "Change Password", Icon: KeyRound },
+      ],
+    },
   ];
+
+  // Auto-expand the parent group when an item inside it becomes active
+  useEffect(() => {
+    const parentGroup = sidebarNavGroups.find(
+      (g) => g.collapsible && g.items.some((item) => item.id === activeTab)
+    );
+    if (parentGroup) {
+      setOpenPortalGroups((prev) =>
+        prev[parentGroup.id] === false ? { ...prev, [parentGroup.id]: true } : prev
+      );
+    }
+    const prevTitle = document.title;
+    if (activeTab === "receipts") {
+      document.title = "Registration Fees Receipt | PowerStudent ERP";
+    }
+    return () => {
+      if (activeTab === "receipts") document.title = prevTitle;
+    };
+  }, [activeTab]);
 
   const renderSidebarContent = (isMobile = false) => {
     const isCollapsed = collapsed && !isMobile;
@@ -586,12 +744,15 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
         </div>
 
         {/* Nav Groups */}
-        <nav aria-label="Parent portal navigation" style={{ flex: 1, padding: "12px 10px", overflowY: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
-          {sidebarNavGroups.map((group, idx) => (
+        <nav aria-label="Parent portal navigation" className="ps-sidebar-nav" style={{ flex: 1, padding: "12px 10px", overflowY: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
+          {sidebarNavGroups.map((group, idx) => {
+            const isOpen = openPortalGroups[group.id] ?? true;
+            return (
             <div
               key={group.id}
               style={{
-                paddingTop: idx > 0 ? 8 : 0,
+                marginBottom: 4,
+                paddingTop: idx > 0 ? 6 : 0,
                 borderTop: idx > 0 ? "1px solid var(--sidebar-border)" : "none",
               }}
             >
@@ -600,11 +761,13 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
                   <button
                     type="button"
                     onClick={() => setOpenPortalGroups((prev) => ({ ...prev, [group.id]: !(prev[group.id] ?? true) }))}
+                    aria-expanded={isOpen}
                     style={{
                       width: "100%",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "space-between",
+                      gap: 6,
                       padding: "6px 10px 5px",
                       fontSize: 11,
                       fontWeight: 700,
@@ -614,10 +777,18 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
                       background: "transparent",
                       border: 0,
                       cursor: "pointer",
+                      textAlign: "left",
                     }}
                   >
-                    <span>{group.label}</span>
-                    {(openPortalGroups[group.id] ?? true) ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                    <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{group.label}</span>
+                    <ChevronDown
+                      size={13}
+                      style={{
+                        flexShrink: 0,
+                        transform: isOpen ? "rotate(0deg)" : "rotate(-90deg)",
+                        transition: "transform 0.15s ease",
+                      }}
+                    />
                   </button>
                 ) : (
                   <div
@@ -634,7 +805,7 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
                   </div>
                 )
               )}
-              {(isCollapsed || !group.collapsible || (openPortalGroups[group.id] ?? true)) && (
+              {(isCollapsed || !group.collapsible || isOpen) && (
               <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                 {group.items.map(({ id, label, Icon }) => {
                   const isActive = activeTab === id;
@@ -686,7 +857,8 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
               </div>
               )}
             </div>
-          ))}
+            );
+          })}
 
         </nav>
 
@@ -1284,6 +1456,7 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
                   );
                 })}
               </div>
+              <StudentQuickOverviewPanel onNavigateTab={setActiveTab} />
             </>
           )}
 
@@ -1560,12 +1733,12 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
             );
           })()}
 
-          {/* FEE RECEIPTS */}
+          {/* REGISTRATION FEES RECEIPT */}
           {activeTab === "receipts" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
               <div>
                 <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: "var(--heading)" }}>
-                  Fee Receipts
+                  Registration Fees Receipt
                 </h1>
                 <p style={{ margin: "4px 0 0", fontSize: 14, color: "var(--text-secondary)" }}>
                   View and print receipts for registration form fees and confirmed admission fees.
@@ -1637,6 +1810,62 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
               onToast={showToast}
             />
           )}
+          {activeTab === "child-profile" && (
+            <ParentStudentProfileSection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+              onToast={showToast}
+            />
+          )}
+          {activeTab === "child-academic-history" && (
+            <ParentAcademicHistorySection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+            />
+          )}
+          {activeTab === "child-id-card" && (
+            <ParentIdCardSection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+              onToast={showToast}
+            />
+          )}
+          {activeTab === "child-attendance" && (
+            <ParentAttendanceSection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+              onToast={showToast}
+            />
+          )}
+          {activeTab === "child-leave-history" && (
+            <ParentLeaveHistorySection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+              childrenApps={applications}
+              parentId={DEMO_PARENT_ACCOUNT.id}
+              onNavigateTab={setActiveTab}
+            />
+          )}
+          {activeTab === "acad-timetable" && (
+            <ParentClassTimetableSection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+            />
+          )}
+          {activeTab === "acad-calendar" && <ParentAcademicCalendarSection />}
+          {activeTab === "acad-syllabus" && (
+            <ParentSyllabusProgressSection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+            />
+          )}
+          {activeTab === "acad-homework" && (
+            <ParentHomeworkSection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+              onToast={showToast}
+            />
+          )}
 
           {activeTab === "assignments" && (
             <ParentAssignmentsSection
@@ -1683,6 +1912,58 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
             />
           )}
 
+          {activeTab === "exam-schedule" && (
+            <ParentExamScheduleSection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+              onToast={showToast}
+            />
+          )}
+          {activeTab === "exam-hall-ticket" && (
+            <ParentHallTicketSection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+              onToast={showToast}
+            />
+          )}
+          {activeTab === "exam-results" && (
+            <ParentResultsReportCardsSection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+              onToast={showToast}
+            />
+          )}
+          {activeTab === "exam-analysis" && (
+            <ParentPerformanceAnalysisSection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+              onToast={showToast}
+            />
+          )}
+          {activeTab === "fees-details" && (
+            <ParentFeeDetailsSection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+              onNavigateTab={setActiveTab}
+              onToast={showToast}
+            />
+          )}
+          {activeTab === "fees-pay" && (
+            <ParentPayFeesSection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+              onNavigateTab={setActiveTab}
+              onToast={showToast}
+            />
+          )}
+          {activeTab === "fees-history" && (
+            <ParentPaymentHistorySection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+              onToast={showToast}
+            />
+          )}
+
           {activeTab === "comm-notifications" && (
             <ParentNotificationsSection
               studentSession={demoStudentSession}
@@ -1707,9 +1988,82 @@ export default function ParentPortalPage({ presenter, demoStudentSession = null,
               presenter={presenter}
             />
           )}
-          {activeTab === "transport-details" && <ParentTransportDetailsSection />}
-          {activeTab === "transport-live-tracking" && <ParentLiveBusTrackingSection />}
-          {activeTab === "transport-notifications" && <ParentTransportNotificationsSection />}
+          {activeTab === "comm-teacher-messages" && (
+            <ParentTeacherMessagesSection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+              onToast={showToast}
+            />
+          )}
+          {activeTab === "cert-request" && (
+            <ParentRequestCertificateSection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+              onToast={showToast}
+            />
+          )}
+          {activeTab === "cert-my" && (
+            <ParentMyCertificatesSection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+              onToast={showToast}
+            />
+          )}
+          {activeTab === "helpdesk-raise-ticket" && (
+            <ParentRaiseTicketSection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+              onNavigateTab={setActiveTab}
+              onToast={showToast}
+            />
+          )}
+          {activeTab === "helpdesk-my-tickets" && (
+            <ParentMyTicketsSection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+              onNavigateTab={setActiveTab}
+              onToast={showToast}
+            />
+          )}
+          {activeTab === "library-book-search" && <ParentBookSearchSection />}
+          {activeTab === "library-my-books" && (
+            <ParentMyBooksSection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+            />
+          )}
+          {activeTab === "library-fine-details" && (
+            <ParentFineDetailsSection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+            />
+          )}
+          {activeTab === "transport-details" && (
+            <ParentTransportDetailsSection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+              onNavigateTab={setActiveTab}
+            />
+          )}
+          {activeTab === "transport-live-tracking" && (
+            <ParentLiveBusTrackingSection onNavigateTab={setActiveTab} />
+          )}
+          {activeTab === "transport-notifications" && (
+            <ParentTransportNotificationsSection
+              onNavigateTab={setActiveTab}
+              onToast={showToast}
+            />
+          )}
+          {activeTab === "account-profile" && (
+            <ParentAccountProfileSection
+              selectedApp={selectedApp}
+              studentSession={demoStudentSession}
+              onToast={showToast}
+            />
+          )}
+          {activeTab === "account-change-password" && (
+            <ParentChangePasswordSection onToast={showToast} />
+          )}
         </main>
       </div>
 
