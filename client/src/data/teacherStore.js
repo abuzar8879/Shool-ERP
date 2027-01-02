@@ -1,7 +1,10 @@
 /**
- * Temporary shared demo Teacher store.
- * Clearly identified as frontend demo records until Teacher/Staff Management APIs are implemented.
+ * Shared academic teacher identities for the frontend demo.
+ * Academic IDs stay stable; linked personal and employment fields are read from HRMS mock records.
  */
+
+import { MOCK_STAFF } from "./hrmsMockData.js";
+import { TEACHER_EMPLOYEE_LINKS } from "./teacherEmployeeLinks.js";
 
 const STORAGE_KEY = "ps_demo_teachers_v1";
 const listeners = new Set();
@@ -53,14 +56,34 @@ export function subscribeTeacherStore(fn) {
 export function getAllTeachers({ branchId = "", activeOnly = false } = {}) {
   return teachers
     .filter((t) => (!branchId || !t.branchId || t.branchId === branchId))
-    .filter((t) => (!activeOnly ? true : t.status === "Active"))
-    .map((t, idx) => ({
-      ...t,
-      initials: initials(t.name),
-      avatarBg: PALETTE[idx % PALETTE.length].bg,
-      avatarColor: PALETTE[idx % PALETTE.length].color,
-      isDemo: true,
-    }));
+    .map((t, idx) => {
+      const link = TEACHER_EMPLOYEE_LINKS[String(t.id)];
+      const employee = link
+        ? MOCK_STAFF.find((staff) => String(staff.id) === String(link.employeeRecordId) && staff.staffType === "Teaching")
+        : null;
+      const profile = employee
+        ? {
+            employeeRecordId: employee.id,
+            employeeId: employee.employeeId,
+            name: employee.name,
+            email: employee.email,
+            mobile: employee.mobile,
+            department: employee.department,
+            designation: employee.designation,
+            status: employee.status,
+            photoUrl: employee.photoUrl || t.photoUrl || "",
+          }
+        : {};
+      const record = { ...t, ...profile };
+      return {
+        ...record,
+        initials: initials(record.name),
+        avatarBg: PALETTE[idx % PALETTE.length].bg,
+        avatarColor: PALETTE[idx % PALETTE.length].color,
+        isDemo: true,
+      };
+    })
+    .filter((t) => (!activeOnly ? true : t.status === "Active"));
 }
 
 export function getTeacherById(id) {

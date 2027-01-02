@@ -2,18 +2,12 @@ import React, { useMemo } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { AppShell } from "../../layouts/AppShell.jsx";
 import { MOCK_ACADEMIC_YEARS, MOCK_BRANCHES, MOCK_SCHOOL } from "../../data/mockDemoData.js";
-import { getAllTeachers } from "../../data/teacherStore.js";
-import { getAllocationsByTeacher } from "../../data/subjectTeacherAllocationStore.js";
+import { DEFAULT_TEACHER_SCOPE, getDemoTeacherContext, getTeacherIdentityContext } from "../../data/teacherIdentityService.js";
 import { TEACHER_NAV_GROUPS, TEACHER_PAGE_ROUTES, TEACHER_PROFILE_ROUTES } from "./teacherNavigation.js";
 
-const DEMO_SCOPE = { branchId: "main-campus", academicYearId: "ay-2026-27" };
+const DEMO_SCOPE = DEFAULT_TEACHER_SCOPE;
 const ACTIVE_BRANCH = MOCK_BRANCHES.find((branch) => branch.id === DEMO_SCOPE.branchId) || MOCK_BRANCHES[0];
 const ACTIVE_YEAR = MOCK_ACADEMIC_YEARS.find((year) => year.id === DEMO_SCOPE.academicYearId) || MOCK_ACADEMIC_YEARS[0];
-
-function getDemoTeacher() {
-  const teachers = getAllTeachers({ branchId: DEMO_SCOPE.branchId, activeOnly: true });
-  return teachers.find((teacher) => getAllocationsByTeacher(teacher.id, DEMO_SCOPE).length > 0) || teachers[0] || null;
-}
 
 function PortalPage({ title, teacher, logout, demoMode }) {
   const location = useLocation();
@@ -21,9 +15,9 @@ function PortalPage({ title, teacher, logout, demoMode }) {
   const currentPath = location.pathname.replace(/^\/teacher-portal\/?/, "").split("/")[0] || "dashboard";
   const activeSchool = useMemo(() => ({ ...MOCK_SCHOOL, id: "default-school" }), []);
   const user = useMemo(() => ({
-    ...teacher,
-    username: teacher?.name || "Teacher Demo",
-    displayName: teacher?.name || "Teacher Demo",
+    ...(teacher || {}),
+    username: teacher?.displayName || "Teacher Demo",
+    displayName: teacher?.displayName || "Teacher Demo",
     role: "TEACHER",
     photoUrl: teacher?.photoUrl || "",
   }), [teacher]);
@@ -43,7 +37,7 @@ function PortalPage({ title, teacher, logout, demoMode }) {
       user={user}
       onLogout={logout}
       profileName={user.displayName}
-      profileInitials={user.initials || getInitials(user.displayName)}
+      profileInitials={user.initials || "T"}
       profileRole={demoMode ? "Teacher · Development-only demo" : "Teacher"}
       logoutLabel="Logout"
       notificationFallbackPath="/teacher-portal/notifications"
@@ -53,20 +47,28 @@ function PortalPage({ title, teacher, logout, demoMode }) {
       ]}
     >
       <div className="page-heading" style={{ marginBottom: 0 }}>
-        <div><h1>{title}</h1></div>
+        <div>
+          <h1>{title}</h1>
+          {!teacher?.linked && (
+            <p role="status" style={{ marginTop: 8, color: "var(--text-muted)" }}>
+              Your teacher profile is not linked to an HRMS employee yet. HR profile information is unavailable.
+            </p>
+          )}
+        </div>
       </div>
     </AppShell>
   );
 }
 
-function getInitials(name = "") {
-  return String(name).trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "T";
-}
-
 export default function TeacherPortalPage({ teacherIdentity = null, demoMode = false, onLogout = null }) {
   const navigate = useNavigate();
-  const demoTeacher = useMemo(getDemoTeacher, []);
-  const teacher = teacherIdentity || demoTeacher;
+  const demoTeacher = useMemo(() => getDemoTeacherContext(DEMO_SCOPE), []);
+  const teacher = useMemo(() => {
+    if (teacherIdentity?.teacherId || teacherIdentity?.id) {
+      return getTeacherIdentityContext(teacherIdentity.teacherId || teacherIdentity.id, DEMO_SCOPE);
+    }
+    return demoTeacher;
+  }, [teacherIdentity, demoTeacher]);
   const logout = onLogout || (() => navigate("/login", { replace: true }));
   const routes = [...TEACHER_PAGE_ROUTES, ...TEACHER_PROFILE_ROUTES];
 

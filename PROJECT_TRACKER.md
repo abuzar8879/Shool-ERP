@@ -286,3 +286,9 @@
 - [x] Browser check passed for the development-only login entry, `/teacher-portal` redirect, all 55 page routes and matching headings, refresh on a nested route, sidebar active state, group expand/collapse, desktop sidebar toggle, and responsive mobile drawer.
 - [x] Parent Portal opened with its existing `My Applications` heading after the shared header/sidebar changes. An authenticated Admin Portal browser session was unavailable in the isolated test profile; its default AppShell/Header/Sidebar props remain unchanged.
 - [ ] No Teacher Dashboard or individual page functionality was implemented.
+
+### Teacher Identity and HRMS Employee Linking (2027-01-02)
+- [x] Kept all academic `tch-*` IDs and added eight distinct fictional Teaching employees (`stf-109`–`stf-116`, `EMP-2026-009`–`EMP-2026-016`) to the shared HRMS Staff Directory mock dataset; existing HRMS staff were retained.
+- [x] Added explicit `tch-*` → `stf-*` mappings and a reusable scoped teacher identity service resolving HRMS profile data, academic allocations, class/section/subject assignments, and published timetable entries.
+- [x] Teacher Portal demo now selects a linked active teacher with allocations, uses the linked HRMS employee for profile identity, and shows an HR profile-linking message instead of falling back when a teacher is unlinked.
+- [x] Existing allocation, timetable, and attendance stores were not rewritten or reset. Build and identity/record-preservation verification are recorded in the task completion report.
