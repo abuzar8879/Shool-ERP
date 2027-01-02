@@ -15,7 +15,20 @@ globalThis.sessionStorage = {
 };
 
 const legacyTeachers = [{ id: "legacy-teacher-001", name: "Old Demo Teacher", branchId: "main-campus", status: "Active" }];
+const legacyAllocations = [{
+  id: "alloc-legacy-001",
+  schoolId: "legacy-school",
+  branchId: "main-campus",
+  academicYearId: "ay-2026-27",
+  className: "Class 1",
+  sectionName: "A",
+  subjectId: "sub-eng",
+  teacherId: "legacy-teacher-001",
+  periodsPerWeek: 5,
+  status: "Active",
+}];
 localValues.set("ps_demo_teachers_v1", JSON.stringify(legacyTeachers));
+localValues.set("ps_subject_teacher_allocations_v1", JSON.stringify(legacyAllocations));
 sessionValues.set("app-auth-session", JSON.stringify({ role: "ADMIN", id: "admin-1" }));
 sessionValues.set("ps_teacher_portal_demo_session_v1", JSON.stringify({ id: "legacy-teacher-001" }));
 
@@ -37,6 +50,7 @@ test("legacy development demo resolves the stable linked teacher and persists th
     "Class 2-A-sub-eng",
   ]);
   assert.deepEqual(JSON.parse(localValues.get("ps_demo_teachers_v1")), legacyTeachers);
+  assert.deepEqual(JSON.parse(localValues.get("ps_subject_teacher_allocations_v1")), legacyAllocations);
   assert.equal(JSON.parse(sessionValues.get("app-auth-session")).role, "ADMIN");
   assert.deepEqual(JSON.parse(sessionValues.get(identityService.TEACHER_DEMO_SESSION_KEY)), {
     version: 1,

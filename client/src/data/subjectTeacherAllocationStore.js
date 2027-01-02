@@ -51,12 +51,37 @@ function buildSeedAllocations() {
   ];
 }
 
+function ensureCanonicalDemoAllocations(records) {
+  const seeds = buildSeedAllocations();
+  const seedById = new Map(seeds.map((s) => [s.id, s]));
+  const normalized = records.map((r) => {
+    if (r && !r.schoolId && seedById.has(r.id)) {
+      return { ...r, schoolId: seedById.get(r.id).schoolId };
+    }
+    return r;
+  });
+  const hasDefaultTeacherScope = normalized.some(
+    (r) =>
+      r &&
+      String(r.teacherId) === "tch-001" &&
+      String(r.schoolId || "") === "default-school" &&
+      String(r.branchId || "") === "main-campus" &&
+      String(r.academicYearId || "") === "ay-2026-27"
+  );
+  if (hasDefaultTeacherScope) return normalized;
+
+  const existingIds = new Set(normalized.map((r) => r?.id).filter(Boolean));
+  const missingSeeds = seeds.filter((s) => s.teacherId === "tch-001" && !existingIds.has(s.id));
+  return missingSeeds.length ? [...normalized, ...missingSeeds] : normalized;
+}
+
 function readStorage() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return buildSeedAllocations();
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : buildSeedAllocations();
+    if (!Array.isArray(parsed) || parsed.length === 0) return buildSeedAllocations();
+    return ensureCanonicalDemoAllocations(parsed);
   } catch {
     return buildSeedAllocations();
   }
