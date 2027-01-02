@@ -8,6 +8,7 @@ import { getTeacherAccessContext } from "../../data/teacherAccessService.js";
 import { resolveTeacherPortalIdentity } from "../../data/teacherPortalSession.js";
 import { TEACHER_NAV_GROUPS, TEACHER_PAGE_ROUTES, TEACHER_PROFILE_ROUTES } from "./teacherNavigation.js";
 import TeacherDashboardPage from "./TeacherDashboardPage.jsx";
+import TeacherAssignedClassesPage from "./TeacherAssignedClassesPage.jsx";
 
 function PortalPage({ title, teacher, accessContext, logout, demoMode }) {
   const location = useLocation();
@@ -48,16 +49,22 @@ function PortalPage({ title, teacher, accessContext, logout, demoMode }) {
         { label: "Change Password", path: "/teacher-portal/change-password" },
       ]}
     >
-      {currentPath === "dashboard" ? <TeacherDashboardPage teacher={teacher} accessContext={accessContext} /> : <div className="page-heading" style={{ marginBottom: 0 }}>
-        <div>
-          <h1>{title}</h1>
-          {!teacher?.linked && (
-            <p role="status" style={{ marginTop: 8, color: "var(--text-muted)" }}>
-              Your teacher profile is not linked to an HRMS employee yet. HR profile information is unavailable.
-            </p>
-          )}
+      {currentPath === "dashboard" ? (
+        <TeacherDashboardPage teacher={teacher} accessContext={accessContext} />
+      ) : currentPath === "assigned-classes" ? (
+        <TeacherAssignedClassesPage teacher={teacher} accessContext={accessContext} />
+      ) : (
+        <div className="page-heading" style={{ marginBottom: 0 }}>
+          <div>
+            <h1>{title}</h1>
+            {!teacher?.linked && (
+              <p role="status" style={{ marginTop: 8, color: "var(--text-muted)" }}>
+                Your teacher profile is not linked to an HRMS employee yet. HR profile information is unavailable.
+              </p>
+            )}
+          </div>
         </div>
-      </div>}
+      )}
     </AppShell>
   );
 }
