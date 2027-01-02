@@ -22,7 +22,6 @@ import { getSubmissionsForAssignment, resolveAssignedStudentIds, deriveAssignmen
 import { getSubjectById } from "../../data/subjectManagementStore.js";
 import { MOCK_BRANCHES, MOCK_ACADEMIC_YEARS, MOCK_SCHOOL } from "../../data/mockDemoData.js";
 
-const SCOPE = DEFAULT_TEACHER_SCOPE;
 const ACTIONS = [
   { label: "Mark Attendance", icon: ClipboardCheck, path: "period-wise-attendance", capability: "attendance" },
   { label: "Create Assignment", icon: FileText, path: "create-assignment" },
@@ -69,11 +68,16 @@ function ProgressRow({ label, percent, detail, tone = "blue", unavailable = fals
   </div>;
 }
 
-export default function TeacherDashboardPage({ teacher }) {
+export default function TeacherDashboardPage({ teacher, accessContext = null }) {
   const [classValue, setClassValue] = useState("");
   const [subjectValue, setSubjectValue] = useState("");
   const [feedTab, setFeedTab] = useState("notifications");
-  const context = useMemo(() => getTeacherAccessContext(teacher?.teacherId, SCOPE), [teacher?.teacherId]);
+  const scope = useMemo(() => ({
+    schoolId: accessContext?.schoolId || teacher?.schoolId || DEFAULT_TEACHER_SCOPE.schoolId,
+    branchId: accessContext?.branchId || teacher?.branchId || DEFAULT_TEACHER_SCOPE.branchId,
+    academicYearId: accessContext?.academicYearId || teacher?.academicYearId || DEFAULT_TEACHER_SCOPE.academicYearId,
+  }), [accessContext?.schoolId, accessContext?.branchId, accessContext?.academicYearId, teacher?.schoolId, teacher?.branchId, teacher?.academicYearId]);
+  const context = useMemo(() => accessContext || getTeacherAccessContext(teacher?.teacherId, scope), [accessContext, teacher?.teacherId, scope]);
   const now = new Date();
   const today = isoDate(now);
   const sections = context?.operationalAllowed ? getAccessibleClassSections(context) : [];
@@ -82,19 +86,19 @@ export default function TeacherDashboardPage({ teacher }) {
   const sectionForClass = sections.find((entry) => entry.className === selectedClass)?.sectionName || "";
   const subjects = context?.operationalAllowed ? getAccessibleSubjects(context, { className: selectedClass, sectionName: sectionForClass }) : [];
   const selectedSubject = subjects.includes(subjectValue) ? subjectValue : (subjects[0] || "");
-  const academicYear = MOCK_ACADEMIC_YEARS.find((year) => year.id === SCOPE.academicYearId)?.label || "2026–2027";
-  const branch = MOCK_BRANCHES.find((item) => item.id === SCOPE.branchId)?.name || "Main Campus";
+  const academicYear = MOCK_ACADEMIC_YEARS.find((year) => year.id === scope.academicYearId)?.name || "2026–2027";
+  const branch = MOCK_BRANCHES.find((item) => item.id === scope.branchId)?.name || "Main Campus";
 
   const timetable = useMemo(() => {
     if (!context?.operationalAllowed) return { isHoliday: false, holidayReason: "", lectures: [] };
-    const source = getTeacherLecturesForDate({ scope: SCOPE, teacherId: context.teacherId, dateIso: today });
+    const source = getTeacherLecturesForDate({ scope, teacherId: context.teacherId, dateIso: today });
     const effective = source.lectures.filter((lecture) => {
       if (lecture.isSubstitution) return context.substitutionDuties.some((duty) => duty.id === lecture.key || (duty.date === today && duty.className === lecture.className && duty.sectionName === lecture.sectionName && duty.periodId === lecture.periodId));
-      const record = getTimetableByDate({ scope: SCOPE, className: lecture.className, sectionName: lecture.sectionName, dateIso: today });
+      const record = getTimetableByDate({ scope, className: lecture.className, sectionName: lecture.sectionName, dateIso: today });
       return Boolean(record?.entries?.some((entry) => entry.day === lecture.day && entry.periodId === lecture.periodId && entry.subjectId === lecture.subjectId && entry.teacherId === context.teacherId));
     });
     return { ...source, lectures: effective.sort((a, b) => a.startTime.localeCompare(b.startTime)) };
-  }, [context, today]);
+  }, [context, scope, today]);
 
   const accessibleStudents = context?.operationalAllowed ? getAccessibleStudents(context) : [];
   const assignments = context?.operationalAllowed ? getAccessibleAssignments(context) : [];
@@ -137,8 +141,8 @@ export default function TeacherDashboardPage({ teacher }) {
     ...getApplicableCirculars(context).map((record) => ({ ...record, feedKind: "circular" })),
     ...getApplicableNotices(context).map((record) => ({ ...record, feedKind: "notice" })),
   ].sort((a, b) => String(b.createdAt || b.publishedAt || "").localeCompare(String(a.createdAt || a.publishedAt || ""))) : [];
-  const events = context?.operationalAllowed ? getCalendarEvents(SCOPE).filter((event) => exactScopeEvent(event, context) && event.endDate >= today).slice(0, 5) : [];
-  const holiday = context?.operationalAllowed ? getHolidayDetails(today, SCOPE) : { isHoliday: false, reason: "" };
+  const events = context?.operationalAllowed ? getCalendarEvents(scope).filter((event) => exactScopeEvent(event, context) && event.endDate >= today).slice(0, 5) : [];
+  const holiday = context?.operationalAllowed ? getHolidayDetails(today, scope) : { isHoliday: false, reason: "" };
   const recent = assignmentRows.slice(0, 5);
 
   if (!context?.operationalAllowed) return <div className="td-dashboard"><div className="td-error ps-card"><ShieldCheck size={22} /><div><h1>Teacher dashboard unavailable</h1><p>{context?.deniedReasons?.join(" ") || "A linked, active teacher profile is required to view scoped dashboard data."}</p></div></div><style>{styles}</style></div>;

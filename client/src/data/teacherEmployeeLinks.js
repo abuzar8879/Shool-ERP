@@ -1,4 +1,6 @@
 /** Explicit frontend-demo links from stable academic teacher IDs to HRMS IDs. */
+export const DEFAULT_TEACHER_DEMO_ID = "tch-001";
+
 export const TEACHER_EMPLOYEE_LINKS = Object.freeze({
   "tch-001": Object.freeze({ employeeRecordId: "stf-109", schoolId: "default-school", branchId: "main-campus" }),
   "tch-002": Object.freeze({ employeeRecordId: "stf-110", schoolId: "default-school", branchId: "main-campus" }),

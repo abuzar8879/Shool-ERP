@@ -87,5 +87,36 @@ export function getAllTeachers({ branchId = "", activeOnly = false } = {}) {
 }
 
 export function getTeacherById(id) {
-  return getAllTeachers().find((t) => String(t.id) === String(id)) || null;
+  const key = String(id || "");
+  const stored = getAllTeachers().find((t) => String(t.id) === key);
+  if (stored) return stored;
+
+  // A legacy ps_demo_teachers_v1 list can predate the stable tch-* IDs.
+  // Resolve only an explicitly mapped canonical demo identity; do not add it
+  // to or rewrite the user's saved teacher list.
+  const canonical = DEMO_TEACHERS.find((teacher) => String(teacher.id) === key);
+  const link = TEACHER_EMPLOYEE_LINKS[key];
+  if (!canonical || !link) return null;
+  const employee = MOCK_STAFF.find((staff) => String(staff.id) === String(link.employeeRecordId) && staff.staffType === "Teaching");
+  if (!employee) return null;
+  const profile = {
+    employeeRecordId: employee.id,
+    employeeId: employee.employeeId,
+    name: employee.name,
+    email: employee.email,
+    mobile: employee.mobile,
+    department: employee.department,
+    designation: employee.designation,
+    status: employee.status,
+    photoUrl: employee.photoUrl || canonical.photoUrl || "",
+  };
+  const idx = DEMO_TEACHERS.findIndex((teacher) => String(teacher.id) === key);
+  return {
+    ...canonical,
+    ...profile,
+    initials: initials(profile.name),
+    avatarBg: PALETTE[Math.max(0, idx) % PALETTE.length].bg,
+    avatarColor: PALETTE[Math.max(0, idx) % PALETTE.length].color,
+    isDemo: true,
+  };
 }

@@ -1,27 +1,27 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { LoaderCircle } from "lucide-react";
 import { AppShell } from "../../layouts/AppShell.jsx";
 import { MOCK_ACADEMIC_YEARS, MOCK_BRANCHES, MOCK_SCHOOL } from "../../data/mockDemoData.js";
-import { DEFAULT_TEACHER_SCOPE, getDemoTeacherContext, getTeacherIdentityContext } from "../../data/teacherIdentityService.js";
+import { DEFAULT_TEACHER_SCOPE, getDevelopmentTeacherContext, getTeacherIdentityContext } from "../../data/teacherIdentityService.js";
+import { getTeacherAccessContext } from "../../data/teacherAccessService.js";
 import { TEACHER_NAV_GROUPS, TEACHER_PAGE_ROUTES, TEACHER_PROFILE_ROUTES } from "./teacherNavigation.js";
 import TeacherDashboardPage from "./TeacherDashboardPage.jsx";
 
-const DEMO_SCOPE = DEFAULT_TEACHER_SCOPE;
-const ACTIVE_BRANCH = MOCK_BRANCHES.find((branch) => branch.id === DEMO_SCOPE.branchId) || MOCK_BRANCHES[0];
-const ACTIVE_YEAR = MOCK_ACADEMIC_YEARS.find((year) => year.id === DEMO_SCOPE.academicYearId) || MOCK_ACADEMIC_YEARS[0];
-
-function PortalPage({ title, teacher, logout, demoMode }) {
+function PortalPage({ title, teacher, accessContext, logout, demoMode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const currentPath = location.pathname.replace(/^\/teacher-portal\/?/, "").split("/")[0] || "dashboard";
-  const activeSchool = useMemo(() => ({ ...MOCK_SCHOOL, id: "default-school" }), []);
+  const activeSchool = useMemo(() => ({ ...MOCK_SCHOOL, id: accessContext?.schoolId || teacher?.schoolId || DEFAULT_TEACHER_SCOPE.schoolId }), [accessContext?.schoolId, teacher?.schoolId]);
+  const activeBranch = MOCK_BRANCHES.find((branch) => branch.id === (accessContext?.branchId || teacher?.branchId)) || null;
+  const activeYear = MOCK_ACADEMIC_YEARS.find((year) => year.id === (accessContext?.academicYearId || teacher?.academicYearId)) || null;
   const user = useMemo(() => ({
     ...(teacher || {}),
-    username: teacher?.displayName || "Teacher Demo",
-    displayName: teacher?.displayName || "Teacher Demo",
+    username: teacher?.displayName || teacher?.name || (demoMode ? "Teacher demo unavailable" : "Teacher identity unavailable"),
+    displayName: teacher?.displayName || teacher?.name || (demoMode ? "Teacher demo unavailable" : "Teacher identity unavailable"),
     role: "TEACHER",
     photoUrl: teacher?.photoUrl || "",
-  }), [teacher]);
+  }), [teacher, demoMode]);
 
   return (
     <AppShell
@@ -31,10 +31,10 @@ function PortalPage({ title, teacher, logout, demoMode }) {
       activeSchool={activeSchool}
       schools={[activeSchool]}
       activeSchoolId={activeSchool.id}
-      branches={ACTIVE_BRANCH ? [ACTIVE_BRANCH] : []}
-      activeBranchId={ACTIVE_BRANCH?.id || ""}
-      years={ACTIVE_YEAR ? [ACTIVE_YEAR] : []}
-      activeYearId={ACTIVE_YEAR?.id || ""}
+      branches={activeBranch ? [activeBranch] : []}
+      activeBranchId={activeBranch?.id || ""}
+      years={activeYear ? [activeYear] : []}
+      activeYearId={activeYear?.id || ""}
       user={user}
       onLogout={logout}
       profileName={user.displayName}
@@ -47,7 +47,7 @@ function PortalPage({ title, teacher, logout, demoMode }) {
         { label: "Change Password", path: "/teacher-portal/change-password" },
       ]}
     >
-      {currentPath === "dashboard" ? <TeacherDashboardPage teacher={teacher} /> : <div className="page-heading" style={{ marginBottom: 0 }}>
+      {currentPath === "dashboard" ? <TeacherDashboardPage teacher={teacher} accessContext={accessContext} /> : <div className="page-heading" style={{ marginBottom: 0 }}>
         <div>
           <h1>{title}</h1>
           {!teacher?.linked && (
@@ -63,21 +63,46 @@ function PortalPage({ title, teacher, logout, demoMode }) {
 
 export default function TeacherPortalPage({ teacherIdentity = null, demoMode = false, onLogout = null }) {
   const navigate = useNavigate();
-  const demoTeacher = useMemo(() => getDemoTeacherContext(DEMO_SCOPE), []);
-  const teacher = useMemo(() => {
-    if (teacherIdentity?.teacherId || teacherIdentity?.id) {
-      return getTeacherIdentityContext(teacherIdentity.teacherId || teacherIdentity.id, DEMO_SCOPE);
-    }
-    return demoTeacher;
-  }, [teacherIdentity, demoTeacher]);
+  const identityKey = teacherIdentity?.teacherId || teacherIdentity?.id || "";
+  const identityScope = useMemo(() => ({
+    schoolId: teacherIdentity?.schoolId || DEFAULT_TEACHER_SCOPE.schoolId,
+    branchId: teacherIdentity?.branchId || DEFAULT_TEACHER_SCOPE.branchId,
+    academicYearId: teacherIdentity?.academicYearId || DEFAULT_TEACHER_SCOPE.academicYearId,
+  }), [teacherIdentity?.schoolId, teacherIdentity?.branchId, teacherIdentity?.academicYearId]);
+  const [identityState, setIdentityState] = useState({ status: "loading", teacher: null });
+  useEffect(() => {
+    let active = true;
+    setIdentityState({ status: "loading", teacher: null });
+    Promise.resolve().then(() => {
+      const teacher = identityKey
+        ? getTeacherIdentityContext(identityKey, identityScope)
+        : demoMode
+          ? getDevelopmentTeacherContext(identityScope)
+          : null;
+      if (active) setIdentityState({ status: "resolved", teacher });
+    }).catch(() => {
+      if (active) setIdentityState({ status: "resolved", teacher: null });
+    });
+    return () => { active = false; };
+  }, [identityKey, identityScope, demoMode]);
+  const teacher = identityState.teacher;
+  const accessContext = useMemo(() => teacher
+    ? getTeacherAccessContext(teacher.teacherId, {
+        schoolId: teacher.schoolId,
+        branchId: teacher.branchId,
+        academicYearId: teacher.academicYearId,
+      })
+    : null, [teacher]);
   const logout = onLogout || (() => navigate("/login", { replace: true }));
   const routes = [...TEACHER_PAGE_ROUTES, ...TEACHER_PROFILE_ROUTES];
+
+  if (identityState.status === "loading") return <div className="loading-screen" role="status"><span className="loader-mark"><LoaderCircle className="spin" size={18} /></span> Resolving teacher identity…</div>;
 
   return (
     <Routes>
       <Route path="/teacher-portal" element={<Navigate to="/teacher-portal/dashboard" replace />} />
       {routes.map(({ path, title }) => (
-        <Route key={path} path={`/teacher-portal/${path}`} element={<PortalPage title={title} teacher={teacher} logout={logout} demoMode={demoMode} />} />
+        <Route key={path} path={`/teacher-portal/${path}`} element={<PortalPage title={title} teacher={teacher} accessContext={accessContext} logout={logout} demoMode={demoMode} />} />
       ))}
       <Route path="*" element={<Navigate to="/teacher-portal/dashboard" replace />} />
     </Routes>
