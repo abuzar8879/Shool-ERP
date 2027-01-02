@@ -27,6 +27,7 @@ const StudentRegistrationPage = lazy(() => import("./pages/StudentRegistrationPa
 const OfflineAddStudentPage = lazy(() => import("./pages/OfflineAddStudentPage.jsx"));
 const StudentFeePaymentPage = lazy(() => import("./pages/StudentFeePaymentPage.jsx"));
 const FeeReceiptDocumentPage = lazy(() => import("./pages/FeeReceiptDocumentPage.jsx"));
+const TeacherPortalPage = lazy(() => import("./pages/teacher/TeacherPortalPage.jsx"));
 
 function Field({ label, hint, children }) {
   return (
@@ -67,7 +68,7 @@ class WorkspaceBoundary extends Component {
   }
 }
 
-function AuthScreen({ setupRequired, onSuccess }) {
+function AuthScreen({ setupRequired, onSuccess, onOpenTeacherDemo }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -133,6 +134,11 @@ function AuthScreen({ setupRequired, onSuccess }) {
               {busy ? <LoaderCircle className="spin" size={16} /> : <>{setupRequired ? "Create presenter account" : "Sign in"}<ArrowRight size={16} /></>}
             </Button>
           </form>
+          {import.meta.env.DEV && (
+            <Button type="button" variant="secondary" className="button-full" onClick={onOpenTeacherDemo}>
+              Open development-only Teacher Portal demo <ArrowRight size={16} />
+            </Button>
+          )}
           <div className="auth-note"><ShieldCheck size={15} /> Enquiries are public. School Admin and Parent/Student accounts see only their permitted records.</div>
         </div>
         <div className="auth-copyright">POWERSTUDENT ERP</div>
@@ -165,6 +171,7 @@ function App() {
       location.pathname.startsWith("/apply/") ||
       location.pathname.startsWith("/application-form/") ||
       location.pathname === "/register-student" ||
+      (import.meta.env.DEV && location.pathname.startsWith("/teacher-portal")) ||
       ["/", "/about", "/inquiry", "/register"].includes(location.pathname)
     ) {
       return;
@@ -277,6 +284,10 @@ function App() {
   if (location.pathname === "/inquiry") return <Suspense fallback={PageLoader}><PublicInquiry /></Suspense>;
   if (location.pathname === "/register") return <Suspense fallback={PageLoader}><PublicRegistration /></Suspense>;
 
+  if (import.meta.env.DEV && location.pathname.startsWith("/teacher-portal")) {
+    return <Suspense fallback={PageLoader}><TeacherPortalPage demoMode /></Suspense>;
+  }
+
   if (loading) return PageLoader;
   if (loadError) {
     const databaseUnavailable = loadError.status === 503;
@@ -303,6 +314,7 @@ function App() {
         <PublicNav />
         <AuthScreen
           setupRequired={authState?.setupRequired}
+          onOpenTeacherDemo={() => navigate("/teacher-portal/dashboard")}
           onSuccess={async (account) => {
             if (account?.isDemoStudent) {
               navigate("/parent-portal");
@@ -316,6 +328,10 @@ function App() {
     ) : (
       <Navigate to="/login" replace />
     );
+  }
+  if (location.pathname.startsWith("/teacher-portal")) {
+    if (presenter.role !== "TEACHER") return <Navigate to={presenter.role === "PARENT_STUDENT" ? "/parent" : "/workspace"} replace />;
+    return <Suspense fallback={PageLoader}><TeacherPortalPage teacherIdentity={presenter} onLogout={logout} /></Suspense>;
   }
   if (location.pathname === "/login") return <Navigate to={presenter.role === "PARENT_STUDENT" ? "/parent" : "/workspace"} replace />;
   if (presenter.mustChangePassword) return <Suspense fallback={PageLoader}><ForcePasswordChange onSaved={load} logout={logout} /></Suspense>;

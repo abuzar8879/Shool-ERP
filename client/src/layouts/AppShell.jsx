@@ -22,6 +22,12 @@ export function AppShell({
   user,
   onLogout,
   notifications = [],
+  profileActions = [],
+  profileName = "",
+  profileInitials = "",
+  profileRole = "",
+  logoutLabel = "Sign out",
+  notificationFallbackPath = "/workspace/communication/history",
   children,
 }) {
   const navigate = useNavigate();
@@ -74,6 +80,12 @@ export function AppShell({
           onLogout={onLogout}
           onNavigate={(path) => navigate(path)}
           notifications={notifications}
+          profileActions={profileActions}
+          profileName={profileName}
+          profileInitials={profileInitials}
+          profileRole={profileRole}
+          logoutLabel={logoutLabel}
+          notificationFallbackPath={notificationFallbackPath}
         />
 
         <main style={{ flex: 1, width: "100%", padding: "24px 28px" }}>

@@ -19,6 +19,12 @@ export function Header({
   onLogout,
   onNavigate,
   notifications = [],
+  profileActions = [],
+  profileName = "",
+  profileInitials = "",
+  profileRole = "",
+  logoutLabel = "Sign out",
+  notificationFallbackPath = "/workspace/communication/history",
 }) {
   void notifications;
   const [profileOpen, setProfileOpen] = useState(false);
@@ -35,6 +41,8 @@ export function Header({
   }, []);
 
   const activeBranches = branches.filter((b) => b.status === "ACTIVE");
+  const displayName = profileName || user?.displayName || user?.username || "Admin";
+  const displayRole = profileRole || (user?.role === "SUPER_ADMIN" ? "Super Admin" : user?.role === "TEACHER" ? "Teacher" : "School Admin");
 
   return (
     <header
@@ -169,10 +177,10 @@ export function Header({
             branchId: activeBranchId || "main-campus",
             academicYearId: activeYearId || "ay-2026-27",
           }}
-          onOpenAll={() => onNavigate?.("/workspace/communication/history")}
+          onOpenAll={() => onNavigate?.(notificationFallbackPath)}
           onSelectNotification={(n) => {
             if (n?.targetPath) onNavigate?.(n.targetPath);
-            else onNavigate?.("/workspace/communication/history");
+            else onNavigate?.(notificationFallbackPath);
           }}
         />
 
@@ -208,9 +216,15 @@ export function Header({
                 placeItems: "center",
               }}
             >
-              <UserRound size={14} />
+              {user?.photoUrl ? (
+                <img src={user.photoUrl} alt="" style={{ width: "100%", height: "100%", borderRadius: "999px", objectFit: "cover" }} />
+              ) : profileInitials ? (
+                <span style={{ fontSize: 11, fontWeight: 700 }}>{profileInitials}</span>
+              ) : (
+                <UserRound size={14} />
+              )}
             </span>
-            <span className="ps-hide-mobile">{user?.username || "Admin"}</span>
+            <span className="ps-hide-mobile">{displayName}</span>
             <ChevronDown size={14} style={{ color: "var(--text-muted)" }} />
           </button>
 
@@ -230,18 +244,33 @@ export function Header({
               }}
             >
               <div style={{ padding: "6px 10px", borderBottom: "1px solid var(--border)", marginBottom: 6 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 600 }}>{user?.username}</div>
+                <div style={{ fontSize: 13.5, fontWeight: 600 }}>{displayName}</div>
                 <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                  {user?.role === "SUPER_ADMIN" ? "Super Admin" : "School Admin"}
+                  {displayRole}
                 </div>
               </div>
+              {profileActions.map((action) => (
+                <button
+                  key={action.path || action.label}
+                  type="button"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    if (action.path) onNavigate?.(action.path);
+                    action.onClick?.();
+                  }}
+                  className="ps-btn ps-btn-ghost ps-btn-sm"
+                  style={{ width: "100%", justifyContent: "flex-start" }}
+                >
+                  {action.label}
+                </button>
+              ))}
               <button
                 type="button"
                 onClick={onLogout}
                 className="ps-btn ps-btn-ghost ps-btn-sm"
                 style={{ width: "100%", justifyContent: "flex-start", color: "var(--red-700)" }}
               >
-                <LogOut size={14} /> Sign out
+                <LogOut size={14} /> {logoutLabel}
               </button>
             </div>
           )}

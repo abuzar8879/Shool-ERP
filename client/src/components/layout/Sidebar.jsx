@@ -546,10 +546,10 @@ export function Sidebar({
               </div>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 13.5, fontWeight: 600, color: "#ffffff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                  {user?.username || "Admin"}
+                  {user?.displayName || user?.name || user?.username || "Admin"}
                 </div>
                 <div style={{ fontSize: 12, color: "var(--sidebar-muted)" }}>
-                  {user?.role === "SUPER_ADMIN" ? "Super Admin" : "School Admin"}
+                  {user?.role === "SUPER_ADMIN" ? "Super Admin" : user?.role === "TEACHER" ? "Teacher" : "School Admin"}
                 </div>
               </div>
             </div>

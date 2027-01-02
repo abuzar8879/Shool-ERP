@@ -276,3 +276,13 @@
 - [x] Store-flow verification: 19 enrolled records, 17 active, 11 seeded active allocations, including 3 on RT-001; refresh did not duplicate records; existing route edits and manual allocations were preserved; changing routes and discontinuing released capacity.
 - [x] `npm run build` passed. Existing Vite warning: `PublicSite.jsx` is imported both statically and dynamically.
 - [ ] Browser interaction and screenshots are unverified. Headless Chrome could reach the local app, but the isolated browser profile had no presenter session and the requested route redirected to `/login`; no authorized sign-in credentials were available for that profile.
+
+## Teacher Portal Foundation (2027-01-02)
+- [x] Added a development-only Teacher Portal entry at `/teacher-portal` with a separate route tree and empty title-only pages for every requested sidebar destination.
+- [x] Reused the existing AppShell, sidebar, header, theme, responsive behavior, notification bell, and profile dropdown; added teacher-specific profile actions and display labels through optional shared component props.
+- [x] Added 54 sidebar page routes plus the Change Password profile route. `/teacher-portal` redirects to the Dashboard page and unknown routes return to the Dashboard.
+- [x] Existing authentication has no teacher login or teacher role. The clearly labelled demo entry is available only in development builds and does not create or alter a production login/session.
+- [x] The chosen demo identity comes from the existing teacher store and has subject allocations. Current HRMS Staff Directory IDs and Subject Teacher Allocation demo IDs are separate and do not map to one another; no identity link or duplicate record was invented.
+- [x] Browser check passed for the development-only login entry, `/teacher-portal` redirect, all 55 page routes and matching headings, refresh on a nested route, sidebar active state, group expand/collapse, desktop sidebar toggle, and responsive mobile drawer.
+- [x] Parent Portal opened with its existing `My Applications` heading after the shared header/sidebar changes. An authenticated Admin Portal browser session was unavailable in the isolated test profile; its default AppShell/Header/Sidebar props remain unchanged.
+- [ ] No Teacher Dashboard or individual page functionality was implemented.
